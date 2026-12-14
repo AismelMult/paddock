@@ -35,6 +35,7 @@ class Game:
     console: str | None = None
     args: tuple[str, ...] = ()
     env: dict[str, str] = field(default_factory=dict)
+    backup: bool = False
     cover: str | None = None
     added_at: str = ""
     last_played: str | None = None
@@ -45,7 +46,8 @@ class Game:
             "id": self.id, "name": self.name, "path": str(self.path),
             "exe": str(self.exe) if self.exe else None,
             "runner": self.runner, "console": self.console,
-            "args": list(self.args), "env": dict(self.env), "cover": self.cover,
+            "args": list(self.args), "env": dict(self.env),
+            "backup": self.backup, "cover": self.cover,
             "added_at": self.added_at, "last_played": self.last_played,
             "runs": self.runs,
         }
@@ -65,6 +67,7 @@ class Game:
             console=doc.get("console") or None,
             args=tuple(str(a) for a in doc.get("args", [])),
             env=env,
+            backup=bool(doc.get("backup", False)),
             cover=str(cover) if cover else None,
             added_at=str(doc.get("added_at", "")),
             last_played=doc.get("last_played") or None,
@@ -239,7 +242,7 @@ def update_game(game_id: str, **changes) -> Game:
         if game.id != game_id:
             continue
         allowed = {"name", "path", "exe", "runner", "console", "args", "env",
-                   "cover", "last_played", "runs"}
+                   "backup", "cover", "last_played", "runs"}
         unknown = set(changes) - allowed
         require(not unknown, f"campos desconocidos: {', '.join(sorted(unknown))}")
         data = {}
@@ -252,6 +255,8 @@ def update_game(game_id: str, **changes) -> Game:
                 value = tuple(str(a) for a in (value or ()))
             if key == "env":
                 value = validate_env(value or {})
+            if key == "backup":
+                value = bool(value)
             if key == "name" and value is not None:
                 value = str(value).strip()
                 require(bool(value), "el nombre no puede estar vacío")

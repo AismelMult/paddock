@@ -30,6 +30,26 @@ def list_backups(runner_id: str) -> list[Path]:
     return sorted(directory.glob("*.tar.gz"))
 
 
+def prune_backups(runner_id: str, keep: int = 5) -> list[Path]:
+    """Delete the oldest backups, keeping the newest ``keep`` (0 = all)."""
+    require(keep >= 0, "keep debe ser >= 0")
+    archives = list_backups(runner_id)
+    if keep == 0:
+        doomed = list(archives)
+    elif len(archives) > keep:
+        doomed = archives[:-keep]
+    else:
+        doomed = []
+    removed = []
+    for archive in doomed:
+        try:
+            archive.unlink()
+        except OSError:
+            continue
+        removed.append(archive)
+    return removed
+
+
 def backup(runner: Runner, note: str = "") -> Path:
     paths = [p for p in data_paths(runner) if p.exists() and any(p.rglob("*"))]
     require(bool(paths), f"{runner.id}: nothing to back up (no data in {', '.join(map(str, data_paths(runner))) or 'declared dirs'})")

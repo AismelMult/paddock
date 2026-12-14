@@ -21,7 +21,7 @@ gi.require_version("GdkPixbuf", "2.0")
 
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import __version__, covers, games, report, runtime, settings, upstream  # noqa: E402
+from . import __version__, covers, desktop, games, report, runtime, settings, upstream  # noqa: E402
 from .detect import detect  # noqa: E402
 from .health import checks  # noqa: E402
 from .install import (install, installed_info, list_installed, uninstall,  # noqa: E402
@@ -31,7 +31,7 @@ from .launch import (build_command, build_game_args, launch_log_path,  # noqa: E
 from .model import Runner  # noqa: E402
 from .recommend import rank  # noqa: E402
 from .registry import load_registry  # noqa: E402
-from .saves import backup, data_paths, list_backups, restore, transfer  # noqa: E402
+from .saves import backup, data_paths, list_backups, prune_backups, restore, transfer  # noqa: E402
 from .util import (PaddockError, backups_dir, cache_root, config_root,  # noqa: E402
                    data_root, human_size)
 
@@ -905,6 +905,9 @@ class PaddockWindow(Adw.ApplicationWindow):
             if list_backups(runner.id):
                 self._menu_item(box, popover, "Restaurar última copia",
                                 "edit-undo-symbolic", lambda: self._restore(runner))
+            if len(list_backups(runner.id)) > 1:
+                self._menu_item(box, popover, "Borrar copias antiguas (dejar 5)…",
+                                "user-trash-symbolic", lambda: self._prune_backups(runner))
             if any(r_id != runner.id and self.runners.get(r_id) and self.runners[r_id].data_dirs
                    for r_id in self.installed):
                 self._menu_item(box, popover, "Transferir datos a otro runner…",
@@ -1135,6 +1138,13 @@ class PaddockWindow(Adw.ApplicationWindow):
             lambda: (window.close(), self._edit_game_env(game))))
         config.add(env_row)
 
+        backup_switch = Adw.SwitchRow(
+            title="Copia de seguridad antes de jugar",
+            subtitle="Guarda las carpetas de datos del runner antes de cada lanzamiento")
+        backup_switch.set_active(game.backup)
+        backup_switch.connect("notify::active", lambda row, _pspec: self._toggle_backup(game, row))
+        config.add(backup_switch)
+
         if runner is not None and runner.setup_arg:
             prepared = settings.prepared(runner.id)
             installed_version = self.installed[runner.id].version if runner.id in self.installed else ""
@@ -1190,6 +1200,17 @@ class PaddockWindow(Adw.ApplicationWindow):
         cover_row.add_suffix(self._button("Quitar", "user-trash-symbolic", False,
                                           lambda: self._clear_cover(game)))
         paths.add(cover_row)
+
+        shortcut_installed = desktop.game_shortcut_installed(game.id)
+        shortcut_row = Adw.ActionRow(
+            title="Acceso directo en el menú de aplicaciones",
+            subtitle=str(desktop.game_entry_path(game.id)))
+        shortcut_row.set_subtitle_selectable(True)
+        shortcut_row.add_suffix(self._button(
+            "Quitar" if shortcut_installed else "Crear",
+            "user-trash-symbolic" if shortcut_installed else "list-add-symbolic",
+            False, lambda: self._toggle_game_shortcut(game, window)))
+        paths.add(shortcut_row)
         if runner is not None:
             log_row = Adw.ActionRow(
                 title="Registro del runner",
@@ -1234,6 +1255,47 @@ class PaddockWindow(Adw.ApplicationWindow):
         window.present()
         self._details_window = window
         window.connect("close-request", lambda *_: self._details_closed(window))
+
+    def _toggle_backup(self, game: games.Game, row: Adw.SwitchRow) -> None:
+        try:
+            games.update_game(game.id, backup=row.get_active())
+        except PaddockError as exc:
+            self._error(exc)
+            return
+        self._toast("Copia previa activada" if row.get_active() else "Copia previa desactivada")
+        self.refresh()
+
+    def _toggle_game_shortcut(self, game: games.Game, window) -> None:
+        try:
+            if desktop.game_shortcut_installed(game.id):
+                desktop.remove_game_shortcut(game.id)
+                self._toast("Acceso directo eliminado")
+            else:
+                path = desktop.install_game_shortcut(games.get_game(game.id))
+                self._toast(f"Acceso directo creado: {path.name}")
+        except PaddockError as exc:
+            self._error(exc)
+            return
+        self.refresh()
+        window.close()
+        self._game_details(game.id)
+
+    def _prune_backups(self, runner: Runner) -> None:
+        keep = 5
+
+        def run() -> list[Path]:
+            return prune_backups(runner.id, keep=keep)
+
+        def done(removed: list[Path]) -> None:
+            self._toast(f"{len(removed)} copia(s) antigua(s) eliminada(s)")
+
+        self._confirm(
+            "Borrar copias antiguas",
+            f"Se conservarán las {keep} copias más recientes de {runner.name} "
+            "y se borrarán las anteriores.",
+            "Borrar",
+            lambda: self._task("Limpiando copias de seguridad", run, done),
+            destructive=True)
 
     def _details_closed(self, window) -> bool:
         if getattr(self, "_details_window", None) is window:
@@ -1876,6 +1938,13 @@ class PaddockWindow(Adw.ApplicationWindow):
         except PaddockError as exc:
             self._error(exc)
             return
+        backup_note = ""
+        if fresh.backup and runner.data_dirs:
+            try:
+                archive = backup(runner, note="pre-play")
+                backup_note = f" · copia {archive.name}"
+            except PaddockError:
+                pass
         try:
             spawn(runner, info, args, game_id=fresh.id, game_name=fresh.name,
                   extra_env=dict(fresh.env))
@@ -1884,7 +1953,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             return
         games.record_play(fresh.id)
         self.refresh()
-        self._toast(f"{fresh.name} lanzado con {runner.name} · registro en "
+        self._toast(f"{fresh.name} lanzado con {runner.name}{backup_note} · registro en "
                     f"{launch_log_path(runner.id)}")
         if getattr(self, "_details_window", None) is not None:
             self._details_window.close()

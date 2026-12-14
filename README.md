@@ -34,7 +34,7 @@ $ paddock recommend
 
 | | |
 |---|---|
-| Versión | 0.4.0 |
+| Versión | 0.5.0 |
 | Plataforma | Linux x86-64 (principal) · Windows planificado como soporte adicional ([docs/windows.md](docs/windows.md)) · Python ≥ 3.11 |
 | Interfaz | CLI + GUI GTK4/libadwaita |
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
@@ -67,6 +67,12 @@ $ paddock recommend
   reúne hardware, comprobaciones, catálogo, juegos, ejecuciones e historial y
   las últimas líneas de cada registro, ocultando tu carpeta personal y sin
   incluir valores de variables de entorno.
+- **Protección de partidas**: copia automática antes de jugar por juego,
+  limpieza de copias antiguas (`paddock saves prune`, por defecto conserva 5) y
+  acceso directo de cada juego en el menú de aplicaciones con su portada.
+- **Doctor más completo**: comprueba también un Proton reciente (GE-Proton
+  ≥ 11-16 o Experimental), el cargador Vulkan y el espacio libre de cada disco
+  de juegos.
 - **Actualiza los forks**: catálogo remoto validado y búsqueda de releases
   nuevas en GitHub; si las hay, descarga el asset, calcula su SHA-256 y lo fija
   como override antes de instalar.
@@ -142,6 +148,7 @@ paddock saves list vodka
 paddock saves backup vodka --note "antes del parche"
 paddock saves restore vodka
 paddock saves transfer larp-community --to vodka
+paddock saves prune vodka --keep 5
 paddock options larp-community --args "--console series-s" --env VKD3D_CONFIG=dxr11 --tool umu-run
 paddock doctor                 # dependencias + integridad + espacio
 paddock gui                    # interfaz gráfica GTK4
@@ -156,15 +163,18 @@ paddock games add /mnt/juegos/GTA        # añade la carpeta (detecta game/*.exe
 paddock games list
 paddock games config gta --runner larp-community --console series-s
 paddock games config gta --args "--foo bar" --env VKD3D_CONFIG=dxr11
+paddock games config gta --backup-before-play   # copia automática antes de jugar
 paddock games config gta --cover ./portada.jpg
 paddock games cover gta                  # busca portada (carpeta, Steam, Wikipedia)
+paddock games shortcut gta               # acceso directo en el menú de aplicaciones
 paddock games play gta                   # lanza con el runner elegido
 paddock games play gta --dry-run         # muestra el argv y entorno final sin lanzar
 ```
 
 Cada juego guarda: nombre, carpeta, ejecutable, runner preferido, consola,
 argumentos extra, variables de entorno (`--env CLAVE=VALOR`, vacío para
-borrar), portada, última vez jugado y número de ejecuciones. Si no
+borrar), copia antes de jugar, portada, última vez jugado y número de
+ejecuciones. Si no
 eliges runner, se usa el mejor instalado según tu hardware. La portada se busca
 en este orden: imagen en la carpeta del juego (`cover.jpg`, `folder.png`…),
 Steam (solo si el nombre coincide de verdad) y Wikipedia; si no hay, se dibuja
@@ -187,9 +197,10 @@ Cuatro páginas con la misma lógica del CLI:
 - **Página del juego**: portada grande, estado, tiempo jugado y edición de todo
   sin abrir el launcher del runner: nombre, ejecutable, runner (lista de
   instalados o automático), consola (`series-s` / `series-x` según el runner),
-  argumentos extra, variables de entorno del juego, preparación inicial
-  (`--setup`, con aviso si está pendiente), buscar/elegir/quitar portada,
-  abrir carpeta y ver el registro del runner.
+  argumentos extra, variables de entorno del juego, interruptor de copia de
+  seguridad antes de jugar, preparación inicial (`--setup`, con aviso si está
+  pendiente), buscar/elegir/quitar portada, acceso directo en el menú de
+  aplicaciones, abrir carpeta y ver el registro del runner.
 - **Inicio**: hardware detectado, los tres runners recomendados con su
   puntuación y botón instalar/jugar/detener, e instalados con acceso a su
   carpeta.
@@ -197,8 +208,9 @@ Cuatro páginas con la misma lógica del CLI:
   actualización, upstream, en ejecución), y menú por runner: opciones del runner
   (argumentos, variables de entorno, herramienta Wine), preparar primera vez
   (`--setup`) con insignia de aviso si falta, verificar integridad, copia de
-  seguridad, restaurar, transferir datos a otro runner, actualizar, abrir
-  carpeta, ver registro integrado y desinstalar. Arriba: **Actualizar catálogo**
+  seguridad, restaurar, borrar copias antiguas (deja 5), transferir datos a
+  otro runner, actualizar, abrir carpeta, ver registro integrado y desinstalar.
+  Arriba: **Actualizar catálogo**
   y **Buscar versiones nuevas de los forks**.
 - **Sistema**: comprobaciones de dependencias e integridad, generador de
   **informe de diagnóstico** (guarda el archivo y copia su ruta al portapapeles),
@@ -361,6 +373,7 @@ Decisiones deliberadas:
 - [x] Catálogo remoto validado y actualización de forks desde GitHub con SHA-256.
 - [x] Historial de partidas, variables de entorno por juego y preparación guiada.
 - [x] Informe de diagnóstico sanitizado, `paddock logs` y rotación de registros.
+- [x] Copia automática antes de jugar, `saves prune`, accesos directos por juego.
 - [ ] **Soporte Windows adicional** (marcado, sin empezar): la misma app también
   en Windows nativo, **sin abandonar Linux** (que sigue siendo la plataforma
   principal); ver [docs/windows.md](docs/windows.md).

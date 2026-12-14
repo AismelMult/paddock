@@ -19,7 +19,7 @@ from .launch import (build_command, build_game_args, launch, launch_log_path,
 from .model import Hardware, Runner
 from .recommend import rank
 from .registry import load_registry
-from .saves import backup, data_paths, list_backups, restore, transfer
+from .saves import backup, data_paths, list_backups, prune_backups, restore, transfer
 from .util import (PaddockError, backups_dir, confirm, human_size, log, warn)
 
 LEGAL = (
@@ -372,6 +372,20 @@ def cmd_saves(args, runners) -> int:
         archive = backup(runner, note=args.note or "")
         print(f"Guardado: {archive} ({human_size(archive.stat().st_size)})")
         return 0
+    if args.action == "prune":
+        keep = 5 if args.keep is None else args.keep
+        archives = list_backups(runner.id)
+        doomed = archives[:-keep] if keep > 0 else archives
+        if not doomed:
+            print(f"No hay copias antiguas que borrar ({len(archives)} guardada(s)).")
+            return 0
+        if not confirm(f"¿Borrar {len(doomed)} copia(s) antigua(s) de {runner.name} "
+                       f"y conservar las {keep} más recientes?", args.yes):
+            print("Cancelado.")
+            return 1
+        removed = prune_backups(runner.id, keep=keep)
+        print(f"Eliminadas {len(removed)} copia(s).")
+        return 0
     if args.action == "transfer":
         if not args.to:
             raise PaddockError("uso: paddock saves transfer ORIGEN --to DESTINO")
@@ -442,6 +456,7 @@ def _print_game(game: games.Game) -> None:
         print(f"  args        {' '.join(game.args)}")
     if game.env:
         print("  entorno     " + ", ".join(f"{k}={v}" for k, v in sorted(game.env.items())))
+    print(f"  copia previa {'sí' if game.backup else 'no'}")
     print(f"  portada     {game.cover or 'ninguna'}")
     if game.last_played:
         print(f"  jugado      {game.last_played} · {game.runs} vez/veces")
@@ -568,9 +583,15 @@ def cmd_games(args, runners) -> int:
                 print(f"env: {key}={env.get(key, '')}")
             print("argv: " + " ".join(argv))
             return 0
-        if args.backup and runner.data_dirs:
-            archive = backup(runner, note="pre-play")
-            print(f"Copia de seguridad: {archive} ({human_size(archive.stat().st_size)})")
+        if (args.backup or game.backup) and runner.data_dirs:
+            try:
+                archive = backup(runner, note="pre-play")
+            except PaddockError as exc:
+                if args.backup:
+                    raise
+                warn(f"copia previa omitida: {exc}")
+            else:
+                print(f"Copia de seguridad: {archive} ({human_size(archive.stat().st_size)})")
         print(f"Lanzando {game.name} con {runner.name} {info.version}...")
         games.record_play(game.id)
         launch(runner, info, argv_args, args.tool, game_id=game.id, game_name=game.name,
@@ -611,6 +632,8 @@ def cmd_games(args, runners) -> int:
                 else:
                     env[key] = value
             changes["env"] = env
+        if args.backup_before_play is not None:
+            changes["backup"] = args.backup_before_play
         if args.clear_cover:
             changes["cover"] = None
         if changes:
@@ -626,6 +649,18 @@ def cmd_games(args, runners) -> int:
             path = covers.fetch_cover(game)
             print(f"Portada guardada en {path}" if path else "No se encontró portada.")
         _print_game(games.get_game(game.id))
+        return 0
+
+    if action == "shortcut":
+        from . import desktop
+
+        game = games.get_game(args.id)
+        if args.remove:
+            removed = desktop.remove_game_shortcut(game.id)
+            print(f"Acceso directo eliminado." if removed else "No había acceso directo.")
+            return 0
+        path = desktop.install_game_shortcut(game)
+        print(f"Acceso directo creado: {path}")
         return 0
 
     if action == "cover":
@@ -935,11 +970,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_verify)
 
     p = sub.add_parser("saves", help="copias de seguridad de datos/saves")
-    p.add_argument("action", choices=["list", "backup", "restore", "transfer"])
+    p.add_argument("action", choices=["list", "backup", "restore", "transfer", "prune"])
     p.add_argument("id")
     p.add_argument("--file", help="archivo concreto para restore")
     p.add_argument("--note", help="etiqueta de la copia")
     p.add_argument("--to", help="runner destino para transfer")
+    p.add_argument("--keep", type=int, help="copias a conservar en prune (por defecto 5)")
     _add_yes(p)
     p.set_defaults(func=cmd_saves)
 
@@ -1000,6 +1036,13 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--args", help="argumentos extra para el runner (cadena con comillas)")
     g.add_argument("--env", action="append",
                    help="variable de entorno del juego CLAVE=VALOR (repetible; vacío borra)")
+    backup_group = g.add_mutually_exclusive_group()
+    backup_group.add_argument("--backup-before-play", dest="backup_before_play",
+                              action="store_const", const=True, default=None,
+                              help="hacer copia de seguridad de los datos antes de jugar")
+    backup_group.add_argument("--no-backup-before-play", dest="backup_before_play",
+                              action="store_const", const=False,
+                              help="no hacer copia automática antes de jugar")
     g.add_argument("--cover", help="archivo de imagen o URL")
     g.add_argument("--fetch-cover", action="store_true", help="buscar portada automáticamente")
     g.add_argument("--clear-cover", action="store_true")
@@ -1009,6 +1052,11 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("id")
     g.add_argument("--url")
     g.add_argument("--file")
+    g.set_defaults(func=cmd_games)
+
+    g = gsub.add_parser("shortcut", help="crear o quitar el acceso directo del juego")
+    g.add_argument("id")
+    g.add_argument("--remove", action="store_true")
     g.set_defaults(func=cmd_games)
 
     p = sub.add_parser("status", help="runners en ejecución")

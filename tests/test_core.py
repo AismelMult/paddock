@@ -18,12 +18,13 @@ from pathlib import Path
 
 from paddock import cli, covers, desktop, games, launch, runtime, settings, upstream
 from paddock.detect import Hardware
+from paddock.health import checks
 from paddock.install import install, installed_info, list_installed, uninstall, verify
 from paddock.launch import (build_command, build_game_args, launch_log_path, spawn)
 from paddock.model import Launch, Release, Runner
 from paddock.recommend import rank
 from paddock.registry import load_registry
-from paddock.saves import backup, list_backups, restore, transfer
+from paddock.saves import backup, list_backups, prune_backups, restore, transfer
 from paddock.util import PaddockError
 
 
@@ -370,6 +371,45 @@ class CliTests(TempEnv):
         path = Path(os.environ["XDG_CONFIG_HOME"]) / "paddock/settings.json"
         self.assertTrue(path.is_file())
 
+    def test_prune_backups_keeps_newest(self) -> None:
+        data = Path(os.environ["XDG_DATA_HOME"]) / "paddock/data/demo/saves"
+        data.mkdir(parents=True)
+        (data / "slot.sav").write_bytes(b"x")
+        runner = Runner(
+            id="demo", name="Demo", summary="", home="", license="MIT",
+            release=Release(provider="url", asset="a", sha256="0" * 64, url="file:///a"),
+            data_dirs=("{data}/saves",),
+        )
+        for note in ("a", "b", "c", "d"):
+            backup(runner, note=note)
+        removed = prune_backups("demo", keep=2)
+        self.assertEqual(2, len(removed))
+        remaining = [p.name for p in list_backups("demo")]
+        self.assertEqual(2, len(remaining))
+        self.assertTrue(all(name.endswith(("-c.tar.gz", "-d.tar.gz")) for name in remaining))
+        self.assertEqual([], prune_backups("demo", keep=5))
+        self.assertEqual(2, len(prune_backups("demo", keep=0)))
+        self.assertEqual([], list_backups("demo"))
+
+    def test_game_shortcut_install_and_remove(self) -> None:
+        import contextlib
+        folder = self.tmp / "Shortcut_Game"
+        (folder / "game").mkdir(parents=True)
+        (folder / "game" / "game_scarlett_master.exe").write_bytes(b"MZ")
+        game = games.add_game(folder, name="Shortcut Game")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cli.main(["games", "shortcut", game.id]), 0)
+        entry = desktop.game_entry_path(game.id)
+        self.assertTrue(entry.is_file())
+        text = entry.read_text(encoding="utf-8")
+        self.assertIn("Name=Shortcut Game", text)
+        self.assertIn(f"games play {game.id}", text)
+        self.assertIn("Icon=io.github.paddockhub.Paddock", text)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["games", "shortcut", game.id, "--remove"]), 0)
+        self.assertFalse(entry.exists())
+
     def test_desktop_entry_install_and_remove(self) -> None:
         entry, icon = desktop.install()
         self.assertTrue(entry.is_file())
@@ -523,6 +563,18 @@ class GameLibraryTests(TempEnv):
         self.assertTrue(covers.title_match("Grand Theft Auto VI", "Grand Theft Auto VI"))
         self.assertFalse(covers.title_match(
             "Grand Theft Auto VI", "Grand Theft Auto: Vice City – The Definitive Edition"))
+
+
+class HealthTests(unittest.TestCase):
+    def test_recent_proton_check(self) -> None:
+        def proton_check(protons: list[str]):
+            hardware = Hardware(gpu_vendor="nvidia", vram_gb=16, protons=protons)
+            return next(c for c in checks(hardware, {}) if "Proton reciente" in c.label)
+
+        self.assertFalse(proton_check(["GE-Proton11-3"]).ok)
+        self.assertTrue(proton_check(["GE-Proton11-16"]).ok)
+        self.assertTrue(proton_check(["Proton - Experimental"]).ok)
+        self.assertFalse(proton_check([]).ok)
 
 
 class RuntimeTests(TempEnv):
@@ -691,7 +743,7 @@ game_arg = true
 console_arg = "--console"
 consoles = ["series-s", "series-x"]
 setup_arg = "--setup"
-data_dirs = ["~/.local/share/demo"]
+data_dirs = ["{{data}}/saves"]
 requires = ["bash"]
 notes = "line1\\nline2"
 
@@ -797,6 +849,25 @@ env = {{ DEMO = "1" }}
         self.assertIn("Instalado en", out.getvalue())
         self.assertTrue(settings.license_accepted("demo", "MIT"))
         self.assertIn("demo", list_installed())
+
+        # backup-before-play runs automatically on launch
+        from unittest import mock
+        data_dir = Path(os.environ["XDG_DATA_HOME"]) / "paddock/data/demo/saves"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        (data_dir / "slot.sav").write_bytes(b"save")
+        folder2 = self.tmp / "Backup_Game"
+        (folder2 / "game").mkdir(parents=True)
+        exe2 = folder2 / "game" / "game_scarlett_master.exe"
+        exe2.write_bytes(b"MZ")
+        game2 = games.add_game(folder2, runner="demo", console="series-s")
+        games.update_game(game2.id, backup=True)
+        with mock.patch("paddock.cli.launch") as fake_launch, \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = cli.main(["--catalog", str(catalog), "games", "play", game2.id])
+        self.assertEqual(code, 0)
+        fake_launch.assert_called_once()
+        self.assertEqual(len(list_backups("demo")), 1)
+        self.assertIn("pre-play", list_backups("demo")[0].name)
 
         # preparation tracking + CLI setup dry-run resolves game, console, setup flag
         self.assertIsNone(settings.prepared("demo"))

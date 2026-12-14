@@ -58,3 +58,47 @@ def remove() -> list[Path]:
 
 def installed() -> bool:
     return desktop_target().is_file() and icon_target().is_file()
+
+
+GAME_ENTRY_PREFIX = "paddock-game-"
+
+
+def game_entry_path(game_id: str) -> Path:
+    return xdg_data_home() / "applications" / f"{GAME_ENTRY_PREFIX}{game_id}.desktop"
+
+
+def game_shortcut_installed(game_id: str) -> bool:
+    return game_entry_path(game_id).is_file()
+
+
+def install_game_shortcut(game) -> Path:
+    from . import covers
+
+    require(bool(game.id), "el juego necesita un id")
+    executable = shutil.which("paddock") or "paddock"
+    cover = covers.cover_path(game)
+    icon = str(cover) if cover is not None else "io.github.paddockhub.Paddock"
+    name = " ".join(str(game.name).splitlines()).strip() or game.id
+    lines = [
+        "[Desktop Entry]",
+        "Type=Application",
+        "Version=1.0",
+        f"Name={name}",
+        "Comment=Lanzar con Paddock",
+        f"Exec={executable} games play {game.id}",
+        f"Icon={icon}",
+        "Terminal=false",
+        "Categories=Game;",
+    ]
+    target = game_entry_path(game.id)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return target
+
+
+def remove_game_shortcut(game_id: str) -> bool:
+    target = game_entry_path(game_id)
+    if target.is_file():
+        target.unlink()
+        return True
+    return False
