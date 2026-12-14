@@ -13,6 +13,21 @@ from .model import Installed, Runner
 from .util import PaddockError, cache_root, data_root, require
 
 
+LOG_ROTATE_BYTES = 5 << 20
+
+
+def _prepare_log(runner_id: str) -> Path:
+    """Return the launch log path, rotating it first if it grew too large."""
+    log_path = launch_log_path(runner_id)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if log_path.is_file() and log_path.stat().st_size > LOG_ROTATE_BYTES:
+            log_path.replace(log_path.with_name(log_path.name + ".1"))
+    except OSError:
+        pass
+    return log_path
+
+
 def _mapping(runner: Runner, info: Installed) -> dict[str, str]:
     return {
         "{dir}": str(info.path),
@@ -122,8 +137,7 @@ def launch(runner: Runner, info: Installed, args: list[str] | None = None,
     env_extra = dict(extra_env or {})
     env_extra[runtime.TREE_ENV] = tag
     argv, env, cwd = build_command(runner, info, args, tool, env_extra)
-    log_path = launch_log_path(runner.id)
-    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path = _prepare_log(runner.id)
     with open(log_path, "ab", buffering=0) as handle:
         handle.write(f"\n=== {datetime.now().isoformat(timespec='seconds')} {' '.join(argv)}\n".encode())
     runtime.record_run(tag=tag, runner_id=runner.id, version=info.version,
@@ -150,8 +164,7 @@ def spawn(runner: Runner, info: Installed, args: list[str] | None = None,
     env_extra = dict(extra_env or {})
     env_extra[runtime.TREE_ENV] = tag
     argv, env, cwd = build_command(runner, info, args, tool, env_extra)
-    log_path = launch_log_path(runner.id)
-    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path = _prepare_log(runner.id)
     with open(log_path, "ab", buffering=0) as handle:
         handle.write(
             f"\n=== {datetime.now().isoformat(timespec='seconds')} "

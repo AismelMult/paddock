@@ -21,7 +21,7 @@ gi.require_version("GdkPixbuf", "2.0")
 
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import __version__, covers, games, runtime, settings, upstream  # noqa: E402
+from . import __version__, covers, games, report, runtime, settings, upstream  # noqa: E402
 from .detect import detect  # noqa: E402
 from .health import checks  # noqa: E402
 from .install import (install, installed_info, list_installed, uninstall,  # noqa: E402
@@ -176,6 +176,8 @@ class PaddockWindow(Adw.ApplicationWindow):
         self.stack: Gtk.Stack | None = None
         self.current_page = "library"
         self._run_signature: tuple = ()
+        self._run_info: dict[str, tuple[str, str]] = {}
+        self._stopping_tags: set[str] = set()
         self._task_labels: dict[int, Gtk.Label] = {}
 
         try:
@@ -287,8 +289,28 @@ class PaddockWindow(Adw.ApplicationWindow):
             runs = runtime.active_runs()
         except Exception:  # noqa: BLE001 - never kill the UI loop
             return GLib.SOURCE_CONTINUE
+        new_info = {}
+        for active in runs:
+            record = active.record
+            runner = self.runners.get(record.runner_id)
+            label = record.game_name or (runner.name if runner else record.runner_id)
+            new_info[record.tag] = (label, record.started)
+        old_info = self._run_info
+        finished = [tag for tag in old_info
+                    if tag not in new_info and tag not in self._stopping_tags]
+        if finished:
+            by_tag = {e.get("tag"): e for e in runtime.list_history(limit=30)}
+            for tag in finished:
+                label = old_info[tag][0]
+                entry = by_tag.get(tag)
+                if entry is not None:
+                    duration = _format_duration(int(entry.get("seconds", 0) or 0))
+                    self._toast(f"{label}: sesión terminada · {duration}")
+                else:
+                    self._toast(f"{label}: ejecución terminada")
+                self._stopping_tags.discard(tag)
         signature = tuple((r.record.tag, r.pids) for r in runs)
-        if signature != self._run_signature:
+        if signature != self._run_signature or finished:
             self._run_signature = signature
             self.refresh()
         return GLib.SOURCE_CONTINUE
@@ -306,6 +328,12 @@ class PaddockWindow(Adw.ApplicationWindow):
         self.games = games.list_games()
         self.active_runs = runtime.active_runs()
         self._run_signature = tuple((r.record.tag, r.pids) for r in self.active_runs)
+        self._run_info = {}
+        for active in self.active_runs:
+            record = active.record
+            runner = self.runners.get(record.runner_id)
+            label = record.game_name or (runner.name if runner else record.runner_id)
+            self._run_info[record.tag] = (label, record.started)
         previous = self.current_page
 
         self.stack = Gtk.Stack()
@@ -724,6 +752,20 @@ class PaddockWindow(Adw.ApplicationWindow):
                 icon_name="emblem-ok-symbolic" if check.ok else "dialog-warning-symbolic"))
             group.add(row)
         page.add(group)
+
+        diagnostics = Adw.PreferencesGroup(
+            title="Diagnóstico",
+            description="Recoge hardware, catálogo, juegos, ejecuciones y las últimas "
+                        "líneas de registro en un archivo de texto. Oculta tu carpeta "
+                        "personal y no incluye valores de variables de entorno.")
+        diag_row = Adw.ActionRow(
+            title="Informe de diagnóstico",
+            subtitle="Útil para pedir ayuda o abrir un issue")
+        diag_row.add_prefix(Gtk.Image(icon_name="text-x-generic-symbolic"))
+        diag_row.add_suffix(self._button(
+            "Generar", "document-save-symbolic", False, self._generate_report))
+        diagnostics.add(diag_row)
+        page.add(diagnostics)
 
         paths = Adw.PreferencesGroup(title="Rutas")
         for label, path in (
@@ -1929,11 +1971,13 @@ class PaddockWindow(Adw.ApplicationWindow):
 
     def _stop_run(self, run: runtime.ActiveRun) -> None:
         record = run.record
+        self._stopping_tags.add(record.tag)
 
         def work():
             return runtime.stop_run(run, grace=8.0)
 
         def done(stopped: bool) -> None:
+            self._stopping_tags.discard(record.tag)
             self._toast("Detenido" if stopped else "Ya no estaba en ejecución")
 
         self._task(f"Deteniendo {record.runner_id}", work, done)
@@ -2057,6 +2101,18 @@ class PaddockWindow(Adw.ApplicationWindow):
             self._toast(f"Catálogo actualizado ({len(fetched)} runners)")
 
         self._task("Actualizando catálogo", work, done, progress=True)
+
+    def _generate_report(self) -> None:
+        def work():
+            return report.write_report(self.runners)
+
+        def done(path: Path) -> None:
+            display = Gdk.Display.get_default()
+            if display is not None:
+                display.get_clipboard().set(str(path))
+            self._toast(f"Informe guardado (ruta copiada): {path}")
+
+        self._task("Generando informe de diagnóstico", work, done)
 
     def _edit_catalog_url(self) -> None:
         dialog = Adw.AlertDialog(

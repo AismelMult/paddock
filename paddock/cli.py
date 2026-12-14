@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shlex
 import sys
+import time
 from pathlib import Path
 
-from . import __version__, covers, games, runtime, settings, upstream
+from . import __version__, covers, games, report, runtime, settings, upstream
 from .detect import detect
 from .health import checks
 from .install import (install, installed_info, list_installed, uninstall, verify)
@@ -728,6 +730,40 @@ def cmd_setup(args, runners) -> int:
     return 0
 
 
+def cmd_logs(args, runners) -> int:
+    runner = _get(runners, args.id)
+    path = launch_log_path(runner.id)
+    if not path.is_file():
+        raise PaddockError(f"{runner.id} no tiene registro todavía: {path}")
+    if not args.follow:
+        print(runtime.tail_log(path, args.lines))
+        return 0
+    if args.lines:
+        print(runtime.tail_log(path, args.lines), flush=True)
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        handle.seek(0, os.SEEK_END)
+        try:
+            while True:
+                chunk = handle.read()
+                if chunk:
+                    sys.stdout.write(chunk)
+                    sys.stdout.flush()
+                else:
+                    time.sleep(0.5)
+        except KeyboardInterrupt:
+            return 0
+
+
+def cmd_report(args, runners) -> int:
+    output = Path(args.output).expanduser() if args.output else None
+    path = report.write_report(runners, output)
+    if args.stdout:
+        print(path.read_text(encoding="utf-8"), end="")
+    else:
+        print(path)
+    return 0
+
+
 def cmd_status(args, runners) -> int:
     runs = runtime.active_runs()
     if args.json:
@@ -983,6 +1019,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, default=20)
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_history)
+
+    p = sub.add_parser("logs", help="ver el registro de lanzamiento de un runner")
+    p.add_argument("id")
+    p.add_argument("-n", "--lines", type=int, default=60, help="últimas N líneas")
+    p.add_argument("-f", "--follow", action="store_true", help="seguir en tiempo real")
+    p.set_defaults(func=cmd_logs)
+
+    p = sub.add_parser("report", help="generar un informe de diagnóstico sanitizado")
+    p.add_argument("-o", "--output", help="archivo de salida (por defecto en la caché)")
+    p.add_argument("--stdout", action="store_true", help="imprimir el informe")
+    p.set_defaults(func=cmd_report)
 
     p = sub.add_parser("setup", help="preparar un runner por primera vez (--setup)")
     p.add_argument("id")

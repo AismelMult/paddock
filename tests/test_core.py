@@ -16,7 +16,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from paddock import cli, covers, desktop, games, runtime, settings, upstream
+from paddock import cli, covers, desktop, games, launch, runtime, settings, upstream
 from paddock.detect import Hardware
 from paddock.install import install, installed_info, list_installed, uninstall, verify
 from paddock.launch import (build_command, build_game_args, launch_log_path, spawn)
@@ -391,6 +391,48 @@ class CliTests(TempEnv):
         ids = {r["id"] for r in data["runners"]}
         self.assertIn("vodka", ids)
 
+    def test_logs_command_prints_the_tail(self) -> None:
+        import contextlib
+        log = launch_log_path("vodka")
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("uno\ndos\ntres\n", encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["logs", "vodka", "-n", "2"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().strip(), "dos\ntres")
+
+    def test_report_is_written_and_sanitized(self) -> None:
+        import contextlib
+        settings.set_runner_options(
+            "vodka", args=[str(Path.home() / "mi-juego")],
+            env={"SECRET_KEY": "valor_supersecreto"}, tool="wine")
+        settings.accept_license("vodka", "GPL-3.0-or-later")
+        log = launch_log_path("vodka")
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(f"linea con {Path.home()}/secreto\n", encoding="utf-8")
+        folder = self.tmp / "Demo_Game"
+        (folder / "game").mkdir(parents=True)
+        (folder / "game" / "game_scarlett_master.exe").write_bytes(b"MZ")
+        game = games.add_game(folder, runner="vodka", console="series-s")
+        games.update_game(game.id, env={"GAME_SECRET": "no_debe_salir"})
+        target = self.tmp / "report.txt"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["report", "--output", str(target)])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().strip(), str(target))
+        text = target.read_text(encoding="utf-8")
+        self.assertIn("Paddock diagnostic report", text)
+        self.assertIn("VODKA", text)
+        self.assertIn("Demo_Game", text)
+        self.assertIn("SECRET_KEY", text)
+        self.assertNotIn("valor_supersecreto", text)
+        self.assertNotIn("no_debe_salir", text)
+        self.assertIn("~/secreto", text)
+        self.assertNotIn(str(Path.home()), text)
+        self.assertIn("~/mi-juego", text)
+
     def test_unknown_runner_is_a_clean_error(self) -> None:
         import contextlib
         err = io.StringIO()
@@ -534,6 +576,24 @@ class RuntimeTests(TempEnv):
         self.assertIsNotNone(stats["last"])
         self.assertEqual(runtime.play_stats(runner_id="other")["sessions"], 0)
         self.assertEqual(runtime.list_history(game_id="nope"), [])
+
+    def test_launch_log_is_rotated_when_it_grows_too_large(self) -> None:
+        archive = make_tar(self.tmp / "pkg.tar.gz", {"pkg/run.sh": (b"#!/bin/sh\n", 0o755)})
+        runner = self.url_runner(archive, argv=["./run.sh"])
+        info = install(runner)
+        log = launch_log_path("demo")
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("old-content-" * 20, encoding="utf-8")
+        old_limit = launch.LOG_ROTATE_BYTES
+        launch.LOG_ROTATE_BYTES = 10
+        self.addCleanup(setattr, launch, "LOG_ROTATE_BYTES", old_limit)
+        process = spawn(runner, info)
+        self.assertEqual(process.wait(timeout=5), 0)
+        rotated = log.parent / "launch.log.1"
+        self.assertTrue(rotated.is_file())
+        self.assertIn("old-content", rotated.read_text(encoding="utf-8"))
+        self.assertNotIn("old-content", log.read_text(encoding="utf-8"))
+        self.assertIn("run.sh", log.read_text(encoding="utf-8"))
 
     def test_dead_run_is_finalized_once_on_cleanup(self) -> None:
         archive = make_tar(self.tmp / "pkg.tar.gz", {"pkg/run.sh": (b"#!/bin/sh\nexit 0\n", 0o755)})

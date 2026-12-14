@@ -34,7 +34,7 @@ $ paddock recommend
 
 | | |
 |---|---|
-| Versión | 0.3.0 |
+| Versión | 0.4.0 |
 | Plataforma | Linux x86-64 (principal) · Windows planificado como soporte adicional ([docs/windows.md](docs/windows.md)) · Python ≥ 3.11 |
 | Interfaz | CLI + GUI GTK4/libadwaita |
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
@@ -61,7 +61,12 @@ $ paddock recommend
   `paddock setup <id>` y un botón «Preparar» en la GUI, con aviso si falta.
 - **Configura los runners sin abrir su launcher**: argumentos por defecto,
   variables de entorno y herramienta Wine (auto / umu-run / wine) por runner,
-  y visor de registro integrado en la GUI.
+  y visor de registro integrado en la GUI (con `paddock logs` y rotación
+  automática del log a partir de 5 MB).
+- **Informe de diagnóstico sanitizado**: `paddock report` (o botón en Sistema)
+  reúne hardware, comprobaciones, catálogo, juegos, ejecuciones e historial y
+  las últimas líneas de cada registro, ocultando tu carpeta personal y sin
+  incluir valores de variables de entorno.
 - **Actualiza los forks**: catálogo remoto validado y búsqueda de releases
   nuevas en GitHub; si las hay, descarga el asset, calcula su SHA-256 y lo fija
   como override antes de instalar.
@@ -125,7 +130,9 @@ paddock install vodka          # pide aceptar la licencia; descarga + verifica +
 paddock play vodka             # lanza (exec, sin shell intermedia)
 paddock status                 # runners en ejecución, procesos y memoria
 paddock stop [id]              # detiene el árbol de procesos (wineserver incluido)
+paddock logs vodka -n 80       # últimas líneas del registro (-f para seguirlo)
 paddock history                # historial de sesiones y tiempo jugado
+paddock report                 # informe de diagnóstico sanitizado (ruta del archivo)
 paddock setup larp-community --game gta   # preparación inicial (--setup)
 paddock update --check         # ¿hay versión nueva en el catálogo?
 paddock update --upstream      # busca releases nuevas en GitHub, fija SHA-256 e instala
@@ -193,9 +200,11 @@ Cuatro páginas con la misma lógica del CLI:
   seguridad, restaurar, transferir datos a otro runner, actualizar, abrir
   carpeta, ver registro integrado y desinstalar. Arriba: **Actualizar catálogo**
   y **Buscar versiones nuevas de los forks**.
-- **Sistema**: comprobaciones de dependencias e integridad, rutas XDG, estado
-  del catálogo (con edición de la URL remota y borrado del catálogo
-  descargado), Protones detectados y «Acerca de».
+- **Sistema**: comprobaciones de dependencias e integridad, generador de
+  **informe de diagnóstico** (guarda el archivo y copia su ruta al portapapeles),
+  rutas XDG, estado del catálogo (con edición de la URL remota y borrado del
+  catálogo descargado), Protones detectados y «Acerca de». Cuando una sesión
+  termina, la GUI avisa con un toast indicando juego y duración.
 
 Las operaciones largas (descargar, instalar, copiar saves, actualizar, buscar
 portadas o versiones) corren en un hilo con diálogo de progreso; la ventana no
@@ -263,7 +272,8 @@ precedencia sobre el catálogo incluido.
 | `~/.local/share/paddock/backups/<id>/` | copias `.tar.gz` de datos |
 | `~/.cache/paddock/downloads/` | assets verificados (se pueden borrar) |
 | `~/.cache/paddock/runs/<tag>.json` | ejecuciones activas (se limpian solas) |
-| `~/.cache/paddock/<id>/launch.log` | salida de cada runner |
+| `~/.cache/paddock/<id>/launch.log` | salida de cada runner (`launch.log.1` al rotar) |
+| `~/.cache/paddock/diagnostico-*.txt` | informes de diagnóstico generados |
 | `~/.config/paddock/games.json` | biblioteca de juegos |
 | `~/.config/paddock/covers/` | portadas guardadas por juego |
 | `~/.config/paddock/history.json` | historial de sesiones (duración, juego, runner) |
@@ -326,6 +336,7 @@ paddock/
   settings.py   licencias aceptadas, opciones por runner, URL del catálogo
   upstream.py   catálogo remoto y pins nuevos desde releases de GitHub
   covers.py     portadas: carpeta local, Steam, Wikipedia
+  report.py     informe de diagnóstico sanitizado
   desktop.py    entrada .desktop e icono para el usuario
   gui.py        cargador perezoso de la GUI
   gui_gtk.py    interfaz GTK4/libadwaita
@@ -349,6 +360,7 @@ Decisiones deliberadas:
 - [x] Seguimiento y parada del árbol de procesos; opciones por runner.
 - [x] Catálogo remoto validado y actualización de forks desde GitHub con SHA-256.
 - [x] Historial de partidas, variables de entorno por juego y preparación guiada.
+- [x] Informe de diagnóstico sanitizado, `paddock logs` y rotación de registros.
 - [ ] **Soporte Windows adicional** (marcado, sin empezar): la misma app también
   en Windows nativo, **sin abandonar Linux** (que sigue siendo la plataforma
   principal); ver [docs/windows.md](docs/windows.md).
