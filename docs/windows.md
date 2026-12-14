@@ -1,19 +1,32 @@
-# Soporte para Windows (planificado)
+# Soporte para Windows (planificado, adicional)
 
-Estado: **marcado en el roadmap, sin implementar.** Paddock 0.2.0 es solo para
-Linux x86-64. Esta nota deja el plan para que la misma aplicación (CLI y GUI)
-funcione también en Windows, donde los runners son programas nativos y no hace
-falta Wine/umu-run.
+Estado: **marcado en el roadmap, sin implementar.** Paddock 0.2.0 funciona en
+Linux x86-64 y **Linux sigue siendo la plataforma principal y preferente**; no
+se abandona ni se sustituye. Esta nota deja el plan para que la misma aplicación
+(CLI y GUI) funcione **también** en Windows, donde los runners son programas
+nativos y no hace falta Wine/umu-run.
+
+La idea es un solo código con dos plataformas soportadas: Linux (nativo, con
+Wine/umu-run, XDG y `/proc`) y Windows (nativo). Las piezas comunes —catálogo,
+verificación SHA-256, biblioteca, portadas, saves y actualizaciones— se
+comparten; solo se aísla lo específico del sistema (rutas, lanzamiento,
+procesos, escritorio) detrás de una capa de plataforma. El catálogo podrá tener
+assets para ambas a la vez (`release` para Linux, `release_windows` para
+Windows) y nunca se eliminará la entrada Linux para añadir la de Windows.
 
 ## Qué habría que cambiar
 
-- **Rutas y configuración.** Sustituir los helpers XDG (`util.py`) por
-  equivalentes de Windows: datos en `%LOCALAPPDATA%\paddock`, caché en
-  `%LOCALAPPDATA%\paddock\cache`, configuración en `%APPDATA%\paddock`.
-- **Catálogo por plataforma.** El catálogo actual fija assets Linux. Haría falta
-  un bloque `release_windows` (asset + SHA-256 + tag del paquete Windows de cada
-  runner: `vodka-win64.zip`, zips `-windows-FULL.zip`, etc.) y que `install.py`
-  eligiera el asset según la plataforma. Igual que el bloque `linux` de XSEmu.
+- **Rutas y configuración.** Aislar los helpers XDG (`util.py`) detrás de una
+  capa de plataforma: en Linux se quedan como están (`~/.local/share/paddock`,
+  `~/.cache/paddock`, `~/.config/paddock`); en Windows usarían
+  `%LOCALAPPDATA%\paddock`, `%LOCALAPPDATA%\paddock\cache` y
+  `%APPDATA%\paddock`.
+- **Catálogo por plataforma.** El catálogo actual fija assets Linux y se
+  mantiene así. Se añadiría un bloque opcional `release_windows` (asset +
+  SHA-256 + tag del paquete Windows de cada runner: `vodka-win64.zip`, zips
+  `-windows-FULL.zip`, etc.) y `install.py` elegiría el asset según la
+  plataforma. Igual que el bloque `linux` de XSEmu. Una entrada puede tener los
+  dos bloques; ninguna entrada Linux se toca.
 - **Lanzamiento.** En Windows `launch.py` ejecutaría directamente el `.exe`/`.bat`
   del runner (sin `windows` backend con umu-run/wine, sin `WINEPREFIX` ni
   `GAMEID`). `game_arg`, `console_arg` y `setup_arg` se mantienen.

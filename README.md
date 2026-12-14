@@ -35,7 +35,7 @@ $ paddock recommend
 | | |
 |---|---|
 | Versión | 0.2.0 |
-| Plataforma | Linux x86-64, Python ≥ 3.11 · Windows planificado ([docs/windows.md](docs/windows.md)) |
+| Plataforma | Linux x86-64 (principal) · Windows planificado como soporte adicional ([docs/windows.md](docs/windows.md)) · Python ≥ 3.11 |
 | Interfaz | CLI + GUI GTK4/libadwaita |
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
 | Dependencias Python | ninguna (solo biblioteca estándar) |
@@ -334,8 +334,9 @@ Decisiones deliberadas:
 - [x] Biblioteca de juegos con portadas, runner/consola/argumentos por juego.
 - [x] Seguimiento y parada del árbol de procesos; opciones por runner.
 - [x] Catálogo remoto validado y actualización de forks desde GitHub con SHA-256.
-- [ ] **Soporte Windows** (marcado, sin empezar): misma app en Windows nativo; ver
-  [docs/windows.md](docs/windows.md).
+- [ ] **Soporte Windows adicional** (marcado, sin empezar): la misma app también
+  en Windows nativo, **sin abandonar Linux** (que sigue siendo la plataforma
+  principal); ver [docs/windows.md](docs/windows.md).
 - [ ] `paddock bench`: medir fps/frametime por runner y preset, exportar JSON.
 - [ ] Integración con Steam: añadir el runner como "juego no Steam".
 - [ ] Receta de prefijo por runner (winetricks + dlls fijadas) como XSEmu.
