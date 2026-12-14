@@ -433,7 +433,22 @@ class PaddockWindow(Adw.ApplicationWindow):
         if self._auto_added:
             threading.Thread(target=self._fetch_covers_background,
                              args=(list(self._auto_added),), daemon=True).start()
+        threading.Thread(target=self._fetch_runner_avatars_background,
+                         daemon=True).start()
         GLib.timeout_add_seconds(2, self._poll_runs)
+
+    def _fetch_runner_avatars_background(self) -> None:
+        changed = False
+        for runner in list(self.runners.values()):
+            if covers.runner_avatar_path(runner.id).is_file():
+                continue
+            try:
+                if covers.fetch_runner_avatar(runner) is not None:
+                    changed = True
+            except Exception:  # noqa: BLE001 - avatars are best effort
+                continue
+        if changed:
+            GLib.idle_add(self.refresh)
 
     def _auto_detect_games(self) -> list[games.Game]:
         """On a fresh library, look for installed games like XSEmu does."""
@@ -735,7 +750,9 @@ class PaddockWindow(Adw.ApplicationWindow):
 
     def _chip(self, text: str, style: str = "chip") -> Gtk.Label:
         label = Gtk.Label(label=text)
-        label.add_css_class(style)
+        label.add_css_class("chip")
+        if style and style != "chip":
+            label.add_css_class(style)
         label.set_valign(Gtk.Align.CENTER)
         return label
 
@@ -1125,12 +1142,40 @@ class PaddockWindow(Adw.ApplicationWindow):
         box.set_halign(Gtk.Align.CENTER)
         box.set_valign(Gtk.Align.CENTER)
         box.add_css_class("runner-avatar")
+        box.set_overflow(Gtk.Overflow.HIDDEN)
         letter = next((ch for ch in name if ch.isalnum()), "?")
         label = Gtk.Label(label=letter.upper())
         label.set_hexpand(True)
         label.set_vexpand(True)
         box.append(label)
         return box
+
+    def _runner_avatar(self, runner: Runner, size: int = 46) -> Gtk.Widget:
+        path = covers.runner_avatar_path(runner.id)
+        if not path.is_file():
+            return self._avatar(runner.name, size)
+        try:
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(path))
+            width, height = pixbuf.get_width(), pixbuf.get_height()
+            side = min(width, height)
+            if width != height:
+                pixbuf = pixbuf.new_subpixbuf(
+                    (width - side) // 2, (height - side) // 2, side, side)
+            if side != size:
+                pixbuf = pixbuf.scale_simple(size, size, GdkPixbuf.InterpType.BILINEAR)
+            box = Gtk.Box()
+            box.set_size_request(size, size)
+            box.set_halign(Gtk.Align.CENTER)
+            box.set_valign(Gtk.Align.CENTER)
+            box.add_css_class("runner-avatar")
+            box.set_overflow(Gtk.Overflow.HIDDEN)
+            picture = Gtk.Picture.new_for_pixbuf(pixbuf)
+            picture.set_halign(Gtk.Align.CENTER)
+            picture.set_valign(Gtk.Align.CENTER)
+            box.append(picture)
+            return box
+        except Exception:  # noqa: BLE001 - fall back to the letter avatar
+            return self._avatar(runner.name, size)
 
     def _spec_tile(self, icon: str, title: str, value: str) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
@@ -1219,7 +1264,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                 card.set_size_request(300, -1)
                 card.set_valign(Gtk.Align.START)
                 top = Gtk.Box(spacing=12, valign=Gtk.Align.CENTER)
-                top.append(self._avatar(runner.name, 42))
+                top.append(self._runner_avatar(runner, 42))
                 names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
                 name_label = Gtk.Label(label=f"{index}. {runner.name}", xalign=0)
                 name_label.add_css_class("card-title")
@@ -1285,7 +1330,8 @@ class PaddockWindow(Adw.ApplicationWindow):
                 card = self._card()
                 card.set_spacing(0)
                 row = Gtk.Box(spacing=14, valign=Gtk.Align.CENTER)
-                row.append(self._avatar(name, 42))
+                row.append(self._runner_avatar(runner, 42) if runner is not None
+                           else self._avatar(name, 42))
                 texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
                 title_row = Gtk.Box(spacing=8)
                 title = Gtk.Label(label=name, xalign=0)
@@ -1384,7 +1430,7 @@ class PaddockWindow(Adw.ApplicationWindow):
     def _runner_card(self, runner: Runner, recommended: list[str]) -> Gtk.Widget:
         card = self._card(spacing=0)
         row = Gtk.Box(spacing=16, valign=Gtk.Align.CENTER)
-        row.append(self._avatar(runner.name, 46))
+        row.append(self._runner_avatar(runner, 50))
         texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
 
         title_row = Gtk.Box(spacing=8)
@@ -2476,7 +2522,7 @@ class PaddockWindow(Adw.ApplicationWindow):
         summary = Adw.PreferencesGroup()
         row = Adw.ActionRow(title=runner.name, subtitle=runner.summary)
         row.set_subtitle_lines(0)
-        row.add_prefix(Gtk.Image(icon_name="application-x-executable-symbolic"))
+        row.add_prefix(self._runner_avatar(runner, 44))
         summary.add(row)
         page.add(summary)
 

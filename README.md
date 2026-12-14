@@ -34,7 +34,7 @@ $ paddock recommend
 
 | | |
 |---|---|
-| Versión | 0.6.0 |
+| Versión | 0.6.1 |
 | Plataforma | Linux x86-64 (principal) · Windows planificado como soporte adicional ([docs/windows.md](docs/windows.md)) · Python ≥ 3.11 |
 | Interfaz | CLI + GUI GTK4/libadwaita |
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
@@ -209,8 +209,11 @@ Cuatro páginas con la misma lógica del CLI:
 - **Inicio**: panel de especificaciones del equipo (GPU, CPU, sistema, Proton),
   tarjetas de los tres runners recomendados con puntuación, motivos y acciones,
   e instalados con acceso a su carpeta.
-- **Runners**: tarjetas de catálogo con avatar, insignias (recomendado, soporte,
-  versión instalada, actualización, upstream, en ejecución), metadatos del pin
+- **Runners**: tarjetas de catálogo con la **imagen del fork** (avatar de su
+  propietario en GitHub, descargado una vez y cacheado en
+  `~/.cache/paddock/avatars/`; si no hay red o imagen se usa la inicial),
+  insignias (recomendado, soporte, versión instalada, actualización, upstream,
+  en ejecución), metadatos del pin
   y el SHA-256, y menú por runner: opciones del runner (argumentos, variables de
   entorno, herramienta Wine), preparar primera vez (`--setup`) con aviso si
   falta, verificar integridad, copia de seguridad, restaurar, borrar copias
@@ -288,6 +291,7 @@ precedencia sobre el catálogo incluido.
 | `~/.local/share/paddock/runners/<id>/current` | symlink a la versión activa |
 | `~/.local/share/paddock/backups/<id>/` | copias `.tar.gz` de datos |
 | `~/.cache/paddock/downloads/` | assets verificados (se pueden borrar) |
+| `~/.cache/paddock/avatars/` | imágenes de los forks (avatares de GitHub, se pueden borrar) |
 | `~/.cache/paddock/runs/<tag>.json` | ejecuciones activas (se limpian solas) |
 | `~/.cache/paddock/<id>/launch.log` | salida de cada runner (`launch.log.1` al rotar) |
 | `~/.cache/paddock/diagnostico-*.txt` | informes de diagnóstico generados |

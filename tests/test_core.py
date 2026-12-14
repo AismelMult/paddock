@@ -567,6 +567,22 @@ class GameLibraryTests(TempEnv):
         self.assertFalse(covers.title_match(
             "Grand Theft Auto VI", "Grand Theft Auto: Vice City – The Definitive Edition"))
 
+    def test_runner_avatar_owner_and_cache(self) -> None:
+        self.assertEqual(covers._github_owner("skuza-oss/vodka", ""), "skuza-oss")
+        self.assertEqual(covers._github_owner(None, "https://github.com/larpcity/larp"),
+                         "larpcity")
+        self.assertIsNone(covers._github_owner("bad owner/repo", ""))
+        runner = Runner(
+            id="demo", name="Demo", summary="", home="https://github.com/acme/demo",
+            license="MIT",
+            release=Release(provider="url", asset="a", sha256="0" * 64, url="file:///a"),
+        )
+        self.assertFalse(covers.runner_avatar_path("demo").exists())
+        path = covers.runner_avatar_path("demo")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"cached-avatar" * 40)
+        self.assertEqual(covers.fetch_runner_avatar(runner), path)
+
 
 class HealthTests(unittest.TestCase):
     def test_recent_proton_check(self) -> None:

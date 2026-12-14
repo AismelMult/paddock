@@ -21,7 +21,8 @@ import urllib.request
 from pathlib import Path
 
 from . import games
-from .util import PaddockError, require
+from .model import Runner
+from .util import PaddockError, cache_root, require
 
 _UA = {"User-Agent": "paddock-hub/0.1 (+https://github.com/paddock-hub/paddock)"}
 _LOCAL_NAMES = (
@@ -227,6 +228,40 @@ def _wikipedia_cover(name: str) -> bytes | None:
                     if payload and _ext_for(payload):
                         return payload
     return None
+
+
+def runner_avatar_path(runner_id: str) -> Path:
+    return cache_root() / "avatars" / runner_id
+
+
+def _github_owner(repo: str | None, home: str) -> str | None:
+    source = repo or ""
+    if not source and "github.com/" in home:
+        tail = home.split("github.com/", 1)[1]
+        parts = [p for p in tail.split("/") if p]
+        if len(parts) >= 2:
+            source = f"{parts[0]}/{parts[1]}"
+    owner = source.split("/", 1)[0].strip() if source else ""
+    if not owner or not re.match(r"^[A-Za-z0-9_.-]+$", owner):
+        return None
+    return owner
+
+
+def fetch_runner_avatar(runner: Runner, timeout: float = 12.0) -> Path | None:
+    """Download the GitHub owner's avatar once and cache it under ~/.cache/paddock/avatars."""
+    path = runner_avatar_path(runner.id)
+    if path.is_file() and path.stat().st_size > 256:
+        return path
+    owner = _github_owner(runner.release.repo, runner.home)
+    if owner is None:
+        return None
+    url = f"https://github.com/{owner}.png?size=160"
+    data = _download(url, timeout=timeout)
+    if not data or not _ext_for(data):
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
 
 
 def fetch_cover(game: games.Game) -> Path | None:
