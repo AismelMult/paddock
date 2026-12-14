@@ -22,6 +22,9 @@ _SKIP_DIRS = {
 _LAUNCHER_HINTS = ("launcher", "redist", "setup", "unins", "vcredist", "dxsetup", "crash")
 
 
+ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
 @dataclass(frozen=True)
 class Game:
     id: str
@@ -31,6 +34,7 @@ class Game:
     runner: str | None = None
     console: str | None = None
     args: tuple[str, ...] = ()
+    env: dict[str, str] = field(default_factory=dict)
     cover: str | None = None
     added_at: str = ""
     last_played: str | None = None
@@ -41,7 +45,7 @@ class Game:
             "id": self.id, "name": self.name, "path": str(self.path),
             "exe": str(self.exe) if self.exe else None,
             "runner": self.runner, "console": self.console,
-            "args": list(self.args), "cover": self.cover,
+            "args": list(self.args), "env": dict(self.env), "cover": self.cover,
             "added_at": self.added_at, "last_played": self.last_played,
             "runs": self.runs,
         }
@@ -50,6 +54,9 @@ class Game:
     def from_dict(cls, doc: dict) -> "Game":
         exe = doc.get("exe")
         cover = doc.get("cover")
+        env_doc = doc.get("env")
+        env = ({str(k): str(v) for k, v in env_doc.items()}
+               if isinstance(env_doc, dict) else {})
         return cls(
             id=str(doc["id"]), name=str(doc.get("name") or doc["id"]),
             path=Path(str(doc["path"])),
@@ -57,11 +64,22 @@ class Game:
             runner=doc.get("runner") or None,
             console=doc.get("console") or None,
             args=tuple(str(a) for a in doc.get("args", [])),
+            env=env,
             cover=str(cover) if cover else None,
             added_at=str(doc.get("added_at", "")),
             last_played=doc.get("last_played") or None,
             runs=int(doc.get("runs", 0) or 0),
         )
+
+
+def validate_env(env: dict[str, str]) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for key, value in env.items():
+        key = str(key).strip()
+        require(bool(ENV_KEY_RE.match(key)),
+                f"nombre de variable de entorno inválido: {key!r}")
+        result[key] = str(value)
+    return result
 
 
 @dataclass(frozen=True)
@@ -220,8 +238,8 @@ def update_game(game_id: str, **changes) -> Game:
     for index, game in enumerate(games):
         if game.id != game_id:
             continue
-        allowed = {"name", "path", "exe", "runner", "console", "args", "cover",
-                   "last_played", "runs"}
+        allowed = {"name", "path", "exe", "runner", "console", "args", "env",
+                   "cover", "last_played", "runs"}
         unknown = set(changes) - allowed
         require(not unknown, f"campos desconocidos: {', '.join(sorted(unknown))}")
         data = {}
@@ -232,6 +250,8 @@ def update_game(game_id: str, **changes) -> Game:
                     require(value.is_file(), f"no existe el ejecutable: {value}")
             if key == "args":
                 value = tuple(str(a) for a in (value or ()))
+            if key == "env":
+                value = validate_env(value or {})
             if key == "name" and value is not None:
                 value = str(value).strip()
                 require(bool(value), "el nombre no puede estar vacío")

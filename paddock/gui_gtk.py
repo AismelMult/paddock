@@ -120,6 +120,17 @@ def _fmt_time(value: str | None) -> str:
     return moment.strftime("%d/%m/%Y %H:%M")
 
 
+def _format_duration(seconds: int) -> str:
+    seconds = max(0, int(seconds))
+    hours, remainder = divmod(seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours} h {minutes:02d} min"
+    if minutes:
+        return f"{minutes} min {secs:02d} s"
+    return f"{secs} s"
+
+
 def launch_gui(catalog_paths: list[Path] | None = None) -> int:
     display = Gdk.Display.get_default()
     if display is None:
@@ -657,7 +668,7 @@ class PaddockWindow(Adw.ApplicationWindow):
         row.connect("activated", lambda r=runner: self._details(r))
 
         if recommended and recommended[0] == runner.id:
-            row.add_suffix(self._badge("recomendado", "badge-recommended"))
+            row.set_tooltip_text("Recomendado para este equipo")
         label, css = BADGES.get(runner.support, (runner.support, "badge-install-only"))
         row.add_suffix(self._badge(label, css))
         active = self._runs_for_runner(runner.id)
@@ -671,9 +682,20 @@ class PaddockWindow(Adw.ApplicationWindow):
             wanted = runner.release.tag or "latest"
             if info.version != wanted:
                 row.add_suffix(self._badge("actualización", "badge-update"))
+            if runner.setup_arg:
+                prepared = settings.prepared(runner.id)
+                if prepared is None or prepared["version"] != info.version:
+                    warn_icon = Gtk.Image(icon_name="dialog-warning-symbolic")
+                    warn_icon.set_valign(Gtk.Align.CENTER)
+                    warn_icon.set_tooltip_text("Falta la preparación inicial (--setup)")
+                    row.add_suffix(warn_icon)
         new_release = self.upstream_available.get(runner.id)
         if new_release is not None:
-            row.add_suffix(self._badge(f"upstream {new_release.tag}", "badge-update"))
+            update_icon = Gtk.Image(icon_name="software-update-available-symbolic")
+            update_icon.set_valign(Gtk.Align.CENTER)
+            update_icon.set_tooltip_text(
+                f"Nueva versión upstream: {new_release.tag} ({new_release.asset})")
+            row.add_suffix(update_icon)
 
         if active:
             row.add_suffix(self._button(
@@ -726,9 +748,15 @@ class PaddockWindow(Adw.ApplicationWindow):
         catalog = Adw.PreferencesGroup(title="Catálogo")
         remote = upstream.remote_catalog_path()
         pins = upstream.pins_path()
-        self._row(catalog, "URL remota", settings.catalog_url())
-        self._row(catalog, "Catálogo remoto",
-                  str(remote) if remote.is_file() else "no descargado (se usa el incluido)")
+        url_row = self._row(catalog, "URL remota", settings.catalog_url())
+        url_row.add_suffix(self._button(
+            "Cambiar…", "document-edit-symbolic", False, self._edit_catalog_url))
+        remote_row = self._row(
+            catalog, "Catálogo remoto",
+            str(remote) if remote.is_file() else "no descargado (se usa el incluido)")
+        if remote.is_file():
+            remote_row.add_suffix(self._button(
+                "Quitar", "user-trash-symbolic", False, self._remove_remote_catalog))
         self._row(catalog, "Fijaciones propias",
                   str(pins) if pins.is_file() else "ninguna")
         page.add(catalog)
@@ -818,7 +846,10 @@ class PaddockWindow(Adw.ApplicationWindow):
         self._menu_item(box, popover, "Opciones del runner (args, entorno, Wine)…",
                         "emblem-system-symbolic", lambda: self._runner_options(runner))
         if runner.setup_arg and is_installed:
-            self._menu_item(box, popover, "Preparar primera vez (--setup)",
+            prepared = settings.prepared(runner.id)
+            label = ("Repetir preparación (--setup)" if prepared
+                     else "Preparar primera vez (--setup)")
+            self._menu_item(box, popover, label,
                             "emblem-default-symbolic", lambda: self._prepare(runner))
         self._menu_item(box, popover, "Verificar integridad", "emblem-ok-symbolic",
                         lambda: self._verify(runner))
@@ -853,7 +884,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             self._menu_item(box, popover, "Abrir carpeta", "folder-open-symbolic",
                             lambda: self._open_path(info.path))
             self._menu_item(box, popover, "Ver registro", "utilities-terminal-symbolic",
-                            lambda: self._open_path(launch_log_path(runner.id)))
+                            lambda: self._view_log(runner))
             box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
             self._menu_item(box, popover, "Desinstalar", "user-trash-symbolic",
                             lambda: self._uninstall(runner), destructive=True)
@@ -911,6 +942,14 @@ class PaddockWindow(Adw.ApplicationWindow):
                 xalign=0)
             played.add_css_class("dim-label")
             info.append(played)
+        stats = runtime.play_stats(game_id=game.id)
+        if stats["sessions"]:
+            time_label = Gtk.Label(
+                label=f"Tiempo jugado: {_format_duration(stats['seconds'])} "
+                      f"en {stats['sessions']} sesión(es)",
+                xalign=0)
+            time_label.add_css_class("dim-label")
+            info.append(time_label)
 
         chips = Gtk.Box(spacing=8)
         chips.add_css_class("chip-row")
@@ -1046,6 +1085,31 @@ class PaddockWindow(Adw.ApplicationWindow):
         args_row.connect("apply", on_args_apply)
         config.add(args_row)
 
+        env_summary = ", ".join(f"{k}={v}" for k, v in sorted(game.env.items())) or "ninguna"
+        env_row = Adw.ActionRow(title="Variables de entorno del juego", subtitle=env_summary)
+        env_row.set_subtitle_lines(2)
+        env_row.add_suffix(self._button(
+            "Editar…", "emblem-system-symbolic", False,
+            lambda: (window.close(), self._edit_game_env(game))))
+        config.add(env_row)
+
+        if runner is not None and runner.setup_arg:
+            prepared = settings.prepared(runner.id)
+            installed_version = self.installed[runner.id].version if runner.id in self.installed else ""
+            ready = prepared is not None and prepared["version"] == installed_version
+            prep_row = Adw.ActionRow(
+                title="Preparación inicial (--setup)",
+                subtitle=(f"preparado {prepared['version']} · {_fmt_time(prepared['at'])}"
+                          if ready else
+                          "pendiente: prepara el prefix/compilador antes de jugar"))
+            prep_row.set_subtitle_lines(2)
+            prep_row.add_prefix(Gtk.Image(icon_name=(
+                "emblem-ok-symbolic" if ready else "dialog-warning-symbolic")))
+            prep_row.add_suffix(self._button(
+                "Repetir" if ready else "Preparar", "emblem-default-symbolic", not ready,
+                lambda: (window.close(), self._prepare(runner, game))))
+            config.add(prep_row)
+
         name_row = Adw.EntryRow(title="Nombre del juego")
         name_row.set_text(game.name)
         name_row.set_show_apply_button(True)
@@ -1084,6 +1148,15 @@ class PaddockWindow(Adw.ApplicationWindow):
         cover_row.add_suffix(self._button("Quitar", "user-trash-symbolic", False,
                                           lambda: self._clear_cover(game)))
         paths.add(cover_row)
+        if runner is not None:
+            log_row = Adw.ActionRow(
+                title="Registro del runner",
+                subtitle=str(launch_log_path(runner.id)))
+            log_row.set_subtitle_selectable(True)
+            log_row.add_suffix(self._button(
+                "Ver", "utilities-terminal-symbolic", False,
+                lambda: self._view_log(runner)))
+            paths.add(log_row)
         page.add(paths)
 
         if runner is not None and not runner.game_arg:
@@ -1124,6 +1197,114 @@ class PaddockWindow(Adw.ApplicationWindow):
         if getattr(self, "_details_window", None) is window:
             self._details_window = None
         return False
+
+    def _edit_game_env(self, game: games.Game) -> None:
+        window = Adw.Window(transient_for=self, modal=True,
+                            title=f"Entorno de {game.name}",
+                            default_width=600, default_height=520)
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        page = Adw.PreferencesPage()
+        group = Adw.PreferencesGroup(
+            title="Variables de entorno del juego",
+            description="Una por línea con formato CLAVE=VALOR. Se aplican solo "
+                        "cuando lanzas este juego; los marcadores {dir}, {home}, "
+                        "{data} y {cache} se expanden. Las del runner se suman aparte.")
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_min_content_height(220)
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        view = Gtk.TextView()
+        view.add_css_class("env-view")
+        view.set_wrap_mode(Gtk.WrapMode.NONE)
+        buffer = view.get_buffer()
+        buffer.set_text("\n".join(f"{k}={v}" for k, v in sorted(game.env.items())))
+        scrolled.set_child(view)
+        frame = Gtk.Frame()
+        frame.set_child(scrolled)
+        group.add(frame)
+        page.add(group)
+
+        bottom = Gtk.Box(spacing=8)
+        bottom.set_margin_top(10)
+        bottom.set_margin_bottom(10)
+        bottom.set_margin_start(12)
+        bottom.set_margin_end(12)
+        bottom.set_halign(Gtk.Align.END)
+
+        def save_env() -> None:
+            env: dict[str, str] = {}
+            text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
+            for number, line in enumerate(text.splitlines(), 1):
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "=" not in line:
+                    self._error(PaddockError(
+                        f"línea {number}: falta '=' (usa CLAVE=VALOR): {line!r}"))
+                    return
+                key, value = line.split("=", 1)
+                key = key.strip()
+                if not games.ENV_KEY_RE.match(key):
+                    self._error(PaddockError(
+                        f"línea {number}: nombre de variable inválido: {key!r}"))
+                    return
+                env[key] = value
+            try:
+                games.update_game(game.id, env=env)
+            except PaddockError as exc:
+                self._error(exc)
+                return
+            self._toast("Variables del juego guardadas")
+            self.refresh()
+            window.close()
+            self._game_details(game.id)
+
+        bottom.append(self._button("Cancelar", "window-close-symbolic", False, window.close))
+        bottom.append(self._button("Guardar", "document-save-symbolic", True, save_env))
+        toolbar.add_bottom_bar(bottom)
+        toolbar.set_content(page)
+        window.set_content(toolbar)
+        window.present()
+
+    def _view_log(self, runner: Runner) -> None:
+        log_path = launch_log_path(runner.id)
+        window = Adw.Window(transient_for=self, modal=True,
+                            title=f"Registro de {runner.name}",
+                            default_width=780, default_height=580)
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_vexpand(True)
+        view = Gtk.TextView()
+        view.add_css_class("env-view")
+        view.set_editable(False)
+        view.set_monospace(True)
+        view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        scrolled.set_child(view)
+        toolbar.set_content(scrolled)
+
+        def load() -> None:
+            text = runtime.tail_log(log_path, 300)
+            view.get_buffer().set_text(text or "(el registro está vacío o no existe)")
+
+        def refresh_log() -> None:
+            load()
+            self._toast("Registro actualizado")
+
+        load()
+        bottom = Gtk.Box(spacing=8)
+        bottom.set_margin_top(10)
+        bottom.set_margin_bottom(10)
+        bottom.set_margin_start(12)
+        bottom.set_margin_end(12)
+        bottom.set_halign(Gtk.Align.END)
+        bottom.append(self._button("Abrir archivo", "folder-open-symbolic", False,
+                                   lambda: self._open_path(log_path)))
+        bottom.append(self._button("Actualizar", "view-refresh-symbolic", False, refresh_log))
+        bottom.append(self._button("Cerrar", "window-close-symbolic", False, window.close))
+        toolbar.add_bottom_bar(bottom)
+        window.set_content(toolbar)
+        window.present()
 
     def _installed_runnable_runners(self) -> list[Runner]:
         return [self.runners[r_id] for r_id in sorted(self.installed)
@@ -1488,6 +1669,17 @@ class PaddockWindow(Adw.ApplicationWindow):
             state.add(Adw.ActionRow(title="Integridad",
                                     subtitle="OK" if not verify(runner.id)
                                     else "hay archivos modificados o ausentes"))
+        if runner.setup_arg and info is not None:
+            prepared = settings.prepared(runner.id)
+            ready = prepared is not None and prepared["version"] == info.version
+            prep_state = Adw.ActionRow(
+                title="Preparación inicial (--setup)",
+                subtitle=(f"preparado {prepared['version']} · {_fmt_time(prepared['at'])}"
+                          if ready else "pendiente"))
+            prep_state.add_suffix(self._button(
+                "Repetir" if ready else "Preparar", "emblem-default-symbolic", not ready,
+                lambda: (window.close(), self._prepare(runner))))
+            state.add(prep_state)
         new_release = self.upstream_available.get(runner.id)
         if new_release is not None:
             up_row = Adw.ActionRow(
@@ -1516,6 +1708,9 @@ class PaddockWindow(Adw.ApplicationWindow):
         bottom.set_margin_end(12)
         bottom.set_halign(Gtk.Align.END)
         bottom.append(self._button("Cerrar", "window-close-symbolic", False, window.close))
+        if info is not None:
+            bottom.append(self._button("Ver registro", "utilities-terminal-symbolic", False,
+                                       lambda: self._view_log(runner)))
         bottom.append(self._button("Verificar", "emblem-ok-symbolic", False,
                                    lambda: self._verify(runner)))
         if info is None:
@@ -1640,7 +1835,8 @@ class PaddockWindow(Adw.ApplicationWindow):
             self._error(exc)
             return
         try:
-            spawn(runner, info, args, game_id=fresh.id, game_name=fresh.name)
+            spawn(runner, info, args, game_id=fresh.id, game_name=fresh.name,
+                  extra_env=dict(fresh.env))
         except PaddockError as exc:
             self._error(exc)
             return
@@ -1689,21 +1885,27 @@ class PaddockWindow(Adw.ApplicationWindow):
         self.refresh()
         self._toast(f"{runner.name} lanzado · registro en {launch_log_path(runner.id)}")
 
-    def _prepare(self, runner: Runner) -> None:
+    def _prepare(self, runner: Runner, game: games.Game | None = None) -> None:
         info = installed_info(runner.id)
         if info is None:
             self._error(PaddockError(f"{runner.id} no está instalado"))
             return
         exe = None
-        game = None
-        candidates = [g for g in self.games if g.exe is not None]
-        if candidates:
-            game = max(candidates, key=lambda g: g.last_played or g.added_at)
-            exe = game.exe
+        if game is not None:
+            fresh = games.get_game(game.id)
+            game = fresh
+            exe = fresh.exe
         else:
-            saved = settings.game_path(runner.id)
-            if saved and Path(saved).is_file():
-                exe = Path(saved)
+            candidates = [g for g in self.games if g.exe is not None]
+            if candidates:
+                preferred = [g for g in candidates if g.runner == runner.id]
+                pool = preferred or candidates
+                game = max(pool, key=lambda g: g.last_played or g.added_at)
+                exe = game.exe
+            else:
+                saved = settings.game_path(runner.id)
+                if saved and Path(saved).is_file():
+                    exe = Path(saved)
         if runner.game_arg and exe is None:
             self._error(PaddockError(
                 f"{runner.id} necesita la ruta del juego para prepararse: añade un juego "
@@ -1716,10 +1918,12 @@ class PaddockWindow(Adw.ApplicationWindow):
                 extra=list(game.args) if game else [], setup=True)
             spawn(runner, info, args,
                   game_id=game.id if game else None,
-                  game_name=game.name if game else None)
+                  game_name=game.name if game else None,
+                  extra_env=dict(game.env) if game else None)
         except PaddockError as exc:
             self._error(exc)
             return
+        settings.mark_prepared(runner.id, info.version)
         self.refresh()
         self._toast(f"Preparación de {runner.name} lanzada · ver registro")
 
@@ -1853,6 +2057,46 @@ class PaddockWindow(Adw.ApplicationWindow):
             self._toast(f"Catálogo actualizado ({len(fetched)} runners)")
 
         self._task("Actualizando catálogo", work, done, progress=True)
+
+    def _edit_catalog_url(self) -> None:
+        dialog = Adw.AlertDialog(
+            heading="URL del catálogo remoto",
+            body="Dirección de un catalog.toml válido (por ejemplo raw.githubusercontent.com). "
+                 "Se valida antes de usarlo.")
+        entry = Gtk.Entry()
+        entry.set_text(settings.catalog_url())
+        entry.set_placeholder_text("https://…/catalog.toml")
+        entry.set_activates_default(True)
+        dialog.set_extra_child(entry)
+        dialog.add_response("cancel", "Cancelar")
+        dialog.add_response("save", "Guardar")
+        dialog.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("save")
+        dialog.set_close_response("cancel")
+
+        def on_response(_dialog, response: str) -> None:
+            if response != "save":
+                return
+            url = entry.get_text().strip()
+            if not url.startswith(("http://", "https://", "file://")):
+                self._error(PaddockError("la URL debe empezar por http://, https:// o file://"))
+                return
+            try:
+                settings.set_catalog_url(url)
+            except PaddockError as exc:
+                self._error(exc)
+                return
+            self._toast("URL del catálogo actualizada")
+            self.refresh()
+
+        dialog.connect("response", on_response)
+        dialog.present(self)
+
+    def _remove_remote_catalog(self) -> None:
+        if upstream.remove_remote_catalog():
+            self._reload_registry()
+            self.refresh()
+            self._toast("Catálogo remoto eliminado")
 
     def _check_upstream(self) -> None:
         def work(report):

@@ -34,7 +34,7 @@ $ paddock recommend
 
 | | |
 |---|---|
-| Versión | 0.2.0 |
+| Versión | 0.3.0 |
 | Plataforma | Linux x86-64 (principal) · Windows planificado como soporte adicional ([docs/windows.md](docs/windows.md)) · Python ≥ 3.11 |
 | Interfaz | CLI + GUI GTK4/libadwaita |
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
@@ -52,11 +52,16 @@ $ paddock recommend
 - Guarda un `installed.json` con el hash de **cada archivo** y lo reverifica.
 - Mantiene versiones en carpetas separadas y un symlink `current` atómico.
 - **Biblioteca de juegos**: añade o detecta carpetas de juegos, elige runner,
-  consola, argumentos extra y portada (local, Steam o Wikipedia) por juego.
+  consola, argumentos extra, variables de entorno y portada (local, Steam o
+  Wikipedia) por juego.
 - **Lanza y controla**: etiqueta cada ejecución, muestra procesos y memoria en
-  vivo y detiene el árbol completo (game, wine, wineserver) desde CLI o GUI.
+  vivo, detiene el árbol completo (game, wine, wineserver) y guarda un
+  **historial de partidas** con duración por sesión y tiempo total por juego.
+- **Preparación inicial guiada**: los runners con `setup_arg` (larp) exponen
+  `paddock setup <id>` y un botón «Preparar» en la GUI, con aviso si falta.
 - **Configura los runners sin abrir su launcher**: argumentos por defecto,
-  variables de entorno y herramienta Wine (auto / umu-run / wine) por runner.
+  variables de entorno y herramienta Wine (auto / umu-run / wine) por runner,
+  y visor de registro integrado en la GUI.
 - **Actualiza los forks**: catálogo remoto validado y búsqueda de releases
   nuevas en GitHub; si las hay, descarga el asset, calcula su SHA-256 y lo fija
   como override antes de instalar.
@@ -120,6 +125,8 @@ paddock install vodka          # pide aceptar la licencia; descarga + verifica +
 paddock play vodka             # lanza (exec, sin shell intermedia)
 paddock status                 # runners en ejecución, procesos y memoria
 paddock stop [id]              # detiene el árbol de procesos (wineserver incluido)
+paddock history                # historial de sesiones y tiempo jugado
+paddock setup larp-community --game gta   # preparación inicial (--setup)
 paddock update --check         # ¿hay versión nueva en el catálogo?
 paddock update --upstream      # busca releases nuevas en GitHub, fija SHA-256 e instala
 paddock catalog update         # trae y valida el catálogo remoto
@@ -141,14 +148,16 @@ paddock games scan                       # busca en ~/Games, ~/Downloads, /mnt/j
 paddock games add /mnt/juegos/GTA        # añade la carpeta (detecta game/*.exe)
 paddock games list
 paddock games config gta --runner larp-community --console series-s
-paddock games config gta --args "--foo bar" --cover ./portada.jpg
+paddock games config gta --args "--foo bar" --env VKD3D_CONFIG=dxr11
+paddock games config gta --cover ./portada.jpg
 paddock games cover gta                  # busca portada (carpeta, Steam, Wikipedia)
 paddock games play gta                   # lanza con el runner elegido
-paddock games play gta --dry-run         # muestra el argv final sin lanzar
+paddock games play gta --dry-run         # muestra el argv y entorno final sin lanzar
 ```
 
 Cada juego guarda: nombre, carpeta, ejecutable, runner preferido, consola,
-argumentos extra, portada, última vez jugado y número de ejecuciones. Si no
+argumentos extra, variables de entorno (`--env CLAVE=VALOR`, vacío para
+borrar), portada, última vez jugado y número de ejecuciones. Si no
 eliges runner, se usa el mejor instalado según tu hardware. La portada se busca
 en este orden: imagen en la carpeta del juego (`cover.jpg`, `folder.png`…),
 Steam (solo si el nombre coincide de verdad) y Wikipedia; si no hay, se dibuja
@@ -168,21 +177,25 @@ Cuatro páginas con la misma lógica del CLI:
   de carpeta con detección del `.exe` y búsqueda automática de portada) y
   **Buscar instalaciones** (explora `~/Games`, `~/Downloads`, `~/Desktop`,
   `~/Documents` y `/mnt/juegos`, y ofrece añadir lo encontrado).
-- **Página del juego**: portada grande, estado, y edición de todo sin abrir el
-  launcher del runner: nombre, ejecutable, runner (lista de instalados o
-  automático), consola (`series-s` / `series-x` según el runner), argumentos
-  extra, buscar/elegir/quitar portada, abrir carpeta.
+- **Página del juego**: portada grande, estado, tiempo jugado y edición de todo
+  sin abrir el launcher del runner: nombre, ejecutable, runner (lista de
+  instalados o automático), consola (`series-s` / `series-x` según el runner),
+  argumentos extra, variables de entorno del juego, preparación inicial
+  (`--setup`, con aviso si está pendiente), buscar/elegir/quitar portada,
+  abrir carpeta y ver el registro del runner.
 - **Inicio**: hardware detectado, los tres runners recomendados con su
   puntuación y botón instalar/jugar/detener, e instalados con acceso a su
   carpeta.
 - **Runners**: catálogo con insignias (recomendado, soporte, versión instalada,
   actualización, upstream, en ejecución), y menú por runner: opciones del runner
   (argumentos, variables de entorno, herramienta Wine), preparar primera vez
-  (`--setup`), verificar integridad, copia de seguridad, restaurar, transferir
-  datos a otro runner, actualizar, abrir carpeta, ver registro y desinstalar.
-  Arriba: **Actualizar catálogo** y **Buscar versiones nuevas de los forks**.
+  (`--setup`) con insignia de aviso si falta, verificar integridad, copia de
+  seguridad, restaurar, transferir datos a otro runner, actualizar, abrir
+  carpeta, ver registro integrado y desinstalar. Arriba: **Actualizar catálogo**
+  y **Buscar versiones nuevas de los forks**.
 - **Sistema**: comprobaciones de dependencias e integridad, rutas XDG, estado
-  del catálogo, Protones detectados y «Acerca de».
+  del catálogo (con edición de la URL remota y borrado del catálogo
+  descargado), Protones detectados y «Acerca de».
 
 Las operaciones largas (descargar, instalar, copiar saves, actualizar, buscar
 portadas o versiones) corren en un hilo con diálogo de progreso; la ventana no
@@ -253,7 +266,8 @@ precedencia sobre el catálogo incluido.
 | `~/.cache/paddock/<id>/launch.log` | salida de cada runner |
 | `~/.config/paddock/games.json` | biblioteca de juegos |
 | `~/.config/paddock/covers/` | portadas guardadas por juego |
-| `~/.config/paddock/settings.json` | licencias aceptadas, opciones por runner |
+| `~/.config/paddock/history.json` | historial de sesiones (duración, juego, runner) |
+| `~/.config/paddock/settings.json` | licencias, opciones por runner, preparación |
 | `~/.config/paddock/runners.d/*.toml` | catálogo propio / overrides / pins |
 
 Los datos del runner (prefijos, saves, cachés) **no** están dentro de la carpeta
@@ -334,6 +348,7 @@ Decisiones deliberadas:
 - [x] Biblioteca de juegos con portadas, runner/consola/argumentos por juego.
 - [x] Seguimiento y parada del árbol de procesos; opciones por runner.
 - [x] Catálogo remoto validado y actualización de forks desde GitHub con SHA-256.
+- [x] Historial de partidas, variables de entorno por juego y preparación guiada.
 - [ ] **Soporte Windows adicional** (marcado, sin empezar): la misma app también
   en Windows nativo, **sin abandonar Linux** (que sigue siendo la plataforma
   principal); ver [docs/windows.md](docs/windows.md).

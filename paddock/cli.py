@@ -246,6 +246,12 @@ def cmd_info(args, runners) -> int:
         print("  juego       necesita la ruta del ejecutable (--game o biblioteca)")
     if runner.consoles:
         print(f"  consolas    {', '.join(runner.consoles)} ({runner.console_arg})")
+    if runner.setup_arg:
+        prep = settings.prepared(runner.id)
+        if prep and info is not None and prep["version"] == info.version:
+            print(f"  preparación hecha {prep['version']} ({prep['at']})")
+        else:
+            print(f"  preparación pendiente (paddock setup {runner.id})")
     options = runner_options(runner)
     if options["args"] or options["env"] or options["tool"]:
         print(f"  opciones    args={options['args'] or '-'} "
@@ -432,6 +438,8 @@ def _print_game(game: games.Game) -> None:
     print(f"  runner      {runner}{console}")
     if game.args:
         print(f"  args        {' '.join(game.args)}")
+    if game.env:
+        print("  entorno     " + ", ".join(f"{k}={v}" for k, v in sorted(game.env.items())))
     print(f"  portada     {game.cover or 'ninguna'}")
     if game.last_played:
         print(f"  jugado      {game.last_played} · {game.runs} vez/veces")
@@ -545,14 +553,17 @@ def cmd_games(args, runners) -> int:
         argv_args = build_game_args(
             runner, exe=game.exe if runner.game_arg else None,
             console=game.console if runner.console_arg else None, extra=extra)
+        game_env = dict(game.env)
         if args.dry_run:
             print(f"juego:  {game.name} ({game.id})")
             print(f"runner: {runner.name} {info.version}")
-        argv, env, cwd = build_command(runner, info, argv_args, args.tool)
+        argv, env, cwd = build_command(runner, info, argv_args, args.tool, game_env)
         if args.dry_run:
             print(f"cwd: {cwd}")
             print(f"env: PADDOCK_RUNNER={env.get('PADDOCK_RUNNER')} "
                   f"WINEPREFIX={env.get('WINEPREFIX', '-')} GAMEID={env.get('GAMEID', '-')}")
+            for key in sorted(game_env):
+                print(f"env: {key}={env.get(key, '')}")
             print("argv: " + " ".join(argv))
             return 0
         if args.backup and runner.data_dirs:
@@ -560,7 +571,8 @@ def cmd_games(args, runners) -> int:
             print(f"Copia de seguridad: {archive} ({human_size(archive.stat().st_size)})")
         print(f"Lanzando {game.name} con {runner.name} {info.version}...")
         games.record_play(game.id)
-        launch(runner, info, argv_args, args.tool, game_id=game.id, game_name=game.name)
+        launch(runner, info, argv_args, args.tool, game_id=game.id, game_name=game.name,
+               extra_env=game_env)
         return 0
 
     if action == "config":
@@ -585,6 +597,18 @@ def cmd_games(args, runners) -> int:
             changes["console"] = console
         if args.args is not None:
             changes["args"] = shlex.split(args.args)
+        if args.env:
+            env = dict(game.env)
+            for item in args.env:
+                if "=" not in item:
+                    raise PaddockError(f"variable de entorno inválida: {item!r} (usa CLAVE=VALOR)")
+                key, value = item.split("=", 1)
+                key = key.strip()
+                if value == "":
+                    env.pop(key, None)
+                else:
+                    env[key] = value
+            changes["env"] = env
         if args.clear_cover:
             changes["cover"] = None
         if changes:
@@ -625,6 +649,83 @@ def _run_line(run: runtime.ActiveRun) -> str:
     game = f" · {record.game_name}" if record.game_name else ""
     return (f"{record.runner_id} {record.version}{game} · {len(run.pids)} proc. · "
             f"{human_size(run.memory_bytes)} · desde {record.started}")
+
+
+def _format_duration(seconds: int) -> str:
+    seconds = max(0, int(seconds))
+    hours, remainder = divmod(seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours} h {minutes:02d} min"
+    if minutes:
+        return f"{minutes} min {secs:02d} s"
+    return f"{secs} s"
+
+
+def cmd_history(args, runners) -> int:
+    entries = runtime.list_history(limit=args.limit)
+    if args.json:
+        print(json.dumps(entries, indent=2, ensure_ascii=False))
+        return 0
+    if not entries:
+        print("Todavía no hay partidas registradas.")
+        return 0
+    rows = []
+    for entry in entries:
+        rows.append([
+            str(entry.get("started", "")).replace("T", " ")[:16],
+            entry.get("game_name") or entry.get("game_id") or "-",
+            str(entry.get("runner", "")),
+            _format_duration(int(entry.get("seconds", 0) or 0)),
+        ])
+    print(_table(rows, ["INICIO (UTC)", "JUEGO", "RUNNER", "DURACIÓN"]))
+    return 0
+
+
+def cmd_setup(args, runners) -> int:
+    runner = _get(runners, args.id)
+    info = installed_info(runner.id)
+    if info is None:
+        raise PaddockError(f"{runner.id} no está instalado: paddock install {runner.id}")
+    if not runner.setup_arg:
+        raise PaddockError(f"{runner.id} no declara un paso de preparación (setup_arg)")
+    game = None
+    exe = None
+    if args.game:
+        game = games.get_game(args.game)
+        exe = game.exe
+    elif args.exe:
+        exe = Path(args.exe).expanduser()
+        if not exe.is_file():
+            raise PaddockError(f"no existe: {exe}")
+    else:
+        library = [g for g in games.list_games() if g.exe is not None]
+        if library:
+            played = [g for g in library if g.runner == runner.id and g.last_played]
+            game = (max(played, key=lambda g: g.last_played or "") if played
+                    else max(library, key=lambda g: g.last_played or g.added_at))
+            exe = game.exe
+    if runner.game_arg and exe is None:
+        raise PaddockError(
+            f"{runner.id} necesita la ruta del juego: paddock setup {runner.id} --game <id> "
+            "o --exe /ruta/al/juego.exe")
+    console = game.console if game and runner.console_arg else None
+    argv_args = build_game_args(
+        runner, exe=exe if runner.game_arg else None, console=console,
+        extra=list(game.args) if game else [], setup=True)
+    argv, env, cwd = build_command(runner, info, argv_args, args.tool,
+                                   dict(game.env) if game else None)
+    if args.dry_run:
+        print(f"runner: {runner.name} {info.version} (setup)")
+        print(f"cwd: {cwd}")
+        print("argv: " + " ".join(argv))
+        return 0
+    settings.mark_prepared(runner.id, info.version)
+    print(f"Preparando {runner.name} {info.version}...")
+    launch(runner, info, argv_args, args.tool,
+           game_id=game.id if game else None, game_name=game.name if game else None,
+           extra_env=dict(game.env) if game else None)
+    return 0
 
 
 def cmd_status(args, runners) -> int:
@@ -861,6 +962,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--runner", help="id del runner o 'none' para automático")
     g.add_argument("--console", help="series-s, series-x o 'none'")
     g.add_argument("--args", help="argumentos extra para el runner (cadena con comillas)")
+    g.add_argument("--env", action="append",
+                   help="variable de entorno del juego CLAVE=VALOR (repetible; vacío borra)")
     g.add_argument("--cover", help="archivo de imagen o URL")
     g.add_argument("--fetch-cover", action="store_true", help="buscar portada automáticamente")
     g.add_argument("--clear-cover", action="store_true")
@@ -875,6 +978,19 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("status", help="runners en ejecución")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("history", help="historial de partidas (duración por sesión)")
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_history)
+
+    p = sub.add_parser("setup", help="preparar un runner por primera vez (--setup)")
+    p.add_argument("id")
+    p.add_argument("--game", help="id del juego de la biblioteca")
+    p.add_argument("--exe", help="ruta del ejecutable si no usas la biblioteca")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--tool", help="umu-run o wine explícitos")
+    p.set_defaults(func=cmd_setup)
 
     p = sub.add_parser("stop", help="detener un runner en ejecución")
     p.add_argument("id", nargs="?")

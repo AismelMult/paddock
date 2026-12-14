@@ -17,9 +17,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .util import cache_root, is_relative_to
+from .util import cache_root, config_root, is_relative_to
 
 TREE_ENV = "PADDOCK_TREE"
+_HISTORY_LIMIT = 500
 
 
 @dataclass(frozen=True)
@@ -178,6 +179,101 @@ def memory_bytes(pids: tuple[int, ...] | list[int]) -> int:
     return total
 
 
+def history_path() -> Path:
+    return config_root() / "history.json"
+
+
+def _load_history() -> list[dict]:
+    path = history_path()
+    if not path.is_file():
+        return []
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    entries = document.get("entries", []) if isinstance(document, dict) else []
+    return [e for e in entries if isinstance(e, dict)]
+
+
+def _save_history(entries: list[dict]) -> None:
+    path = history_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(".json.tmp")
+    try:
+        temp.write_text(json.dumps({"version": 1, "entries": entries},
+                                   indent=2, ensure_ascii=False) + "\n",
+                        encoding="utf-8")
+        os.replace(temp, path)
+    except OSError:
+        temp.unlink(missing_ok=True)
+
+
+def _parse_iso(text: str) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(text)
+    except (ValueError, TypeError):
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment
+
+
+def _estimated_end(record: Run, ended: datetime | None) -> datetime:
+    if ended is not None:
+        return ended
+    try:
+        mtime = record.log.stat().st_mtime
+        candidate = datetime.fromtimestamp(mtime, tz=timezone.utc)
+        started = _parse_iso(record.started)
+        if started is not None and candidate >= started:
+            return candidate
+    except OSError:
+        pass
+    return datetime.now(timezone.utc)
+
+
+def record_history(record: Run, ended: datetime | None = None) -> dict | None:
+    """Append a finished run to the play history (best effort)."""
+    started = _parse_iso(record.started)
+    if started is None:
+        return None
+    end = _estimated_end(record, ended)
+    seconds = max(0, int(round((end - started).total_seconds())))
+    entry = {
+        "tag": record.tag, "runner": record.runner_id, "version": record.version,
+        "game_id": record.game_id, "game_name": record.game_name,
+        "started": started.isoformat(timespec="seconds"),
+        "ended": end.isoformat(timespec="seconds"),
+        "seconds": seconds, "log": str(record.log),
+    }
+    entries = _load_history()
+    entries.append(entry)
+    if len(entries) > _HISTORY_LIMIT:
+        entries = entries[-_HISTORY_LIMIT:]
+    _save_history(entries)
+    return entry
+
+
+def list_history(limit: int = 50, *, game_id: str | None = None,
+                 runner_id: str | None = None) -> list[dict]:
+    entries = _load_history()
+    if game_id is not None:
+        entries = [e for e in entries if e.get("game_id") == game_id]
+    if runner_id is not None:
+        entries = [e for e in entries if e.get("runner") == runner_id]
+    return list(reversed(entries))[:max(0, limit)]
+
+
+def play_stats(*, game_id: str | None = None, runner_id: str | None = None) -> dict:
+    entries = list_history(limit=_HISTORY_LIMIT + 100, game_id=game_id,
+                           runner_id=runner_id)
+    return {
+        "sessions": len(entries),
+        "seconds": sum(int(e.get("seconds", 0) or 0) for e in entries),
+        "last": entries[0].get("ended") if entries else None,
+    }
+
+
 def active_runs(cleanup: bool = True) -> list[ActiveRun]:
     directory = runs_dir()
     if not directory.is_dir():
@@ -192,6 +288,7 @@ def active_runs(cleanup: bool = True) -> list[ActiveRun]:
         pids = members(record.tag, record.pid)
         if not pids:
             if cleanup:
+                record_history(record)
                 path.unlink(missing_ok=True)
             continue
         result.append(ActiveRun(record=record, pids=pids,
@@ -257,6 +354,7 @@ def stop_run(run: ActiveRun | Run | str, grace: float = 8.0) -> bool:
     while time.monotonic() < deadline and any(_pid_alive(pid) for pid in pids):
         time.sleep(0.05)
 
+    record_history(record, ended=datetime.now(timezone.utc))
     record_path(record.tag).unlink(missing_ok=True)
     return True
 

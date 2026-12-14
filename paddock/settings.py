@@ -120,6 +120,29 @@ def set_runner_options(runner_id: str, *, args: list[str] | None = None,
     return current
 
 
+# ---- setup / preparation tracking -----------------------------------------
+
+def prepared(runner_id: str) -> dict | None:
+    value = _section("prepared").get(runner_id)
+    if not isinstance(value, dict):
+        return None
+    return {"version": str(value.get("version", "")), "at": str(value.get("at", ""))}
+
+
+def mark_prepared(runner_id: str, version: str) -> dict:
+    from datetime import datetime, timezone
+
+    document = _load()
+    section = document.setdefault("prepared", {})
+    if not isinstance(section, dict):
+        section = document["prepared"] = {}
+    entry = {"version": version,
+             "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    section[runner_id] = entry
+    _save(document)
+    return entry
+
+
 def catalog_url() -> str:
     value = _section("catalog").get("url")
     return value if isinstance(value, str) and value else DEFAULT_CATALOG_URL

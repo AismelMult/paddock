@@ -95,8 +95,10 @@ nada) y Paddock compone `--console series-s` antes de los argumentos extra.
 
 Argumento que ejecuta la preparación inicial del runner (por ejemplo `--setup`
 en larp). Con `setup_arg = "--setup"`, Paddock añade `--setup` al final de los
-argumentos del juego cuando lanzas «Preparar primera vez» desde la GUI. Si se
-omite, el runner no expone paso de preparación.
+argumentos del juego cuando lanzas «Preparar primera vez» desde la GUI o
+`paddock setup <id> [--game <id>]` desde el CLI, y recuerda la fecha y versión
+preparadas para avisar en el hub si falta. Si se omite, el runner no expone
+paso de preparación.
 
 ### `backend`
 

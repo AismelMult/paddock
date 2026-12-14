@@ -428,9 +428,14 @@ class GameLibraryTests(TempEnv):
         self.assertEqual(games.add_game(folder).id, game.id)  # no duplicates
 
         updated = games.update_game(game.id, runner="larp-community",
-                                    console="series-s", args=["--foo", "bar"])
+                                    console="series-s", args=["--foo", "bar"],
+                                    env={"VKD3D_CONFIG": "dxr11"})
         self.assertEqual(updated.runner, "larp-community")
         self.assertEqual(updated.args, ("--foo", "bar"))
+        self.assertEqual(updated.env, {"VKD3D_CONFIG": "dxr11"})
+        self.assertEqual(games.get_game(game.id).env, {"VKD3D_CONFIG": "dxr11"})
+        with self.assertRaises(PaddockError):
+            games.update_game(game.id, env={"BAD KEY": "1"})
         played = games.record_play(game.id)
         self.assertEqual(played.runs, 1)
         self.assertIsNotNone(played.last_played)
@@ -518,6 +523,29 @@ class RuntimeTests(TempEnv):
         child = int(child_pid.read_text().strip())
         self.assertFalse(Path(f"/proc/{child}").exists()
                          and Path(f"/proc/{child}/stat").read_text().split(")")[1].split()[0] != "Z")
+        history = runtime.list_history(limit=5)
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["game_id"], "g1")
+        self.assertEqual(history[0]["game_name"], "Demo Game")
+        self.assertEqual(history[0]["runner"], "demo")
+        self.assertGreaterEqual(history[0]["seconds"], 0)
+        stats = runtime.play_stats(game_id="g1")
+        self.assertEqual(stats["sessions"], 1)
+        self.assertIsNotNone(stats["last"])
+        self.assertEqual(runtime.play_stats(runner_id="other")["sessions"], 0)
+        self.assertEqual(runtime.list_history(game_id="nope"), [])
+
+    def test_dead_run_is_finalized_once_on_cleanup(self) -> None:
+        archive = make_tar(self.tmp / "pkg.tar.gz", {"pkg/run.sh": (b"#!/bin/sh\nexit 0\n", 0o755)})
+        runner = self.url_runner(archive, argv=["./run.sh"])
+        info = install(runner)
+        process = spawn(runner, info)
+        process.wait(timeout=5)
+        self.assertEqual(runtime.active_runs(), [])
+        self.assertEqual(runtime.active_runs(), [])
+        history = runtime.list_history()
+        self.assertEqual(len(history), 1)
+        self.assertFalse(list(runtime.runs_dir().glob("*.json")))
 
     def test_stop_without_runs_is_harmless(self) -> None:
         self.assertEqual(runtime.active_runs(), [])
@@ -599,6 +627,7 @@ license = "MIT"
 support = "supported"
 vendors = ["nvidia"]
 priority = 3
+game_arg = true
 console_arg = "--console"
 consoles = ["series-s", "series-x"]
 setup_arg = "--setup"
@@ -689,7 +718,7 @@ env = {{ DEMO = "1" }}
 
     def test_install_requires_license_acceptance(self) -> None:
         import contextlib
-        archive = make_tar(self.tmp / "pkg.tar.gz", {"pkg/run.sh": (b"#!/bin/sh\n", 0o755)})
+        archive = make_tar(self.tmp / "pkg.tar.gz", {"run.sh": (b"#!/bin/sh\n", 0o755)})
         sha = sha256(archive)
         catalog = self.write_catalog(self.CATALOG.format(sha=sha).replace(
             'provider = "github"\nrepo = "a/b"\ntag = "v0.1.0"\nasset = "demo-v0.1.0-linux.zip"',
@@ -708,6 +737,40 @@ env = {{ DEMO = "1" }}
         self.assertIn("Instalado en", out.getvalue())
         self.assertTrue(settings.license_accepted("demo", "MIT"))
         self.assertIn("demo", list_installed())
+
+        # preparation tracking + CLI setup dry-run resolves game, console, setup flag
+        self.assertIsNone(settings.prepared("demo"))
+        entry = settings.mark_prepared("demo", "v0.1.0")
+        self.assertEqual(settings.prepared("demo")["version"], "v0.1.0")
+        self.assertEqual(entry["version"], "v0.1.0")
+
+        folder = self.tmp / "My_Game_--_repack"
+        (folder / "game").mkdir(parents=True)
+        exe = folder / "game" / "game_master.exe"
+        exe.write_bytes(b"MZ")
+        game = games.add_game(folder, runner="demo", console="series-s")
+        games.update_game(game.id, env={"FOO": "bar"})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["--catalog", str(catalog), "setup", "demo",
+                             "--game", game.id, "--dry-run"])
+        self.assertEqual(code, 0)
+        text = out.getvalue()
+        self.assertIn("--console series-s", text)
+        self.assertIn("--setup", text)
+        self.assertIn(str(exe.resolve()), text)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["--catalog", str(catalog), "games", "play", game.id, "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertIn("env: FOO=bar", out.getvalue())
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["history", "--json"])
+        self.assertEqual(code, 0)
+        self.assertIsInstance(json.loads(out.getvalue()), list)
 
 
 if __name__ == "__main__":
