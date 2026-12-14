@@ -1,4 +1,4 @@
-"""Small user settings store: remembered game paths per runner."""
+"""Small user settings store: remembered paths, acceptance, runner options."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import tempfile
 from pathlib import Path
 
 from .util import PaddockError, config_root
+
+TOOLS = ("", "umu-run", "wine")
 
 
 def _path() -> Path:
@@ -40,8 +42,16 @@ def _save(document: dict) -> None:
         raise PaddockError(f"cannot write {path}: {exc}") from exc
 
 
+def _section(name: str) -> dict:
+    document = _load()
+    value = document.get(name)
+    return value if isinstance(value, dict) else {}
+
+
+# ---- remembered game path per runner (legacy play flow) --------------------
+
 def game_path(runner_id: str) -> str | None:
-    value = _load().get("games", {}).get(runner_id)
+    value = _section("games").get(runner_id)
     return value if isinstance(value, str) and value else None
 
 
@@ -52,3 +62,78 @@ def set_game_path(runner_id: str, path: str | Path) -> None:
         games = document["games"] = {}
     games[runner_id] = str(path)
     _save(document)
+
+
+# ---- license acceptance ----------------------------------------------------
+
+def accepted_license(runner_id: str) -> str | None:
+    value = _section("licenses").get(runner_id)
+    return value if isinstance(value, str) else None
+
+
+def license_accepted(runner_id: str, license_text: str) -> bool:
+    return accepted_license(runner_id) == license_text
+
+
+def accept_license(runner_id: str, license_text: str) -> None:
+    document = _load()
+    licenses = document.setdefault("licenses", {})
+    if not isinstance(licenses, dict):
+        licenses = document["licenses"] = {}
+    licenses[runner_id] = license_text
+    _save(document)
+
+
+# ---- per-runner options (extra args, env, Wine tool) -----------------------
+
+def runner_options(runner_id: str) -> dict:
+    value = _section("runner_options").get(runner_id)
+    options = value if isinstance(value, dict) else {}
+    args = options.get("args")
+    env = options.get("env")
+    tool = options.get("tool")
+    return {
+        "args": [str(a) for a in args] if isinstance(args, list) else [],
+        "env": {str(k): str(v) for k, v in env.items()} if isinstance(env, dict) else {},
+        "tool": tool if tool in TOOLS else "",
+    }
+
+
+def set_runner_options(runner_id: str, *, args: list[str] | None = None,
+                       env: dict[str, str] | None = None,
+                       tool: str | None = None) -> dict:
+    document = _load()
+    section = document.setdefault("runner_options", {})
+    if not isinstance(section, dict):
+        section = document["runner_options"] = {}
+    current = runner_options(runner_id)
+    if args is not None:
+        current["args"] = [str(a) for a in args]
+    if env is not None:
+        current["env"] = {str(k): str(v) for k, v in env.items()}
+    if tool is not None:
+        if tool not in TOOLS:
+            raise PaddockError(f"herramienta desconocida: {tool!r} (usa 'umu-run', 'wine' o vacío)")
+        current["tool"] = tool
+    section[runner_id] = current
+    _save(document)
+    return current
+
+
+def catalog_url() -> str:
+    value = _section("catalog").get("url")
+    return value if isinstance(value, str) and value else DEFAULT_CATALOG_URL
+
+
+def set_catalog_url(url: str) -> None:
+    document = _load()
+    section = document.setdefault("catalog", {})
+    if not isinstance(section, dict):
+        section = document["catalog"] = {}
+    section["url"] = url
+    _save(document)
+
+
+DEFAULT_CATALOG_URL = (
+    "https://raw.githubusercontent.com/paddock-hub/paddock/main/paddock/data/catalog.toml"
+)

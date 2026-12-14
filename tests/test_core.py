@@ -16,14 +16,14 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from paddock import cli, desktop
+from paddock import cli, covers, desktop, games, runtime, settings, upstream
 from paddock.detect import Hardware
 from paddock.install import install, installed_info, list_installed, uninstall, verify
-from paddock.launch import build_command, launch_log_path, spawn
+from paddock.launch import (build_command, build_game_args, launch_log_path, spawn)
 from paddock.model import Launch, Release, Runner
 from paddock.recommend import rank
 from paddock.registry import load_registry
-from paddock.saves import backup, list_backups, restore
+from paddock.saves import backup, list_backups, restore, transfer
 from paddock.util import PaddockError
 
 
@@ -408,6 +408,306 @@ class CliTests(TempEnv):
         text = out.getvalue()
         self.assertIn("c56a3d70600d195f42e664536082d6cefac3900d4c818eae5a51639eeb2b1b46", text)
         self.assertIn("No hay runners instalados", text)
+
+
+class GameLibraryTests(TempEnv):
+    def make_game(self, name: str = "My_Cool_Game_--_repack",
+                  exe_name: str = "game_scarlett_master.exe") -> Path:
+        folder = self.tmp / name
+        (folder / "game").mkdir(parents=True)
+        (folder / "game" / exe_name).write_bytes(b"MZ fake")
+        (folder / "setup.exe").write_bytes(b"MZ setup")
+        return folder
+
+    def test_add_update_play_counts_and_remove(self) -> None:
+        folder = self.make_game()
+        game = games.add_game(folder)
+        self.assertEqual(game.id, "my-cool-game")
+        self.assertEqual(game.name, "My Cool Game")
+        self.assertEqual(game.exe, (folder / "game/game_scarlett_master.exe").resolve())
+        self.assertEqual(games.add_game(folder).id, game.id)  # no duplicates
+
+        updated = games.update_game(game.id, runner="larp-community",
+                                    console="series-s", args=["--foo", "bar"])
+        self.assertEqual(updated.runner, "larp-community")
+        self.assertEqual(updated.args, ("--foo", "bar"))
+        played = games.record_play(game.id)
+        self.assertEqual(played.runs, 1)
+        self.assertIsNotNone(played.last_played)
+        self.assertEqual(games.last_played_game().id, game.id)
+        self.assertTrue(games.remove_game(game.id))
+        self.assertEqual(games.list_games(), [])
+        self.assertFalse(games.remove_game(game.id))
+
+    def test_scan_finds_games_and_skips_repack_setup(self) -> None:
+        folder = self.make_game()
+        repack = self.tmp / "repack"
+        repack.mkdir()
+        (repack / "setup.exe").write_bytes(b"MZ setup")
+        candidates = games.scan([self.tmp])
+        self.assertEqual([c.exe for c in candidates],
+                         [(folder / "game/game_scarlett_master.exe").resolve()])
+        added = games.scan_and_add([self.tmp])
+        self.assertEqual(len(added), 1)
+        self.assertEqual(games.scan_and_add([self.tmp]), [])
+
+    def test_add_file_path_and_missing_exe(self) -> None:
+        folder = self.make_game()
+        exe = folder / "game" / "game_scarlett_master.exe"
+        game = games.add_game(exe, name="Custom Name")
+        self.assertEqual(game.path, folder.resolve())
+        self.assertEqual(game.name, "Custom Name")
+        with self.assertRaises(PaddockError):
+            games.add_game(self.tmp / "nope")
+
+    def test_local_cover_and_title_matching(self) -> None:
+        folder = self.make_game()
+        png = (b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+        (folder / "cover.png").write_bytes(png)
+        game = games.add_game(folder)
+        self.assertEqual(covers.local_cover(folder), folder / "cover.png")
+        path = covers.save_cover(game, png)
+        self.assertEqual(path.name, "my-cool-game.png")
+        self.assertEqual(games.get_game(game.id).cover, "my-cool-game.png")
+        self.assertEqual(covers.cover_path(games.get_game(game.id)), path)
+        with self.assertRaises(PaddockError):
+            covers.save_cover(game, b"not an image")
+        self.assertTrue(covers.title_match("ELDEN RING", "ELDEN RING"))
+        self.assertTrue(covers.title_match("Grand Theft Auto VI", "Grand Theft Auto VI"))
+        self.assertFalse(covers.title_match(
+            "Grand Theft Auto VI", "Grand Theft Auto: Vice City – The Definitive Edition"))
+
+
+class RuntimeTests(TempEnv):
+    def test_spawned_run_is_tracked_and_stopped_with_children(self) -> None:
+        child_pid = self.tmp / "child.pid"
+        script = self.tmp / "pkg" / "run.sh"
+        script.parent.mkdir()
+        script.write_text(
+            "#!/bin/sh\n"
+            f"sleep 120 &\necho $! > '{child_pid}'\nwait\n",
+            encoding="utf-8")
+        script.chmod(0o755)
+        archive = make_tar(self.tmp / "pkg.tar.gz", {
+            "pkg/run.sh": (script.read_bytes(), 0o755),
+        })
+        runner = self.url_runner(archive, argv=["./run.sh"])
+        info = install(runner)
+        process = spawn(runner, info, game_id="g1", game_name="Demo Game")
+        record = process.paddock_run
+        self.assertTrue(record.tag)
+        for _ in range(100):
+            if child_pid.exists():
+                break
+            time.sleep(0.05)
+        self.assertTrue(child_pid.exists())
+
+        runs = runtime.active_runs()
+        self.assertEqual(len(runs), 1)
+        active = runs[0]
+        self.assertEqual(active.record.runner_id, "demo")
+        self.assertEqual(active.record.game_name, "Demo Game")
+        self.assertIn(process.pid, active.pids)
+        self.assertIn(int(child_pid.read_text().strip()), active.pids)
+        self.assertGreater(active.memory_bytes, 0)
+        self.assertEqual(runtime.running_for("demo")[0].record.tag, record.tag)
+
+        self.assertTrue(runtime.stop_run(active, grace=1.0))
+        process.wait(timeout=5)
+        self.assertEqual(runtime.active_runs(), [])
+        child = int(child_pid.read_text().strip())
+        self.assertFalse(Path(f"/proc/{child}").exists()
+                         and Path(f"/proc/{child}/stat").read_text().split(")")[1].split()[0] != "Z")
+
+    def test_stop_without_runs_is_harmless(self) -> None:
+        self.assertEqual(runtime.active_runs(), [])
+        self.assertEqual(runtime.stop_all(grace=0.1), 0)
+
+
+class TransferAndOptionsTests(TempEnv):
+    def test_transfer_copies_data_and_backs_up_target(self) -> None:
+        data_home = Path(os.environ["XDG_DATA_HOME"])
+        runner_a = Runner(
+            id="a", name="A", summary="", home="", license="MIT",
+            release=Release(provider="url", asset="a", sha256="0" * 64, url="file:///a"),
+            data_dirs=(str(data_home / "a-data"), str(data_home / ".cache/a-cache")),
+        )
+        runner_b = Runner(
+            id="b", name="B", summary="", home="", license="MIT",
+            release=Release(provider="url", asset="a", sha256="0" * 64, url="file:///a"),
+            data_dirs=(str(data_home / "b-data"),),
+        )
+        (data_home / "a-data/profiles/1").mkdir(parents=True)
+        (data_home / "a-data/profiles/1/slot.sav").write_bytes(b"save")
+        (data_home / ".cache/a-cache").mkdir(parents=True)
+        (data_home / ".cache/a-cache/cache.bin").write_bytes(b"cache")
+        (data_home / "b-data").mkdir()
+        (data_home / "b-data/old.sav").write_bytes(b"old")
+
+        destination, copied = transfer(runner_a, runner_b)
+        self.assertEqual(copied, 1)
+        self.assertEqual((data_home / "b-data/profiles/1/slot.sav").read_bytes(), b"save")
+        self.assertFalse((data_home / "b-data/cache.bin").exists())
+        self.assertGreaterEqual(len(list_backups("b")), 1)  # pre-transfer safety copy
+        with self.assertRaises(PaddockError):
+            transfer(runner_a, runner_a)
+
+    def test_runner_options_apply_env_args_and_tool(self) -> None:
+        archive = make_tar(self.tmp / "pkg.tar.gz", {
+            "pkg/run.sh": (b"#!/bin/sh\n", 0o755),
+        })
+        runner = self.url_runner(archive, argv=["./run.sh"])
+        info = install(runner)
+        settings.set_runner_options(
+            runner.id, args=["--extra", "{dir}"], env={"MY_VAR": "{home}/x"}, tool="wine")
+        options = settings.runner_options(runner.id)
+        self.assertEqual(options["tool"], "wine")
+        argv, env, _cwd = build_command(runner, info)
+        self.assertEqual(env["MY_VAR"], f"{Path.home()}/x")
+        self.assertEqual(env["PADDOCK_RUNNER"], "demo")
+        with self.assertRaises(PaddockError):
+            settings.set_runner_options(runner.id, tool="not-a-tool")
+
+    def test_build_game_args_orders_exe_console_setup_and_extra(self) -> None:
+        base = Runner(
+            id="r", name="R", summary="", home="", license="MIT",
+            release=Release(provider="url", asset="a", sha256="0" * 64, url="file:///a"),
+            game_arg=True, console_arg="--console", consoles=("series-s", "series-x"),
+            setup_arg="--setup",
+        )
+        exe = self.tmp / "game.exe"
+        exe.write_bytes(b"MZ")
+        settings.set_runner_options("r", args=["--default"])
+        args = build_game_args(base, exe=exe, console="series-s",
+                               extra=["--foo"], setup=True)
+        self.assertEqual(args, [str(exe), "--console", "series-s", "--setup", "--foo", "--default"])
+        with self.assertRaises(PaddockError):
+            build_game_args(base, exe=exe, console="series-z")
+        self.assertEqual(build_game_args(base, exe=None, console=None), ["--default"])
+
+
+class CatalogAndUpstreamTests(TempEnv):
+    CATALOG = """
+schema = 1
+
+[[runner]]
+id = "demo"
+name = "Demo"
+summary = "s"
+home = "https://example.invalid/demo"
+license = "MIT"
+support = "supported"
+vendors = ["nvidia"]
+priority = 3
+console_arg = "--console"
+consoles = ["series-s", "series-x"]
+setup_arg = "--setup"
+data_dirs = ["~/.local/share/demo"]
+requires = ["bash"]
+notes = "line1\\nline2"
+
+[runner.release]
+provider = "github"
+repo = "a/b"
+tag = "v0.1.0"
+asset = "demo-v0.1.0-linux.zip"
+sha256 = "{sha}"
+
+[runner.launch]
+backend = "native"
+argv = ["./run.sh"]
+env = {{ DEMO = "1" }}
+"""
+
+    def test_remote_catalog_update_and_reset(self) -> None:
+        import contextlib
+        source = self.write_catalog(self.CATALOG.format(sha="a" * 64))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["catalog", "update", "--url", source.as_uri()])
+        self.assertEqual(code, 0)
+        self.assertTrue(upstream.remote_catalog_path().is_file())
+        self.assertIn("Catálogo actualizado", out.getvalue())
+        runners = load_registry(None)
+        self.assertIn("demo", runners)
+        self.assertEqual(runners["demo"].name, "Demo")
+        # the downloaded file alone must also be valid
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["catalog", "reset"]), 0)
+        self.assertFalse(upstream.remote_catalog_path().exists())
+
+    def test_remote_catalog_rejects_invalid_document(self) -> None:
+        bad = self.write_catalog("schema = 1\n[[runner]]\nid='x'\n")
+        with self.assertRaises(PaddockError):
+            upstream.fetch_catalog(bad.as_uri())
+        self.assertFalse(upstream.remote_catalog_path().exists())
+
+    def test_serialize_round_trip_and_pins_merge(self) -> None:
+        path = self.write_catalog(self.CATALOG.format(sha="b" * 64))
+        runner = load_registry([path])["demo"]
+        self.assertEqual(runner.console_arg, "--console")
+        self.assertEqual(runner.consoles, ("series-s", "series-x"))
+        self.assertEqual(runner.setup_arg, "--setup")
+        new_runner = Runner(**{**runner.__dict__, "release": Release(
+            **{**runner.release.__dict__, "tag": "v0.2.0", "asset": "demo-v0.2.0-linux.zip",
+               "sha256": "c" * 64})})
+        written = upstream.write_pins({"demo": new_runner})
+        self.assertTrue(written.is_file())
+        reread = upstream.read_pins()["demo"]
+        self.assertEqual(reread.release.tag, "v0.2.0")
+        self.assertEqual(reread.release.sha256, "c" * 64)
+        self.assertEqual(reread.consoles, ("series-s", "series-x"))
+        self.assertEqual(reread.launch.env, {"DEMO": "1"})
+        self.assertEqual(reread.notes, "line1\nline2")
+        # pinned entries are loaded as user catalog overrides
+        merged = load_registry()
+        self.assertEqual(merged["demo"].release.tag, "v0.2.0")
+        second = Runner(**{**new_runner.__dict__, "id": "second", "name": "Second"})
+        upstream.write_pins({"demo": runner, "second": second})
+        self.assertEqual(set(upstream.read_pins()), {"demo", "second"})
+
+    def test_choose_asset_and_version_order(self) -> None:
+        runner = Runner(
+            id="demo", name="Demo", summary="", home="", license="MIT",
+            release=Release(provider="github", repo="a/b", tag="v1.3.1",
+                            asset="larp-v1.3.1-linux-FULL.zip", sha256="0" * 64),
+        )
+        assets = [
+            {"name": "larp-v1.4.0-windows-FULL.zip", "browser_download_url": "u1"},
+            {"name": "larp-v1.4.0-linux-FULL.zip", "browser_download_url": "u2"},
+        ]
+        chosen = upstream.choose_asset(runner, assets, "v1.4.0")
+        self.assertEqual(chosen["browser_download_url"], "u2")
+        unchanged = Runner(**{**runner.__dict__, "release": Release(
+            **{**runner.release.__dict__, "asset": "tool-linux.tar.gz", "tag": "v0.7.2"})})
+        self.assertEqual(upstream.choose_asset(
+            unchanged, [{"name": "tool-linux.tar.gz", "browser_download_url": "u3"}],
+            "v0.8.0")["browser_download_url"], "u3")
+        self.assertIsNone(upstream.choose_asset(runner, [], "v1.4.0"))
+        self.assertLess(upstream._version_key("v0.7.2"), upstream._version_key("v0.8.0"))
+        self.assertLess(upstream._version_key("v1.3.9"), upstream._version_key("v1.3.10"))
+
+    def test_install_requires_license_acceptance(self) -> None:
+        import contextlib
+        archive = make_tar(self.tmp / "pkg.tar.gz", {"pkg/run.sh": (b"#!/bin/sh\n", 0o755)})
+        sha = sha256(archive)
+        catalog = self.write_catalog(self.CATALOG.format(sha=sha).replace(
+            'provider = "github"\nrepo = "a/b"\ntag = "v0.1.0"\nasset = "demo-v0.1.0-linux.zip"',
+            f'provider = "url"\nurl = "{archive.as_uri()}"\nasset = "{archive.name}"'))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = cli.main(["--catalog", str(catalog), "install", "demo"])
+        self.assertEqual(code, 1)
+        self.assertIn("licencia no aceptada", err.getvalue())
+        self.assertEqual(list_installed(), {})
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["--catalog", str(catalog), "install", "demo", "--accept-license"])
+        self.assertEqual(code, 0)
+        self.assertIn("Instalado en", out.getvalue())
+        self.assertTrue(settings.license_accepted("demo", "MIT"))
+        self.assertIn("demo", list_installed())
 
 
 if __name__ == "__main__":

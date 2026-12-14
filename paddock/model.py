@@ -43,6 +43,9 @@ class Runner:
     vram_min_gb: int = 0
     priority: int = 0
     game_arg: bool = False
+    console_arg: str = ""
+    consoles: tuple[str, ...] = ()
+    setup_arg: str = ""
     notes: str = ""
     launch: Launch | None = None
     data_dirs: tuple[str, ...] = ()

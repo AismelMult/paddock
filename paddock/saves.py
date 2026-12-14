@@ -50,6 +50,56 @@ def backup(runner: Runner, note: str = "") -> Path:
     return archive
 
 
+def _category(spec: str) -> str:
+    parts = Path(spec).parts
+    return "cache" if ".cache" in parts or "cache" in parts else "data"
+
+
+def _pick_target_dir(target: Runner, source_spec: str) -> Path | None:
+    wanted = _category(source_spec)
+    paths = data_paths(target)
+    for spec, path in zip(target.data_dirs, paths):
+        if _category(spec) == wanted:
+            return path
+    return None
+
+
+def transfer(source: Runner, target: Runner) -> tuple[Path, int]:
+    """Copy save/data files from one runner's folders to another.
+
+    Target folders get a ``pre-transfer`` backup first. Only the data folders
+    (not caches) are copied, keeping relative paths.
+    """
+    require(source.id != target.id, "el runner de origen y destino deben ser distintos")
+    sources = [(spec, path) for spec, path in zip(source.data_dirs, data_paths(source))
+               if _category(spec) == "data" and path.is_dir()]
+    have_files = [(spec, path) for spec, path in sources if any(p.is_file() for p in path.rglob("*"))]
+    require(bool(have_files), f"{source.id}: no hay datos que transferir")
+
+    try:
+        backup(target, note="pre-transfer")
+    except PaddockError:
+        pass  # target has no data yet
+
+    copied = 0
+    destinations: list[Path] = []
+    for spec, src in have_files:
+        dest_root = _pick_target_dir(target, spec)
+        if dest_root is None:
+            continue
+        destinations.append(dest_root)
+        for item in sorted(src.rglob("*")):
+            if not item.is_file():
+                continue
+            relative = item.relative_to(src)
+            destination = dest_root / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, destination)
+            copied += 1
+    require(copied > 0, f"{target.id}: no declara carpeta de datos compatible")
+    return destinations[0], copied
+
+
 def restore(runner: Runner, archive: Path | None = None) -> Path:
     backups = list_backups(runner.id)
     archive = archive or (backups[-1] if backups else None)

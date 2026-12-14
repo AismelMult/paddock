@@ -53,6 +53,9 @@ keywords = ["larp", "proton", "umu"]
 data_dirs = ["~/.local/share/larp", "~/.cache/larp"]
 requires = ["bash", "umu-run"]
 game_arg = true
+console_arg = "--console"
+consoles = ["series-s", "series-x"]
+setup_arg = "--setup"
 notes = """\
 El primer arranque necesita preparar el prefix y el compilador de shaders:
   paddock play larp-community --game /ruta/juego.exe -- --setup

@@ -8,6 +8,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+from . import runtime, settings
 from .model import Installed, Runner
 from .util import PaddockError, cache_root, data_root, require
 
@@ -31,10 +32,38 @@ def missing_requires(runner: Runner) -> list[str]:
     return [name for name in runner.requires if shutil.which(name) is None]
 
 
+def runner_options(runner: Runner) -> dict:
+    return settings.runner_options(runner.id)
+
+
+def build_game_args(runner: Runner, *, exe: Path | str | None = None,
+                    console: str | None = None, extra: list[str] | None = None,
+                    setup: bool = False) -> list[str]:
+    """Arguments for a runner launched from the game library."""
+    args: list[str] = []
+    if runner.game_arg and exe:
+        game = Path(exe).expanduser()
+        require(game.is_file(), f"no existe el ejecutable del juego: {game}")
+        args.append(str(game))
+    if console and runner.console_arg:
+        if runner.consoles and console not in runner.consoles:
+            raise PaddockError(
+                f"{runner.id}: consola desconocida {console!r} "
+                f"(válidas: {', '.join(runner.consoles)})")
+        args += [runner.console_arg, console]
+    if setup and runner.setup_arg:
+        args.append(runner.setup_arg)
+    args += list(extra or [])
+    args += runner_options(runner)["args"]
+    return args
+
+
 def build_command(runner: Runner, info: Installed, args: list[str] | None = None,
-                  tool: str | None = None) -> tuple[list[str], dict[str, str], Path]:
+                  tool: str | None = None,
+                  extra_env: dict[str, str] | None = None) -> tuple[list[str], dict[str, str], Path]:
     """Return (argv, env, cwd). Never executes anything."""
     require(runner.runnable, f"{runner.id} has no launch command (install-only)")
+    require(info is not None, f"{runner.id} is not installed")
     launch = runner.launch
     assert launch is not None
     missing = missing_requires(runner)
@@ -42,11 +71,16 @@ def build_command(runner: Runner, info: Installed, args: list[str] | None = None
             f"{runner.id} needs these commands in PATH: {', '.join(missing)}")
     mapping = _mapping(runner, info)
     args = list(args or [])
+    options = runner_options(runner)
 
     argv = [_expand(part, mapping) for part in launch.argv]
     env = dict(os.environ)
     for key, value in launch.env.items():
         env[key] = _expand(value, mapping)
+    for key, value in options["env"].items():
+        env[str(key)] = _expand(str(value), mapping)
+    for key, value in (extra_env or {}).items():
+        env[str(key)] = _expand(str(value), mapping)
     env["PADDOCK_RUNNER"] = runner.id
     env["PADDOCK_RUNNER_VERSION"] = info.version
 
@@ -54,7 +88,7 @@ def build_command(runner: Runner, info: Installed, args: list[str] | None = None
     if launch.backend == "windows":
         candidate = Path(first) if os.path.isabs(first) else info.path / first
         require(candidate.is_file(), f"{runner.id}: executable not found: {candidate}")
-        tool = tool or shutil.which("umu-run") or shutil.which("wine")
+        tool = tool or options["tool"] or shutil.which("umu-run") or shutil.which("wine")
         require(bool(tool), "neither umu-run nor wine is installed")
         if os.path.basename(tool) == "umu-run":
             env.setdefault("GAMEID", f"paddock-{runner.id}")
@@ -82,8 +116,19 @@ def build_command(runner: Runner, info: Installed, args: list[str] | None = None
 
 
 def launch(runner: Runner, info: Installed, args: list[str] | None = None,
-           tool: str | None = None) -> None:
-    argv, env, cwd = build_command(runner, info, args, tool)
+           tool: str | None = None, *, game_id: str | None = None,
+           game_name: str | None = None, extra_env: dict[str, str] | None = None) -> None:
+    tag = runtime.new_tag()
+    env_extra = dict(extra_env or {})
+    env_extra[runtime.TREE_ENV] = tag
+    argv, env, cwd = build_command(runner, info, args, tool, env_extra)
+    log_path = launch_log_path(runner.id)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(log_path, "ab", buffering=0) as handle:
+        handle.write(f"\n=== {datetime.now().isoformat(timespec='seconds')} {' '.join(argv)}\n".encode())
+    runtime.record_run(tag=tag, runner_id=runner.id, version=info.version,
+                       pid=os.getpid(), command=argv, log=log_path,
+                       game_id=game_id, game_name=game_name)
     os.chdir(cwd)
     os.execvpe(argv[0], argv, env)
 
@@ -93,13 +138,18 @@ def launch_log_path(runner_id: str) -> Path:
 
 
 def spawn(runner: Runner, info: Installed, args: list[str] | None = None,
-          tool: str | None = None) -> subprocess.Popen:
-    """Start a runner without replacing the current process (used by the GUI).
+          tool: str | None = None, *, game_id: str | None = None,
+          game_name: str | None = None, extra_env: dict[str, str] | None = None) -> subprocess.Popen:
+    """Start a runner without replacing the current process.
 
     stdout/stderr go to ``~/.cache/paddock/<id>/launch.log`` so a graphical
-    session keeps a trace of what the runner printed.
+    session keeps a trace of what the runner printed. The run is tagged with
+    ``PADDOCK_TREE`` and recorded so Paddock can show and stop it.
     """
-    argv, env, cwd = build_command(runner, info, args, tool)
+    tag = runtime.new_tag()
+    env_extra = dict(extra_env or {})
+    env_extra[runtime.TREE_ENV] = tag
+    argv, env, cwd = build_command(runner, info, args, tool, env_extra)
     log_path = launch_log_path(runner.id)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with open(log_path, "ab", buffering=0) as handle:
@@ -107,8 +157,13 @@ def spawn(runner: Runner, info: Installed, args: list[str] | None = None,
             f"\n=== {datetime.now().isoformat(timespec='seconds')} "
             f"{' '.join(argv)}\n".encode()
         )
-        return subprocess.Popen(
+        process = subprocess.Popen(
             argv, env=env, cwd=cwd,
             stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT,
             start_new_session=True,
         )
+    record = runtime.record_run(
+        tag=tag, runner_id=runner.id, version=info.version, pid=process.pid,
+        command=argv, log=log_path, game_id=game_id, game_name=game_name)
+    process.paddock_run = record  # type: ignore[attr-defined]
+    return process

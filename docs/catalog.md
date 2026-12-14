@@ -73,10 +73,30 @@ Paddock no adivina: si te equivocas, `paddock info` y el `argv` lo delatan.
 ### `game_arg`
 
 `game_arg = true` cuando el script del runner necesita la ruta del ejecutable
-del juego como argumento (larp). El CLI la pide o la recibe con `--game`, la
-guarda en `~/.config/paddock/settings.json` y la reutiliza; la GUI abre un
-selector de archivos la primera vez. Si el runner ya tiene su propio launcher
+del juego como argumento (larp). La biblioteca de Paddock se la pasa
+automáticamente al pulsar Jugar; en el CLI `paddock play <runner> --game …`
+sigue funcionando y recuerda la ruta. Si el runner ya tiene su propio launcher
 que elige el juego (VODKA, Protonida), déjalo en `false`.
+
+### `console_arg` y `consoles`
+
+Para runners que aceptan un perfil de consola por línea de comandos. Deben
+declararse juntos:
+
+```toml
+console_arg = "--console"
+consoles = ["series-s", "series-x"]
+```
+
+La biblioteca guarda la consola elegida por juego (o «Automático» para no pasar
+nada) y Paddock compone `--console series-s` antes de los argumentos extra.
+
+### `setup_arg`
+
+Argumento que ejecuta la preparación inicial del runner (por ejemplo `--setup`
+en larp). Con `setup_arg = "--setup"`, Paddock añade `--setup` al final de los
+argumentos del juego cuando lanzas «Preparar primera vez» desde la GUI. Si se
+omite, el runner no expone paso de preparación.
 
 ### `backend`
 
@@ -117,6 +137,8 @@ El cargador comprueba:
 - `vendors` dentro de `nvidia|amd|intel`
 - `strip_components` entre 0 y 4
 - `argv` no vacío y solo cadenas
+- `console_arg` y `consoles` juntos (ambos o ninguno)
+- `game_arg` booleano
 
 Cualquier fallo aborta con el archivo y el `id` en el mensaje. Para comprobar tu
 entrada antes de un PR:

@@ -47,19 +47,26 @@ def load_registry(paths: list[Path] | None = None) -> dict[str, Runner]:
 
 def _load_file(path: Path) -> list[Runner]:
     try:
-        with open(path, "rb") as handle:
-            document = tomllib.load(handle)
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
         raise PaddockError(f"{path}: cannot read catalog: {exc}") from exc
+    return parse_catalog_text(text, path)
+
+
+def parse_catalog_text(text: str, origin: Path) -> list[Runner]:
+    try:
+        document = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise PaddockError(f"{origin}: cannot read catalog: {exc}") from exc
 
     schema = document.get("schema")
-    require(schema == SCHEMA_VERSION, f"{path}: unsupported catalog schema {schema!r}")
+    require(schema == SCHEMA_VERSION, f"{origin}: unsupported catalog schema {schema!r}")
     entries = document.get("runner")
-    require(isinstance(entries, list) and entries, f"{path}: no [[runner]] entries")
+    require(isinstance(entries, list) and entries, f"{origin}: no [[runner]] entries")
 
     result = []
     for entry in entries:
-        result.append(_parse_runner(entry, path))
+        result.append(_parse_runner(entry, origin))
     return result
 
 
@@ -132,6 +139,12 @@ def _parse_runner(entry: Any, path: Path) -> Runner:
     game_arg = entry.get("game_arg", False)
     require(isinstance(game_arg, bool), f"{what}: game_arg must be true or false")
 
+    console_arg = str(entry.get("console_arg", ""))
+    consoles = tuple(str(c) for c in entry.get("consoles", []))
+    require(bool(console_arg) == bool(consoles),
+            f"{what}: console_arg and consoles go together")
+    setup_arg = str(entry.get("setup_arg", ""))
+
     return Runner(
         id=runner_id,
         name=str(entry.get("name", runner_id)),
@@ -144,6 +157,9 @@ def _parse_runner(entry: Any, path: Path) -> Runner:
         vram_min_gb=vram,
         priority=priority,
         game_arg=game_arg,
+        console_arg=console_arg,
+        consoles=consoles,
+        setup_arg=setup_arg,
         notes=str(entry.get("notes", "")).strip(),
         launch=launch,
         data_dirs=tuple(str(d) for d in entry.get("data_dirs", [])),

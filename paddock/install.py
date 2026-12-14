@@ -89,32 +89,42 @@ def _github_asset_url(runner: Runner) -> str:
     )
 
 
-def download(url: str, expected_sha: str, asset: str) -> Path:
+def _report(progress, message: str) -> None:
+    if progress is not None:
+        progress(message)
+
+
+def download(url: str, expected_sha: str, asset: str, progress=None) -> Path:
     cache = cache_root() / "downloads"
     cache.mkdir(parents=True, exist_ok=True)
     target = cache / f"{expected_sha[:16]}-{asset}"
     if target.is_file() and sha256_file(target) == expected_sha:
         log(f"  reusing cached download {target.name}")
+        _report(progress, f"reutilizando descarga en caché: {target.name}")
         return target
 
     partial = target.with_suffix(target.suffix + ".part")
     request = urllib.request.Request(url, headers=_UA)
     log(f"  downloading {url}")
+    _report(progress, f"descargando {asset}…")
     try:
         with urllib.request.urlopen(request, timeout=60) as response, open(partial, "wb") as handle:
             total = int(response.headers.get("Content-Length") or 0)
             seen = 0
-            next_mark = 64 << 20
+            next_mark = 16 << 20
             while block := response.read(_CHUNK):
                 handle.write(block)
                 seen += len(block)
                 if seen >= next_mark:
-                    log(f"    {human_size(seen)}" + (f" / {human_size(total)}" if total else ""))
-                    next_mark += 64 << 20
+                    line = human_size(seen) + (f" / {human_size(total)}" if total else "")
+                    log(f"    {line}")
+                    _report(progress, f"descargando {asset}: {line}")
+                    next_mark += 64 << 20 if seen < (1 << 30) else 256 << 20
     except urllib.error.URLError as exc:
         partial.unlink(missing_ok=True)
         raise PaddockError(f"download failed: {exc}") from exc
 
+    _report(progress, "comprobando SHA-256…")
     actual = sha256_file(partial)
     if actual != expected_sha:
         partial.unlink(missing_ok=True)
@@ -191,24 +201,28 @@ def _extract(archive: Path, dest: Path, strip: int) -> dict[str, str]:
     raise PaddockError(f"unsupported archive type: {archive.name}")
 
 
-def install(runner: Runner, force: bool = False) -> Installed:
+def install(runner: Runner, force: bool = False, progress=None) -> Installed:
     require(runner.installable, f"{runner.id}: release is not pinnable")
     current = installed_info(runner.id)
     version = runner.release.tag or "latest"
     if current and current.version == version and not force:
         log(f"{runner.id} {version} is already installed")
+        _report(progress, f"{runner.id} {version} ya está instalado")
         return current
 
+    _report(progress, f"buscando {runner.release.asset}…")
     url = _github_asset_url(runner) if runner.release.provider == "github" else runner.asset_url()
-    archive = download(url, runner.release.sha256, runner.release.asset)
+    archive = download(url, runner.release.sha256, runner.release.asset, progress)
 
     root = runner_root(runner.id)
     root.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=root))
     try:
         log("  extracting")
+        _report(progress, "extrayendo y verificando archivos…")
         hashes = _extract(archive, staging, runner.release.strip_components)
         require(bool(hashes), "the archive is empty")
+        _report(progress, f"instalando {len(hashes)} archivos…")
 
         marker = {
             "schema": 1,

@@ -34,8 +34,8 @@ $ paddock recommend
 
 | | |
 |---|---|
-| Versión | 0.1.0 (primera versión pública) |
-| Plataforma | Linux x86-64, Python ≥ 3.11 |
+| Versión | 0.2.0 |
+| Plataforma | Linux x86-64, Python ≥ 3.11 · Windows planificado ([docs/windows.md](docs/windows.md)) |
 | Interfaz | CLI + GUI GTK4/libadwaita |
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
 | Dependencias Python | ninguna (solo biblioteca estándar) |
@@ -46,18 +46,29 @@ $ paddock recommend
 
 - Detecta distro, kernel, CPU (AVX2), GPU, VRAM, driver, sesión y Protones.
 - Puntúa cada runner del catálogo según tu hardware y explica el porqué.
-- Instala el asset exacto que el catálogo fija, comprobando su SHA-256.
+- Instala el asset exacto que el catálogo fija, comprobando su SHA-256, y pide
+  aceptar la licencia del runner antes de instalarlo.
 - Extrae sin seguir enlaces simbólicos ni rutas `../` (sin zip-slip).
 - Guarda un `installed.json` con el hash de **cada archivo** y lo reverifica.
 - Mantiene versiones en carpetas separadas y un symlink `current` atómico.
-- Lanza cada runner con su comando, entorno y directorio correctos.
-- Hace copias de las carpetas de datos/saves declaradas y las restaura.
+- **Biblioteca de juegos**: añade o detecta carpetas de juegos, elige runner,
+  consola, argumentos extra y portada (local, Steam o Wikipedia) por juego.
+- **Lanza y controla**: etiqueta cada ejecución, muestra procesos y memoria en
+  vivo y detiene el árbol completo (game, wine, wineserver) desde CLI o GUI.
+- **Configura los runners sin abrir su launcher**: argumentos por defecto,
+  variables de entorno y herramienta Wine (auto / umu-run / wine) por runner.
+- **Actualiza los forks**: catálogo remoto validado y búsqueda de releases
+  nuevas en GitHub; si las hay, descarga el asset, calcula su SHA-256 y lo fija
+  como override antes de instalar.
+- Hace copias de las carpetas de datos/saves declaradas, las restaura y puede
+  transferirlas a otro runner.
 
 **No hace (todavía)**
 
 - No emula una consola: los runners ejecutan el x86-64 del juego nativamente.
 - No descarga juegos ni "repacks".
-- No actualiza solo: `paddock update --check` te avisa; actualizar es explícito.
+- No actualiza solo: `paddock update --upstream` busca versiones nuevas y
+  actualizar es explícito; actualizar nunca toca prefijos, saves ni opciones.
 - No tiene integración con Steam (roadmap).
 
 ## Instalación
@@ -102,21 +113,47 @@ algo. En otras distros: `python3-gi`, `gir1.2-gtk-4.0` y `gir1.2-adw-1`.
 
 ```bash
 paddock detect                 # informe de hardware
-paddock list                   # catálogo completo
+paddock list                   # catálogo completo (marca lo que está en ejecución)
 paddock recommend              # ranking para tu equipo
-paddock info vodka             # pin, SHA-256, requisitos, estado
-paddock install vodka          # descarga + verifica + extrae
+paddock info vodka             # pin, SHA-256, requisitos, opciones, estado
+paddock install vodka          # pide aceptar la licencia; descarga + verifica + extrae
 paddock play vodka             # lanza (exec, sin shell intermedia)
+paddock status                 # runners en ejecución, procesos y memoria
+paddock stop [id]              # detiene el árbol de procesos (wineserver incluido)
 paddock update --check         # ¿hay versión nueva en el catálogo?
-paddock update                 # actualiza sin tocar prefijos ni saves
+paddock update --upstream      # busca releases nuevas en GitHub, fija SHA-256 e instala
+paddock catalog update         # trae y valida el catálogo remoto
 paddock verify                 # re-hash de todos los archivos instalados
 paddock saves list vodka
 paddock saves backup vodka --note "antes del parche"
 paddock saves restore vodka
+paddock saves transfer larp-community --to vodka
+paddock options larp-community --args "--console series-s" --env VKD3D_CONFIG=dxr11 --tool umu-run
 paddock doctor                 # dependencias + integridad + espacio
 paddock gui                    # interfaz gráfica GTK4
 paddock desktop install        # añadir Paddock al menú de aplicaciones
 ```
+
+### Biblioteca de juegos
+
+```bash
+paddock games scan                       # busca en ~/Games, ~/Downloads, /mnt/juegos…
+paddock games add /mnt/juegos/GTA        # añade la carpeta (detecta game/*.exe)
+paddock games list
+paddock games config gta --runner larp-community --console series-s
+paddock games config gta --args "--foo bar" --cover ./portada.jpg
+paddock games cover gta                  # busca portada (carpeta, Steam, Wikipedia)
+paddock games play gta                   # lanza con el runner elegido
+paddock games play gta --dry-run         # muestra el argv final sin lanzar
+```
+
+Cada juego guarda: nombre, carpeta, ejecutable, runner preferido, consola,
+argumentos extra, portada, última vez jugado y número de ejecuciones. Si no
+eliges runner, se usa el mejor instalado según tu hardware. La portada se busca
+en este orden: imagen en la carpeta del juego (`cover.jpg`, `folder.png`…),
+Steam (solo si el nombre coincide de verdad) y Wikipedia; si no hay, se dibuja
+un marcador neutro. También puedes fijar cualquier imagen o URL con
+`paddock games config <id> --cover …`.
 
 ### Interfaz gráfica
 
@@ -124,25 +161,46 @@ paddock desktop install        # añadir Paddock al menú de aplicaciones
 paddock gui
 ```
 
-Tres páginas con la misma lógica del CLI:
+Cuatro páginas con la misma lógica del CLI:
 
-- **Inicio**: hardware detectado, los tres runners recomendados con su puntuación
-  y botón de instalar/jugar, e instalados con acceso a su carpeta.
-- **Runners**: catálogo completo, insignia de soporte, versión instalada, botón
-  de jugar/instalar y menú por runner (verificar, copia de seguridad, restaurar,
-  actualizar, abrir carpeta, ver registro, desinstalar).
-- **Sistema**: comprobaciones de dependencias e integridad, rutas XDG, Protones
-  detectados y «Acerca de».
+- **Biblioteca**: «Continuar» con el último juego, juegos en ejecución con
+  botón **Detener**, filas con portada y botón Jugar. **Añadir juego** (selector
+  de carpeta con detección del `.exe` y búsqueda automática de portada) y
+  **Buscar instalaciones** (explora `~/Games`, `~/Downloads`, `~/Desktop`,
+  `~/Documents` y `/mnt/juegos`, y ofrece añadir lo encontrado).
+- **Página del juego**: portada grande, estado, y edición de todo sin abrir el
+  launcher del runner: nombre, ejecutable, runner (lista de instalados o
+  automático), consola (`series-s` / `series-x` según el runner), argumentos
+  extra, buscar/elegir/quitar portada, abrir carpeta.
+- **Inicio**: hardware detectado, los tres runners recomendados con su
+  puntuación y botón instalar/jugar/detener, e instalados con acceso a su
+  carpeta.
+- **Runners**: catálogo con insignias (recomendado, soporte, versión instalada,
+  actualización, upstream, en ejecución), y menú por runner: opciones del runner
+  (argumentos, variables de entorno, herramienta Wine), preparar primera vez
+  (`--setup`), verificar integridad, copia de seguridad, restaurar, transferir
+  datos a otro runner, actualizar, abrir carpeta, ver registro y desinstalar.
+  Arriba: **Actualizar catálogo** y **Buscar versiones nuevas de los forks**.
+- **Sistema**: comprobaciones de dependencias e integridad, rutas XDG, estado
+  del catálogo, Protones detectados y «Acerca de».
 
-Las operaciones largas (descargar, instalar, copiar saves, actualizar) corren en
-un hilo con diálogo de progreso; la ventana no se bloquea. `paddock play` usa
-`exec` y sustituye al proceso, pero la GUI usa `spawn`: el runner arranca en su
-propia sesión y su salida va a `~/.cache/paddock/<id>/launch.log`.
+Las operaciones largas (descargar, instalar, copiar saves, actualizar, buscar
+portadas o versiones) corren en un hilo con diálogo de progreso; la ventana no
+se bloquea. La primera vez que instalas un runner la GUI muestra su licencia y
+pide aceptarla; se vuelve a pedir solo si la licencia cambia.
 
-Si el runner abre su propio launcher (VODKA, Protonida), verás esa ventana. Si
-el runner necesita la ruta del juego (larp), la primera vez que pulses **Jugar**
-se abre un selector de archivos; la ruta se recuerda y puedes cambiarla desde el
-menú del runner o desde sus detalles.
+`paddock play` usa `exec` y sustituye al proceso, pero la GUI usa `spawn`: el
+runner arranca en su propia sesión y su salida va a
+`~/.cache/paddock/<id>/launch.log`. Cada ejecución se etiqueta con
+`PADDOCK_TREE=<id>` en el entorno, de modo que Paddock encuentra el árbol
+completo de procesos (aunque `wineserver` se separe) para mostrar memoria y
+detenerlo con SIGTERM y, si hace falta, SIGKILL. La GUI consulta cada 2 s si hay
+cambios y actualiza los botones sola.
+
+Si el runner abre su propio launcher (VODKA, Protonida), verás esa ventana y
+Paddock lo lanza directamente; si necesita la ruta del juego (larp), la toma de
+la biblioteca (ejecutable + consola + argumentos). El menú del runner conserva
+un selector de ejecutable heredado para `paddock play` sin biblioteca.
 
 ### Pasar argumentos al runner
 
@@ -157,9 +215,31 @@ paddock play vodka -- --help
 ```
 
 `--game` guarda la ruta en `~/.config/paddock/settings.json`, así que la próxima
-vez basta `paddock play larp-community`. Los runners cuyo launcher ya elige el
-juego (VODKA, Protonida) no la necesitan. La GUI pide el ejecutable la primera
-vez con un selector de archivos y también lo recuerda.
+vez basta `paddock play larp-community`. Con la biblioteca no hace falta:
+`paddock games play <id> [--runner …] [--console …] [--dry-run]`. Los
+argumentos por defecto, variables de entorno y herramienta Wine por runner se
+guardan con `paddock options <id>` (o desde la GUI) y se aplican en cada
+lanzamiento.
+
+### Actualizar los forks
+
+Dos vías explícitas, ninguna descarga nada sin verificar:
+
+1. **Catálogo remoto** (`paddock catalog update` / botón «Actualizar catálogo»):
+   descarga `catalog.toml` (URL configurable en `settings.json`), lo valida con
+   el mismo cargador estricto y lo guarda en
+   `~/.config/paddock/runners.d/10-remote.toml`.
+2. **Releases upstream** (`paddock update --upstream` / botón «Buscar»): consulta
+   las releases estables de cada repo de GitHub, elige el asset equivalente al
+   fijado (mismo patrón de nombre, p. ej.
+   `larp-v1.3.1-linux-linux-FULL.zip` → `larp-v1.4.0-linux-linux-FULL.zip`),
+   descarga el asset, calcula su **SHA-256**, lo guarda como override en
+   `~/.config/paddock/runners.d/20-pins.toml` y solo entonces instala
+   verificando contra ese hash. Las prereleases y nightlies se ignoran.
+
+`paddock catalog reset` borra el catálogo remoto; `paddock catalog status`
+muestra qué override está activo. Los archivos propios en `runners.d/` tienen
+precedencia sobre el catálogo incluido.
 
 ### Dónde vive cada cosa
 
@@ -169,7 +249,12 @@ vez con un selector de archivos y también lo recuerda.
 | `~/.local/share/paddock/runners/<id>/current` | symlink a la versión activa |
 | `~/.local/share/paddock/backups/<id>/` | copias `.tar.gz` de datos |
 | `~/.cache/paddock/downloads/` | assets verificados (se pueden borrar) |
-| `~/.config/paddock/runners.d/*.toml` | catálogo propio / overrides |
+| `~/.cache/paddock/runs/<tag>.json` | ejecuciones activas (se limpian solas) |
+| `~/.cache/paddock/<id>/launch.log` | salida de cada runner |
+| `~/.config/paddock/games.json` | biblioteca de juegos |
+| `~/.config/paddock/covers/` | portadas guardadas por juego |
+| `~/.config/paddock/settings.json` | licencias aceptadas, opciones por runner |
+| `~/.config/paddock/runners.d/*.toml` | catálogo propio / overrides / pins |
 
 Los datos del runner (prefijos, saves, cachés) **no** están dentro de la carpeta
 de instalación: actualizar o desinstalar el runner no los borra.
@@ -220,8 +305,13 @@ paddock/
   recommend.py  puntuación y ranking explicable
   health.py     comprobaciones compartidas CLI/GUI
   install.py    descarga, verificación, extracción, installed.json
-  launch.py     argv/env/cwd por runner (native o Wine/umu)
-  saves.py      backup/restore de carpetas declaradas
+  launch.py     argv/env/cwd por runner y por juego (native o Wine/umu)
+  runtime.py    seguimiento del árbol de procesos (PADDOCK_TREE) y stop
+  games.py      biblioteca de juegos: alta, detección, opciones, última partida
+  saves.py      backup/restore/transfer de carpetas declaradas
+  settings.py   licencias aceptadas, opciones por runner, URL del catálogo
+  upstream.py   catálogo remoto y pins nuevos desde releases de GitHub
+  covers.py     portadas: carpeta local, Steam, Wikipedia
   desktop.py    entrada .desktop e icono para el usuario
   gui.py        cargador perezoso de la GUI
   gui_gtk.py    interfaz GTK4/libadwaita
@@ -241,9 +331,14 @@ Decisiones deliberadas:
 ## Roadmap
 
 - [x] GUI (GTK4/libadwaita) con la misma lógica del CLI.
+- [x] Biblioteca de juegos con portadas, runner/consola/argumentos por juego.
+- [x] Seguimiento y parada del árbol de procesos; opciones por runner.
+- [x] Catálogo remoto validado y actualización de forks desde GitHub con SHA-256.
+- [ ] **Soporte Windows** (marcado, sin empezar): misma app en Windows nativo; ver
+  [docs/windows.md](docs/windows.md).
 - [ ] `paddock bench`: medir fps/frametime por runner y preset, exportar JSON.
 - [ ] Integración con Steam: añadir el runner como "juego no Steam".
-- [ ] Importar instalaciones existentes (`paddock adopt ~/Games/vodka`).
+- [ ] Receta de prefijo por runner (winetricks + dlls fijadas) como XSEmu.
 - [ ] Firma de catálogo (minisign) además del pin por SHA-256.
 - [ ] Paquete oficial en AUR y binario AppImage.
 
