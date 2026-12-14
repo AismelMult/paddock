@@ -34,7 +34,7 @@ $ paddock recommend
 
 | | |
 |---|---|
-| Versión | 0.6.1 |
+| Versión | 0.7.0 |
 | Plataforma | Linux x86-64 (principal) · Windows planificado como soporte adicional ([docs/windows.md](docs/windows.md)) · Python ≥ 3.11 |
 | Interfaz | CLI + GUI GTK4/libadwaita |
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
@@ -73,6 +73,14 @@ $ paddock recommend
 - **Doctor más completo**: comprueba también un Proton reciente (GE-Proton
   ≥ 11-16 o Experimental), el cargador Vulkan y el espacio libre de cada disco
   de juegos.
+- **Integración con Steam**: añade el juego como no-Steam (`paddock games steam`)
+  escribiendo `shortcuts.vdf` de forma segura (copia `.bak`, escritura atómica y
+  rechazo de archivos inválidos) con `paddock games play <id>` como lanzador.
+- **Gamescope y MangoHud por juego**: interruptores en la página del juego (o
+  `--gamescope` / `--mangohud` en `games config`) para envolver el lanzamiento
+  en gamescope y activar el overlay de MangoHud (`MANGOHUD=1`).
+- **Tema claro / oscuro / sistema** en Sistema → Apariencia, aplicado al momento
+  y recordado; los héroes y portadas se adaptan igual en ambos temas.
 - **Actualiza los forks**: catálogo remoto validado y búsqueda de releases
   nuevas en GitHub; si las hay, descarga el asset, calcula su SHA-256 y lo fija
   como override antes de instalar.
@@ -164,9 +172,12 @@ paddock games list
 paddock games config gta --runner larp-community --console series-s
 paddock games config gta --args "--foo bar" --env VKD3D_CONFIG=dxr11
 paddock games config gta --backup-before-play   # copia automática antes de jugar
+paddock games config gta --gamescope --mangohud # envolver en gamescope + overlay FPS
 paddock games config gta --cover ./portada.jpg
 paddock games cover gta                  # busca portada (carpeta, Steam, Wikipedia)
 paddock games shortcut gta               # acceso directo en el menú de aplicaciones
+paddock games steam gta                  # añadir como juego no-Steam en Steam (cierra Steam antes)
+paddock games steam gta --remove         # quitarlo de los atajos de Steam
 paddock games play gta                   # lanza con el runner elegido
 paddock games play gta --dry-run         # muestra el argv y entorno final sin lanzar
 ```
@@ -203,9 +214,10 @@ Cuatro páginas con la misma lógica del CLI:
   para editar nombre, ejecutable, runner (lista de instalados o automático),
   consola (`series-s` / `series-x` según el runner), argumentos extra,
   variables de entorno del juego, interruptor de copia de seguridad antes de
-  jugar, preparación inicial (`--setup`, con aviso si está pendiente), buscar /
-  elegir / quitar portada, acceso directo en el menú de aplicaciones, abrir
-  carpeta y ver el registro del runner.
+  jugar, interruptores de Gamescope y MangoHud, preparación inicial (`--setup`,
+  con aviso si está pendiente), buscar / elegir / quitar portada, acceso
+  directo en el menú de aplicaciones, acceso directo en Steam (juego no-Steam),
+  abrir carpeta y ver el registro del runner.
 - **Inicio**: panel de especificaciones del equipo (GPU, CPU, sistema, Proton),
   tarjetas de los tres runners recomendados con puntuación, motivos y acciones,
   e instalados con acceso a su carpeta.
@@ -220,11 +232,12 @@ Cuatro páginas con la misma lógica del CLI:
   antiguas (deja 5), transferir datos a otro runner, actualizar, abrir carpeta,
   ver registro integrado y desinstalar. Arriba, tarjetas de **Actualizar
   catálogo** y **Buscar versiones nuevas de los forks**.
-- **Sistema**: comprobaciones de dependencias e integridad, generador de
-  **informe de diagnóstico** (guarda el archivo y copia su ruta al portapapeles),
-  rutas XDG, estado del catálogo (con edición de la URL remota y borrado del
-  catálogo descargado), Protones detectados y «Acerca de». Cuando una sesión
-  termina, la GUI avisa con un toast indicando juego y duración.
+- **Sistema**: comprobaciones de dependencias e integridad, **Apariencia**
+  (tema Sistema / Claro / Oscuro), generador de **informe de diagnóstico**
+  (guarda el archivo y copia su ruta al portapapeles), rutas XDG, estado del
+  catálogo (con edición de la URL remota y borrado del catálogo descargado),
+  Protones detectados y «Acerca de». Cuando una sesión termina, la GUI avisa con
+  un toast indicando juego y duración.
 
 Las operaciones largas (descargar, instalar, copiar saves, actualizar, buscar
 portadas o versiones) corren en un hilo con diálogo de progreso; la ventana no
@@ -358,6 +371,7 @@ paddock/
   upstream.py   catálogo remoto y pins nuevos desde releases de GitHub
   covers.py     portadas: carpeta local, Steam, Wikipedia
   report.py     informe de diagnóstico sanitizado
+  steam.py      atajos no-Steam en shortcuts.vdf (binary VDF)
   desktop.py    entrada .desktop e icono para el usuario
   gui.py        cargador perezoso de la GUI
   gui_gtk.py    interfaz GTK4/libadwaita
@@ -385,11 +399,12 @@ Decisiones deliberadas:
 - [x] Copia automática antes de jugar, `saves prune`, accesos directos por juego.
 - [x] Rediseño visual de la GUI: barra lateral propia, héroe con gradiente de
   portada, rejilla de juegos y tarjetas de runners/acciones.
+- [x] Integración con Steam (juegos no-Steam), Gamescope/MangoHud por juego y
+  selector de tema claro/oscuro.
 - [ ] **Soporte Windows adicional** (marcado, sin empezar): la misma app también
   en Windows nativo, **sin abandonar Linux** (que sigue siendo la plataforma
   principal); ver [docs/windows.md](docs/windows.md).
 - [ ] `paddock bench`: medir fps/frametime por runner y preset, exportar JSON.
-- [ ] Integración con Steam: añadir el runner como "juego no Steam".
 - [ ] Receta de prefijo por runner (winetricks + dlls fijadas) como XSEmu.
 - [ ] Firma de catálogo (minisign) además del pin por SHA-256.
 - [ ] Paquete oficial en AUR y binario AppImage.

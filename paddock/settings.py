@@ -10,6 +10,7 @@ from pathlib import Path
 from .util import PaddockError, config_root
 
 TOOLS = ("", "umu-run", "wine")
+THEMES = ("system", "light", "dark")
 
 
 def _path() -> Path:
@@ -141,6 +142,26 @@ def mark_prepared(runner_id: str, version: str) -> dict:
     section[runner_id] = entry
     _save(document)
     return entry
+
+
+# ---- appearance ------------------------------------------------------------
+
+def theme() -> str:
+    value = _section("ui").get("theme")
+    return value if value in THEMES else "system"
+
+
+def set_theme(value: str) -> str:
+    from .util import require
+
+    require(value in THEMES, f"tema desconocido: {value!r} (usa system, light o dark)")
+    document = _load()
+    section = document.setdefault("ui", {})
+    if not isinstance(section, dict):
+        section = document["ui"] = {}
+    section["theme"] = value
+    _save(document)
+    return value
 
 
 def catalog_url() -> str:

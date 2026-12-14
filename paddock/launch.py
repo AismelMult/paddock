@@ -73,9 +73,24 @@ def build_game_args(runner: Runner, *, exe: Path | str | None = None,
     return args
 
 
+def _apply_wrappers(argv: list[str], env: dict[str, str], *,
+                    gamescope: bool = False,
+                    mangohud: bool = False) -> list[str]:
+    if mangohud:
+        env["MANGOHUD"] = "1"
+    if gamescope:
+        binary = shutil.which("gamescope")
+        require(binary is not None,
+                "gamescope no está instalado (Arch/CachyOS: sudo pacman -S gamescope)")
+        argv = [binary, "--", *argv]
+    return argv
+
+
 def build_command(runner: Runner, info: Installed, args: list[str] | None = None,
                   tool: str | None = None,
-                  extra_env: dict[str, str] | None = None) -> tuple[list[str], dict[str, str], Path]:
+                  extra_env: dict[str, str] | None = None, *,
+                  gamescope: bool = False,
+                  mangohud: bool = False) -> tuple[list[str], dict[str, str], Path]:
     """Return (argv, env, cwd). Never executes anything."""
     require(runner.runnable, f"{runner.id} has no launch command (install-only)")
     require(info is not None, f"{runner.id} is not installed")
@@ -127,16 +142,19 @@ def build_command(runner: Runner, info: Installed, args: list[str] | None = None
             argv[0] = resolved
         argv = [*argv, *args]
 
+    argv = _apply_wrappers(argv, env, gamescope=gamescope, mangohud=mangohud)
     return argv, env, info.path
 
 
 def launch(runner: Runner, info: Installed, args: list[str] | None = None,
            tool: str | None = None, *, game_id: str | None = None,
-           game_name: str | None = None, extra_env: dict[str, str] | None = None) -> None:
+           game_name: str | None = None, extra_env: dict[str, str] | None = None,
+           gamescope: bool = False, mangohud: bool = False) -> None:
     tag = runtime.new_tag()
     env_extra = dict(extra_env or {})
     env_extra[runtime.TREE_ENV] = tag
-    argv, env, cwd = build_command(runner, info, args, tool, env_extra)
+    argv, env, cwd = build_command(runner, info, args, tool, env_extra,
+                                   gamescope=gamescope, mangohud=mangohud)
     log_path = _prepare_log(runner.id)
     with open(log_path, "ab", buffering=0) as handle:
         handle.write(f"\n=== {datetime.now().isoformat(timespec='seconds')} {' '.join(argv)}\n".encode())
@@ -153,7 +171,8 @@ def launch_log_path(runner_id: str) -> Path:
 
 def spawn(runner: Runner, info: Installed, args: list[str] | None = None,
           tool: str | None = None, *, game_id: str | None = None,
-          game_name: str | None = None, extra_env: dict[str, str] | None = None) -> subprocess.Popen:
+          game_name: str | None = None, extra_env: dict[str, str] | None = None,
+          gamescope: bool = False, mangohud: bool = False) -> subprocess.Popen:
     """Start a runner without replacing the current process.
 
     stdout/stderr go to ``~/.cache/paddock/<id>/launch.log`` so a graphical
@@ -163,7 +182,8 @@ def spawn(runner: Runner, info: Installed, args: list[str] | None = None,
     tag = runtime.new_tag()
     env_extra = dict(extra_env or {})
     env_extra[runtime.TREE_ENV] = tag
-    argv, env, cwd = build_command(runner, info, args, tool, env_extra)
+    argv, env, cwd = build_command(runner, info, args, tool, env_extra,
+                                   gamescope=gamescope, mangohud=mangohud)
     log_path = _prepare_log(runner.id)
     with open(log_path, "ab", buffering=0) as handle:
         handle.write(

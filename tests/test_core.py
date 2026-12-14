@@ -16,7 +16,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from paddock import cli, covers, desktop, games, launch, runtime, settings, upstream
+from paddock import cli, covers, desktop, games, launch, runtime, settings, steam, upstream
 from paddock.detect import Hardware
 from paddock.health import checks
 from paddock.install import install, installed_info, list_installed, uninstall, verify
@@ -282,6 +282,21 @@ class LaunchTests(TempEnv):
         self.assertEqual(env["PADDOCK_RUNNER"], "demo")
         self.assertEqual(cwd, info.path)
 
+    def test_gamescope_and_mangohud_wrappers(self) -> None:
+        from unittest import mock
+        archive = make_tar(self.tmp / "pkg.tar.gz", {"pkg/run.sh": (b"#!/bin/sh\n", 0o755)})
+        runner = self.url_runner(archive, argv=["./run.sh"])
+        info = install(runner)
+        with mock.patch("paddock.launch.shutil.which", return_value="/usr/bin/gamescope"):
+            argv, env, _cwd = build_command(
+                runner, info, ["--flag"], gamescope=True, mangohud=True)
+        self.assertEqual(argv[:3], ["/usr/bin/gamescope", "--", str(info.path / "run.sh")])
+        self.assertIn("--flag", argv)
+        self.assertEqual(env["MANGOHUD"], "1")
+        with mock.patch("paddock.launch.shutil.which", return_value=None):
+            with self.assertRaises(PaddockError):
+                build_command(runner, info, gamescope=True)
+
     def test_missing_executable_raises(self) -> None:
         archive = make_tar(self.tmp / "pkg.tar.gz", {"pkg/x": (b"x", 0o644)})
         runner = self.url_runner(archive, argv=["./nope"])
@@ -370,6 +385,11 @@ class CliTests(TempEnv):
         self.assertEqual(settings.game_path("demo"), "/games/demo.exe")
         path = Path(os.environ["XDG_CONFIG_HOME"]) / "paddock/settings.json"
         self.assertTrue(path.is_file())
+        self.assertEqual(settings.theme(), "system")
+        settings.set_theme("light")
+        self.assertEqual(settings.theme(), "light")
+        with self.assertRaises(PaddockError):
+            settings.set_theme("neon")
 
     def test_prune_backups_keeps_newest(self) -> None:
         data = Path(os.environ["XDG_DATA_HOME"]) / "paddock/data/demo/saves"
@@ -582,6 +602,77 @@ class GameLibraryTests(TempEnv):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"cached-avatar" * 40)
         self.assertEqual(covers.fetch_runner_avatar(runner), path)
+
+
+class SteamTests(TempEnv):
+    def make_game(self, name: str = "Juego Prueba") -> games.Game:
+        folder = self.tmp / "Steam_Game"
+        (folder / "game").mkdir(parents=True)
+        (folder / "game" / "game_scarlett_master.exe").write_bytes(b"MZ")
+        return games.add_game(folder, name=name, console="series-s")
+
+    def test_shortcuts_roundtrip_add_update_remove(self) -> None:
+        from unittest import mock
+        root = self.tmp / "Steam"
+        config = root / "userdata" / "123" / "config"
+        config.mkdir(parents=True)
+        path = config / "shortcuts.vdf"
+        existing = {
+            "0": {
+                "appid": -123456, "AppName": "Viejo", "Exe": '"/old/game"',
+                "LaunchOptions": "", "tags": {"0": "favorito"},
+            }
+        }
+        original = steam.serialize_shortcuts(existing)
+        self.assertEqual(steam.parse_shortcuts(original), existing)
+        self.assertEqual(steam.serialize_shortcuts(existing), original)
+        path.write_bytes(original)
+
+        game = self.make_game()
+        self.assertFalse(steam.has_shortcut(game.id, root=root))
+        with mock.patch("paddock.steam._paddock_executable", return_value="/usr/bin/paddock"):
+            out_path, action, appid = steam.add_game(game, root=root)
+        self.assertEqual(out_path, path)
+        self.assertEqual(action, "añadido")
+        shortcuts = steam.parse_shortcuts(path.read_bytes())
+        self.assertEqual(set(shortcuts), {"0", "1"})
+        self.assertEqual(shortcuts["0"], existing["0"])
+        entry = shortcuts["1"]
+        self.assertEqual(entry["AppName"], "Juego Prueba")
+        self.assertEqual(entry["Exe"], '"/usr/bin/paddock"')
+        self.assertEqual(entry["LaunchOptions"], f"games play {game.id}")
+        self.assertEqual(entry["tags"], {})
+        self.assertEqual(entry["appid"], appid)
+        self.assertGreaterEqual(appid & 0xFFFFFFFF, 0x80000000)
+        self.assertTrue(steam.has_shortcut(game.id, root=root))
+        self.assertTrue((config / "shortcuts.vdf.bak").is_file())
+
+        with mock.patch("paddock.steam._paddock_executable", return_value="/usr/bin/paddock"):
+            _, action2, _ = steam.add_game(game, root=root)
+        self.assertEqual(action2, "actualizado")
+        self.assertEqual(len(steam.parse_shortcuts(path.read_bytes())), 2)
+
+        _, removed = steam.remove_game(game, root=root)
+        self.assertTrue(removed)
+        remaining = steam.parse_shortcuts(path.read_bytes())
+        self.assertEqual(list(remaining), ["0"])
+        self.assertEqual(remaining["0"], existing["0"])
+        self.assertFalse(steam.has_shortcut(game.id, root=root))
+        self.assertEqual(steam.remove_game(game, root=root)[1], False)
+
+    def test_invalid_shortcuts_file_is_refused_untouched(self) -> None:
+        root = self.tmp / "Steam"
+        config = root / "userdata" / "123" / "config"
+        config.mkdir(parents=True)
+        path = config / "shortcuts.vdf"
+        broken = b"\x00shortcuts\x00\x000\x00\x01AppName\x00Bad\xffname\x00\x08\x08\x08"
+        path.write_bytes(broken)
+        game = self.make_game()
+        from unittest import mock
+        with mock.patch("paddock.steam._paddock_executable", return_value="/usr/bin/paddock"):
+            with self.assertRaises(PaddockError):
+                steam.add_game(game, root=root)
+        self.assertEqual(path.read_bytes(), broken)
 
 
 class HealthTests(unittest.TestCase):
@@ -887,6 +978,19 @@ env = {{ DEMO = "1" }}
         fake_launch.assert_called_once()
         self.assertEqual(len(list_backups("demo")), 1)
         self.assertIn("pre-play", list_backups("demo")[0].name)
+
+        # gamescope + mangohud per-game flags are applied by the launcher
+        games.update_game(game2.id, gamescope=True, mangohud=True)
+        out = io.StringIO()
+        with mock.patch("paddock.launch.shutil.which", return_value="/usr/bin/gamescope"), \
+                contextlib.redirect_stdout(out):
+            code = cli.main(["--catalog", str(catalog), "games", "play",
+                             game2.id, "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertIn("gamescope: sí", out.getvalue())
+        self.assertIn("env: MANGOHUD=1", out.getvalue())
+        self.assertIn("/usr/bin/gamescope --", out.getvalue())
+        games.update_game(game2.id, gamescope=False, mangohud=False)
 
         # preparation tracking + CLI setup dry-run resolves game, console, setup flag
         self.assertIsNone(settings.prepared("demo"))

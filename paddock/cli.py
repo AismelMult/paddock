@@ -457,6 +457,7 @@ def _print_game(game: games.Game) -> None:
     if game.env:
         print("  entorno     " + ", ".join(f"{k}={v}" for k, v in sorted(game.env.items())))
     print(f"  copia previa {'sí' if game.backup else 'no'}")
+    print(f"  gamescope   {'sí' if game.gamescope else 'no'} · mangohud {'sí' if game.mangohud else 'no'}")
     print(f"  portada     {game.cover or 'ninguna'}")
     if game.last_played:
         print(f"  jugado      {game.last_played} · {game.runs} vez/veces")
@@ -574,13 +575,19 @@ def cmd_games(args, runners) -> int:
         if args.dry_run:
             print(f"juego:  {game.name} ({game.id})")
             print(f"runner: {runner.name} {info.version}")
-        argv, env, cwd = build_command(runner, info, argv_args, args.tool, game_env)
+        argv, env, cwd = build_command(
+            runner, info, argv_args, args.tool, game_env,
+            gamescope=game.gamescope, mangohud=game.mangohud)
         if args.dry_run:
             print(f"cwd: {cwd}")
             print(f"env: PADDOCK_RUNNER={env.get('PADDOCK_RUNNER')} "
                   f"WINEPREFIX={env.get('WINEPREFIX', '-')} GAMEID={env.get('GAMEID', '-')}")
             for key in sorted(game_env):
                 print(f"env: {key}={env.get(key, '')}")
+            if game.mangohud:
+                print("env: MANGOHUD=1")
+            if game.gamescope:
+                print("gamescope: sí")
             print("argv: " + " ".join(argv))
             return 0
         if (args.backup or game.backup) and runner.data_dirs:
@@ -595,7 +602,7 @@ def cmd_games(args, runners) -> int:
         print(f"Lanzando {game.name} con {runner.name} {info.version}...")
         games.record_play(game.id)
         launch(runner, info, argv_args, args.tool, game_id=game.id, game_name=game.name,
-               extra_env=game_env)
+               extra_env=game_env, gamescope=game.gamescope, mangohud=game.mangohud)
         return 0
 
     if action == "config":
@@ -634,6 +641,10 @@ def cmd_games(args, runners) -> int:
             changes["env"] = env
         if args.backup_before_play is not None:
             changes["backup"] = args.backup_before_play
+        if args.gamescope is not None:
+            changes["gamescope"] = args.gamescope
+        if args.mangohud is not None:
+            changes["mangohud"] = args.mangohud
         if args.clear_cover:
             changes["cover"] = None
         if changes:
@@ -661,6 +672,21 @@ def cmd_games(args, runners) -> int:
             return 0
         path = desktop.install_game_shortcut(game)
         print(f"Acceso directo creado: {path}")
+        return 0
+
+    if action == "steam":
+        from . import steam
+
+        game = games.get_game(args.id)
+        if args.remove:
+            path, removed = steam.remove_game(game, force=args.force)
+            print(f"Eliminado de Steam: {path}" if removed
+                  else f"{game.name} no estaba en los atajos de Steam.")
+            return 0
+        path, result, appid = steam.add_game(game, force=args.force)
+        print(f"Atajo de Steam {result}: {path}")
+        print(f"  {game.name} -> paddock games play {game.id} (appid {appid})")
+        print("  Reinicia Steam si lo tenías abierto (ciérralo antes de cambiar atajos).")
         return 0
 
     if action == "cover":
@@ -1043,6 +1069,18 @@ def build_parser() -> argparse.ArgumentParser:
     backup_group.add_argument("--no-backup-before-play", dest="backup_before_play",
                               action="store_const", const=False,
                               help="no hacer copia automática antes de jugar")
+    gs_group = g.add_mutually_exclusive_group()
+    gs_group.add_argument("--gamescope", dest="gamescope", action="store_const",
+                          const=True, default=None,
+                          help="lanzar el juego dentro de gamescope")
+    gs_group.add_argument("--no-gamescope", dest="gamescope", action="store_const",
+                          const=False, help="no usar gamescope")
+    mh_group = g.add_mutually_exclusive_group()
+    mh_group.add_argument("--mangohud", dest="mangohud", action="store_const",
+                          const=True, default=None,
+                          help="mostrar el overlay de MangoHud (MANGOHUD=1)")
+    mh_group.add_argument("--no-mangohud", dest="mangohud", action="store_const",
+                          const=False, help="no usar MangoHud")
     g.add_argument("--cover", help="archivo de imagen o URL")
     g.add_argument("--fetch-cover", action="store_true", help="buscar portada automáticamente")
     g.add_argument("--clear-cover", action="store_true")
@@ -1057,6 +1095,13 @@ def build_parser() -> argparse.ArgumentParser:
     g = gsub.add_parser("shortcut", help="crear o quitar el acceso directo del juego")
     g.add_argument("id")
     g.add_argument("--remove", action="store_true")
+    g.set_defaults(func=cmd_games)
+
+    g = gsub.add_parser("steam", help="añadir o quitar el juego como no-Steam en Steam")
+    g.add_argument("id")
+    g.add_argument("--remove", action="store_true")
+    g.add_argument("--force", action="store_true",
+                   help="modificar aunque Steam esté abierto (puede sobrescribirlo al cerrar)")
     g.set_defaults(func=cmd_games)
 
     p = sub.add_parser("status", help="runners en ejecución")

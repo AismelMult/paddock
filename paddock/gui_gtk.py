@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import shlex
+import shutil
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -21,7 +22,8 @@ gi.require_version("GdkPixbuf", "2.0")
 
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import __version__, covers, desktop, games, report, runtime, settings, upstream  # noqa: E402
+from . import (__version__, covers, desktop, games, report, runtime, settings,  # noqa: E402
+               steam, upstream)
 from .detect import detect  # noqa: E402
 from .health import checks  # noqa: E402
 from .install import (install, installed_info, list_installed, uninstall,  # noqa: E402
@@ -224,10 +226,10 @@ CSS = b"""
   border: 1px solid alpha(white, 0.10);
 }
 .hero-card label {
-  color: white;
+  color: #ffffff;
 }
 .hero-card .muted, .hero-card .hero-sub {
-  color: alpha(white, 0.72);
+  color: rgba(255, 255, 255, 0.78);
 }
 .hero-title {
   font-size: 31px;
@@ -252,10 +254,10 @@ CSS = b"""
   color: white;
 }
 .detail-hero label {
-  color: white;
+  color: #ffffff;
 }
 .detail-hero .muted, .detail-hero .hero-sub {
-  color: alpha(white, 0.75);
+  color: rgba(255, 255, 255, 0.80);
 }
 .topbar {
   border-bottom: 1px solid alpha(@window_fg_color, 0.06);
@@ -360,10 +362,24 @@ def _format_duration(seconds: int) -> str:
     return f"{secs} s"
 
 
+THEME_CHOICES = (("system", "Sistema"), ("light", "Claro"), ("dark", "Oscuro"))
+THEME_SCHEMES = {
+    "system": Adw.ColorScheme.DEFAULT,
+    "light": Adw.ColorScheme.FORCE_LIGHT,
+    "dark": Adw.ColorScheme.FORCE_DARK,
+}
+
+
+def apply_theme(name: str | None = None) -> None:
+    scheme = THEME_SCHEMES.get(name or settings.theme(), Adw.ColorScheme.DEFAULT)
+    Adw.StyleManager.get_default().set_color_scheme(scheme)
+
+
 def launch_gui(catalog_paths: list[Path] | None = None) -> int:
     display = Gdk.Display.get_default()
     if display is None:
         raise PaddockError("no hay pantalla: ejecuta Paddock dentro de tu sesión gráfica")
+    apply_theme()
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_display(
@@ -1539,6 +1555,37 @@ class PaddockWindow(Adw.ApplicationWindow):
             checks_card.append(row)
         page.append(checks_card)
 
+        appearance_card = self._card(spacing=12)
+        appearance_card.append(self._section_header(
+            "Apariencia", "Se aplica al instante y se recuerda para la próxima vez."))
+        theme_labels = [label for _value, label in THEME_CHOICES]
+        theme_values = [value for value, _label in THEME_CHOICES]
+        theme_row = Adw.ComboRow(title="Tema", model=Gtk.StringList.new(theme_labels))
+        current_theme = settings.theme()
+        theme_row.set_selected(
+            theme_values.index(current_theme) if current_theme in theme_values else 0)
+
+        def on_theme_changed(row, _pspec) -> None:
+            index = row.get_selected()
+            if index == Gtk.INVALID_LIST_POSITION:
+                return
+            value = theme_values[index]
+            if value == settings.theme():
+                return
+            try:
+                settings.set_theme(value)
+            except PaddockError as exc:
+                self._error(exc)
+                return
+            apply_theme(value)
+            self._toast(f"Tema: {theme_labels[index]}")
+
+        theme_row.connect("notify::selected", on_theme_changed)
+        theme_list = self._boxed_list()
+        theme_list.append(theme_row)
+        appearance_card.append(theme_list)
+        page.append(appearance_card)
+
         diag_card = self._card(spacing=10)
         diag_card.append(self._section_header(
             "Diagnóstico",
@@ -1944,6 +1991,30 @@ class PaddockWindow(Adw.ApplicationWindow):
         backup_switch.connect("notify::active", lambda row, _pspec: self._toggle_backup(game, row))
         config_list.append(backup_switch)
 
+        gamescope_switch = Adw.SwitchRow(
+            title="Ejecutar con Gamescope",
+            subtitle=("Envuelve el lanzamiento en gamescope (útil para HDR, VRR o juegos a pantalla completa)."
+                      if shutil.which("gamescope") else
+                      "gamescope no está instalado (sudo pacman -S gamescope)"))
+        gamescope_switch.set_active(game.gamescope)
+        gamescope_switch.set_sensitive(shutil.which("gamescope") is not None)
+        gamescope_switch.connect(
+            "notify::active",
+            lambda row, _pspec: self._toggle_game_flag(game, row, "gamescope"))
+        config_list.append(gamescope_switch)
+
+        mangohud_switch = Adw.SwitchRow(
+            title="Mostrar MangoHud (FPS y frametime)",
+            subtitle=("Activa el overlay de MangoHud con MANGOHUD=1 al lanzar este juego."
+                      if shutil.which("mangohud") else
+                      "mangohud no está instalado (sudo pacman -S mangohud)"))
+        mangohud_switch.set_active(game.mangohud)
+        mangohud_switch.set_sensitive(shutil.which("mangohud") is not None)
+        mangohud_switch.connect(
+            "notify::active",
+            lambda row, _pspec: self._toggle_game_flag(game, row, "mangohud"))
+        config_list.append(mangohud_switch)
+
         if runner is not None and runner.setup_arg:
             prepared = settings.prepared(runner.id)
             installed_version = self.installed[runner.id].version if runner.id in self.installed else ""
@@ -2012,6 +2083,21 @@ class PaddockWindow(Adw.ApplicationWindow):
             "user-trash-symbolic" if shortcut_installed else "list-add-symbolic",
             False, lambda: self._toggle_game_shortcut(game, window)))
         files_list.append(shortcut_row)
+
+        steam_available = bool(steam.userdata_dirs())
+        steam_installed = steam.has_shortcut(game.id) if steam_available else False
+        steam_row = Adw.ActionRow(
+            title="Acceso directo en Steam",
+            subtitle=("Juego no-Steam que lanza «paddock games play " + game.id
+                      + "»; cierra Steam antes de cambiarlo." if steam_available else
+                      "Steam no detectado (se busca en ~/.local/share/Steam y ~/.steam/steam)"))
+        steam_row.set_subtitle_lines(2)
+        if steam_available:
+            steam_row.add_suffix(self._button(
+                "Quitar" if steam_installed else "Crear",
+                "user-trash-symbolic" if steam_installed else "list-add-symbolic",
+                False, lambda: self._toggle_steam_shortcut(game, window)))
+        files_list.append(steam_row)
         if runner is not None:
             log_row = Adw.ActionRow(
                 title="Registro del runner",
@@ -2076,6 +2162,17 @@ class PaddockWindow(Adw.ApplicationWindow):
         self._toast("Copia previa activada" if row.get_active() else "Copia previa desactivada")
         self.refresh()
 
+    def _toggle_game_flag(self, game: games.Game, row: Adw.SwitchRow,
+                          field: str) -> None:
+        try:
+            games.update_game(game.id, **{field: row.get_active()})
+        except PaddockError as exc:
+            self._error(exc)
+            return
+        label = {"gamescope": "Gamescope", "mangohud": "MangoHud"}.get(field, field)
+        self._toast(f"{label}: {'activado' if row.get_active() else 'desactivado'}")
+        self.refresh()
+
     def _toggle_game_shortcut(self, game: games.Game, window) -> None:
         try:
             if desktop.game_shortcut_installed(game.id):
@@ -2084,6 +2181,22 @@ class PaddockWindow(Adw.ApplicationWindow):
             else:
                 path = desktop.install_game_shortcut(games.get_game(game.id))
                 self._toast(f"Acceso directo creado: {path.name}")
+        except PaddockError as exc:
+            self._error(exc)
+            return
+        self.refresh()
+        window.close()
+        self._game_details(game.id)
+
+    def _toggle_steam_shortcut(self, game: games.Game, window) -> None:
+        fresh = games.get_game(game.id)
+        try:
+            if steam.has_shortcut(fresh.id):
+                _path, removed = steam.remove_game(fresh)
+                self._toast("Eliminado de Steam" if removed else "No estaba en Steam")
+            else:
+                _path, result, _appid = steam.add_game(fresh)
+                self._toast(f"Steam: atajo {result} · reinicia Steam si estaba abierto")
         except PaddockError as exc:
             self._error(exc)
             return
@@ -2759,7 +2872,8 @@ class PaddockWindow(Adw.ApplicationWindow):
                 pass
         try:
             spawn(runner, info, args, game_id=fresh.id, game_name=fresh.name,
-                  extra_env=dict(fresh.env))
+                  extra_env=dict(fresh.env),
+                  gamescope=fresh.gamescope, mangohud=fresh.mangohud)
         except PaddockError as exc:
             self._error(exc)
             return

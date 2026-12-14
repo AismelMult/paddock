@@ -36,6 +36,8 @@ class Game:
     args: tuple[str, ...] = ()
     env: dict[str, str] = field(default_factory=dict)
     backup: bool = False
+    gamescope: bool = False
+    mangohud: bool = False
     cover: str | None = None
     added_at: str = ""
     last_played: str | None = None
@@ -47,7 +49,8 @@ class Game:
             "exe": str(self.exe) if self.exe else None,
             "runner": self.runner, "console": self.console,
             "args": list(self.args), "env": dict(self.env),
-            "backup": self.backup, "cover": self.cover,
+            "backup": self.backup, "gamescope": self.gamescope,
+            "mangohud": self.mangohud, "cover": self.cover,
             "added_at": self.added_at, "last_played": self.last_played,
             "runs": self.runs,
         }
@@ -68,6 +71,8 @@ class Game:
             args=tuple(str(a) for a in doc.get("args", [])),
             env=env,
             backup=bool(doc.get("backup", False)),
+            gamescope=bool(doc.get("gamescope", False)),
+            mangohud=bool(doc.get("mangohud", False)),
             cover=str(cover) if cover else None,
             added_at=str(doc.get("added_at", "")),
             last_played=doc.get("last_played") or None,
@@ -242,7 +247,7 @@ def update_game(game_id: str, **changes) -> Game:
         if game.id != game_id:
             continue
         allowed = {"name", "path", "exe", "runner", "console", "args", "env",
-                   "backup", "cover", "last_played", "runs"}
+                   "backup", "gamescope", "mangohud", "cover", "last_played", "runs"}
         unknown = set(changes) - allowed
         require(not unknown, f"campos desconocidos: {', '.join(sorted(unknown))}")
         data = {}
@@ -255,7 +260,7 @@ def update_game(game_id: str, **changes) -> Game:
                 value = tuple(str(a) for a in (value or ()))
             if key == "env":
                 value = validate_env(value or {})
-            if key == "backup":
+            if key in {"backup", "gamescope", "mangohud"}:
                 value = bool(value)
             if key == "name" and value is not None:
                 value = str(value).strip()
