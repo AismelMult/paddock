@@ -1,0 +1,102 @@
+# Paddock bundled runner catalog — schema 1
+#
+# Every entry must pin an exact asset and its SHA-256. Entries without a pin
+# are rejected by the loader: Paddock never installs unverified binaries.
+#
+# Add your own entries in ~/.config/paddock/runners.d/*.toml to override or
+# extend this file. See docs/catalog.md for the field reference.
+
+schema = 1
+
+[[runner]]
+id = "vodka"
+name = "VODKA"
+summary = "Capa de compatibilidad D3D12 para titulos Xbox Series; su launcher Linux ejecuta el runtime Windows a traves de Proton/umu."
+home = "https://github.com/skuza-oss/vodka"
+license = "GPL-3.0-or-later"
+support = "supported"
+vendors = ["nvidia"]
+vram_min_gb = 8
+priority = 10
+keywords = ["proton", "d3d12", "nvidia", "launcher"]
+data_dirs = ["~/.local/share/vodka/data"]
+requires = ["python3", "umu-run", "cabextract"]
+notes = """\
+Incluye launcher grafico (Python + Tk) y CLI. La primera vez pide instalar el
+compilador de shaders (d3dcompiler_47.dll) y preparar shaders.
+Documentacion upstream: https://github.com/skuza-oss/vodka/blob/main/linux/README.md"""
+
+[runner.release]
+provider = "github"
+repo = "skuza-oss/vodka"
+tag = "v0.7.2"
+asset = "vodka-linux-x86_64.tar.gz"
+sha256 = "c56a3d70600d195f42e664536082d6cefac3900d4c818eae5a51639eeb2b1b46"
+strip_components = 1
+executable = "vodka-launcher"
+
+[runner.launch]
+backend = "native"
+argv = ["./vodka-launcher"]
+
+[[runner]]
+id = "larp-community"
+name = "larp (Community)"
+summary = "Fork comunitario de larp con paquete Linux propio y script linux/run.sh sobre umu/Proton."
+home = "https://github.com/larpcity/larp"
+license = "GPL-3.0-or-later"
+support = "supported"
+vendors = ["nvidia", "amd"]
+vram_min_gb = 8
+priority = 5
+keywords = ["larp", "proton", "umu"]
+data_dirs = ["~/.local/share/larp", "~/.cache/larp"]
+requires = ["bash", "umu-run"]
+notes = """\
+El primer arranque necesita preparar el prefix y el compilador de shaders:
+  paddock play larp-community --setup      (o linux/setup.sh dentro del runner)
+Despues, pasa la ruta de tu ejecutable del juego:
+  paddock play larp-community -- /ruta/al/juego.exe
+Para 6-12 GB de VRAM anade --console series-s al final."""
+
+[runner.release]
+provider = "github"
+repo = "larpcity/larp"
+tag = "v1.3.1"
+asset = "larp-v1.3.1-linux-linux-FULL.zip"
+sha256 = "f290cb841ea9287383e3ba559795ff3d44477ae27f0ca99d64f7c9e738be999e"
+strip_components = 1
+
+[runner.launch]
+backend = "native"
+argv = ["./linux/run.sh"]
+
+[[runner]]
+id = "protonida-next"
+name = "Protonida-NEXT"
+summary = "Runtime victory.exe sobre Wine + vkd3d-proton, con launcher GTK4 y ajustes medidos para NVIDIA."
+home = "https://github.com/deynesdev/Protonida-NEXT"
+license = "GPL-3.0-or-later"
+support = "experimental"
+vendors = ["nvidia"]
+vram_min_gb = 6
+keywords = ["wine", "vkd3d", "dlss", "nvidia", "gtk4"]
+data_dirs = ["~/.local/share/protonida-next", "~/.config/protonida-next"]
+requires = ["python3", "wine"]
+notes = """\
+El launcher es un script GTK4: necesita python-gobject, gtk4 y libadwaita
+(Arch/CachyOS: sudo pacman -S python-gobject gtk4 libadwaita).
+Estado upstream: ~20 fps en una RTX 4050 de 6 GB; en tu GPU hay mas margen de
+VRAM pero el cuello sigue siendo CPU/memoria. No trae archivos del juego."""
+
+[runner.release]
+provider = "github"
+repo = "deynesdev/Protonida-NEXT"
+tag = "v0.6.0"
+asset = "protonida-next-0.6.0-linux-x86_64.tar.xz"
+sha256 = "9268c6231ed408144f1592b65033ce77fdb72b66ab9ff276416531617d366037"
+strip_components = 1
+
+[runner.launch]
+backend = "native"
+argv = ["python3", "{dir}/scripts/protonida-launcher.py"]

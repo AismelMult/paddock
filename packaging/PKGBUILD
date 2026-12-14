@@ -1,0 +1,29 @@
+# Maintainer: Paddock contributors
+pkgname=paddock-hub-git
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Runner hub for Xbox Series compatibility layers on Linux"
+arch=('any')
+url="https://github.com/paddock-hub/paddock"
+license=('GPL-3.0-or-later')
+depends=('python')
+makedepends=('git' 'python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+provides=('paddock-hub')
+conflicts=('paddock-hub')
+source=("git+https://github.com/paddock-hub/paddock.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd paddock
+  printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+  cd paddock
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd paddock
+  python -m installer --destdir="$pkgdir" dist/*.whl
+}

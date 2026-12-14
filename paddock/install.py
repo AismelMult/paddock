@@ -1,0 +1,268 @@
+"""Install pinned runner releases, verified by SHA-256.
+
+Layout::
+
+    ~/.local/share/paddock/runners/<id>/<version>/...
+    ~/.local/share/paddock/runners/<id>/current -> <version>
+
+Every extracted file is hashed into ``installed.json`` so ``verify`` can
+detect a partial extraction or a later modification.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import stat
+import tarfile
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .model import Installed, Runner
+from .util import (PaddockError, cache_root, human_size, is_relative_to, log,
+                   require, runners_dir, sha256_file)
+
+_UA = {"User-Agent": "paddock-hub/0.1 (+https://github.com/paddock-hub/paddock)"}
+_CHUNK = 1 << 20
+
+
+def runner_root(runner_id: str) -> Path:
+    return runners_dir() / runner_id
+
+
+def installed_info(runner_id: str) -> Installed | None:
+    marker = runner_root(runner_id) / "current" / "installed.json"
+    if not marker.is_file():
+        return None
+    try:
+        doc = json.loads(marker.read_text(encoding="utf-8"))
+        return Installed(
+            runner_id=doc["runner"],
+            version=doc["version"],
+            asset=doc["asset"],
+            sha256=doc["sha256"],
+            path=marker.parent.resolve(),
+            files=dict(doc.get("files", {})),
+            installed_at=doc.get("installed_at", ""),
+        )
+    except (OSError, KeyError, json.JSONDecodeError) as exc:
+        raise PaddockError(f"{runner_id}: broken install (installed.json): {exc}") from exc
+
+
+def list_installed() -> dict[str, Installed]:
+    root = runners_dir()
+    if not root.is_dir():
+        return {}
+    result = {}
+    for entry in sorted(root.iterdir()):
+        if not entry.is_dir():
+            continue
+        info = installed_info(entry.name)
+        if info is not None:
+            result[entry.name] = info
+    return result
+
+
+def _github_asset_url(runner: Runner) -> str:
+    """Ask the API for the real download URL, falling back to the CDN path."""
+    release = runner.release
+    assert release.repo
+    api = f"https://api.github.com/repos/{release.repo}/releases/"
+    api += f"tags/{release.tag}" if release.tag else "latest"
+    request = urllib.request.Request(api, headers=_UA)
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            document = json.load(response)
+    except (urllib.error.URLError, json.JSONDecodeError, OSError):
+        return runner.asset_url()
+    for asset in document.get("assets", []):
+        if asset.get("name") == release.asset:
+            return asset["browser_download_url"]
+    raise PaddockError(
+        f"{runner.id}: the release has no asset named {release.asset!r} "
+        f"(available: {', '.join(a.get('name', '?') for a in document.get('assets', []))})"
+    )
+
+
+def download(url: str, expected_sha: str, asset: str) -> Path:
+    cache = cache_root() / "downloads"
+    cache.mkdir(parents=True, exist_ok=True)
+    target = cache / f"{expected_sha[:16]}-{asset}"
+    if target.is_file() and sha256_file(target) == expected_sha:
+        log(f"  reusing cached download {target.name}")
+        return target
+
+    partial = target.with_suffix(target.suffix + ".part")
+    request = urllib.request.Request(url, headers=_UA)
+    log(f"  downloading {url}")
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response, open(partial, "wb") as handle:
+            total = int(response.headers.get("Content-Length") or 0)
+            seen = 0
+            next_mark = 64 << 20
+            while block := response.read(_CHUNK):
+                handle.write(block)
+                seen += len(block)
+                if seen >= next_mark:
+                    log(f"    {human_size(seen)}" + (f" / {human_size(total)}" if total else ""))
+                    next_mark += 64 << 20
+    except urllib.error.URLError as exc:
+        partial.unlink(missing_ok=True)
+        raise PaddockError(f"download failed: {exc}") from exc
+
+    actual = sha256_file(partial)
+    if actual != expected_sha:
+        partial.unlink(missing_ok=True)
+        raise PaddockError(
+            "checksum mismatch, file deleted\n"
+            f"  expected {expected_sha}\n  actual   {actual}"
+        )
+    partial.replace(target)
+    return target
+
+
+def _safe_target(base: Path, name: str) -> Path:
+    target = (base / name).resolve()
+    if not is_relative_to(target, base):
+        raise PaddockError(f"archive contains an unsafe path: {name!r}")
+    return target
+
+
+def _strip(name: str, count: int) -> str:
+    parts = [p for p in Path(name).parts if p not in ("", ".")]
+    return str(Path(*parts[count:])) if len(parts) > count else ""
+
+
+def _extract(archive: Path, dest: Path, strip: int) -> dict[str, str]:
+    dest.mkdir(parents=True, exist_ok=True)
+    hashes: dict[str, str] = {}
+
+    if archive.name.endswith((".tar.gz", ".tgz", ".tar.xz", ".tar")):
+        with tarfile.open(archive) as bundle:
+            for member in bundle.getmembers():
+                if member.isdir():
+                    continue
+                if not member.isfile():
+                    raise PaddockError(
+                        f"refusing non-regular archive member: {member.name!r}"
+                    )
+                name = _strip(member.name, strip)
+                if not name:
+                    continue
+                target = _safe_target(dest, name)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                source = bundle.extractfile(member)
+                if source is None:
+                    raise PaddockError(f"cannot read archive member: {member.name!r}")
+                with source, open(target, "wb") as handle:
+                    shutil.copyfileobj(source, handle, _CHUNK)
+                if member.mode & 0o111:
+                    target.chmod(0o755)
+                hashes[name] = sha256_file(target)
+        return hashes
+
+    if archive.name.endswith(".zip"):
+        with zipfile.ZipFile(archive) as bundle:
+            for info in bundle.infolist():
+                if info.is_dir():
+                    continue
+                mode = (info.external_attr >> 16) & 0xFFFF
+                if stat.S_ISLNK(mode):
+                    raise PaddockError(
+                        f"refusing symlink archive member: {info.filename!r}"
+                    )
+                name = _strip(info.filename, strip)
+                if not name:
+                    continue
+                target = _safe_target(dest, name)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with bundle.open(info) as source, open(target, "wb") as handle:
+                    shutil.copyfileobj(source, handle, _CHUNK)
+                if mode & 0o111:
+                    target.chmod(0o755)
+                hashes[name] = sha256_file(target)
+        return hashes
+
+    raise PaddockError(f"unsupported archive type: {archive.name}")
+
+
+def install(runner: Runner, force: bool = False) -> Installed:
+    require(runner.installable, f"{runner.id}: release is not pinnable")
+    current = installed_info(runner.id)
+    version = runner.release.tag or "latest"
+    if current and current.version == version and not force:
+        log(f"{runner.id} {version} is already installed")
+        return current
+
+    url = _github_asset_url(runner) if runner.release.provider == "github" else runner.asset_url()
+    archive = download(url, runner.release.sha256, runner.release.asset)
+
+    root = runner_root(runner.id)
+    root.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=root))
+    try:
+        log("  extracting")
+        hashes = _extract(archive, staging, runner.release.strip_components)
+        require(bool(hashes), "the archive is empty")
+
+        marker = {
+            "schema": 1,
+            "runner": runner.id,
+            "name": runner.name,
+            "version": version,
+            "asset": runner.release.asset,
+            "sha256": runner.release.sha256,
+            "source": url,
+            "installed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "files": hashes,
+        }
+        (staging / "installed.json").write_text(
+            json.dumps(marker, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        final = root / version
+        if final.exists():
+            shutil.rmtree(final)
+        staging.rename(final)
+        staging = None  # type: ignore[assignment]
+
+        link = root / ".current.new"
+        link.unlink(missing_ok=True)
+        link.symlink_to(version, target_is_directory=True)
+        os.replace(link, root / "current")
+    finally:
+        if staging is not None and staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+
+    info = installed_info(runner.id)
+    assert info is not None
+    log(f"  installed {runner.id} {version} ({len(info.files)} files) in {info.path}")
+    return info
+
+
+def verify(runner_id: str) -> list[str]:
+    info = installed_info(runner_id)
+    if info is None:
+        return [f"{runner_id}: not installed"]
+    problems = []
+    for name, expected in sorted(info.files.items()):
+        path = info.path / name
+        if not path.is_file():
+            problems.append(f"{name}: missing")
+            continue
+        actual = sha256_file(path)
+        if actual != expected:
+            problems.append(f"{name}: hash mismatch")
+    return problems
+
+
+def uninstall(runner_id: str) -> bool:
+    root = runner_root(runner_id)
+    if not root.is_dir():
+        return False
+    shutil.rmtree(root)
+    return True

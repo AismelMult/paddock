@@ -1,0 +1,102 @@
+"""Back up and restore the save/data folders a runner declares."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import tarfile
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .model import Runner
+from .util import (PaddockError, backups_dir, data_root, is_relative_to,
+                   require)
+
+
+def _expand_dir(spec: str, runner_id: str) -> Path:
+    spec = spec.replace("{data}", str(data_root() / "data" / runner_id))
+    return Path(os.path.expandvars(os.path.expanduser(spec)))
+
+
+def data_paths(runner: Runner) -> list[Path]:
+    return [_expand_dir(spec, runner.id) for spec in runner.data_dirs]
+
+
+def list_backups(runner_id: str) -> list[Path]:
+    directory = backups_dir() / runner_id
+    if not directory.is_dir():
+        return []
+    return sorted(directory.glob("*.tar.gz"))
+
+
+def backup(runner: Runner, note: str = "") -> Path:
+    paths = [p for p in data_paths(runner) if p.exists() and any(p.rglob("*"))]
+    require(bool(paths), f"{runner.id}: nothing to back up (no data in {', '.join(map(str, data_paths(runner))) or 'declared dirs'})")
+
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    suffix = f"-{note}" if note else ""
+    directory = backups_dir() / runner.id
+    directory.mkdir(parents=True, exist_ok=True)
+    archive = directory / f"{stamp}{suffix}.tar.gz"
+
+    with tarfile.open(archive, "w:gz") as bundle:
+        for path in paths:
+            for item in sorted(path.rglob("*")):
+                if not item.is_file():
+                    continue
+                relative = item.relative_to("/")
+                bundle.add(item, arcname=str(Path(runner.id) / relative), recursive=False)
+    return archive
+
+
+def restore(runner: Runner, archive: Path | None = None) -> Path:
+    backups = list_backups(runner.id)
+    archive = archive or (backups[-1] if backups else None)
+    require(archive is not None and Path(archive).is_file(), f"{runner.id}: no backup found")
+    archive = Path(archive)
+
+    try:
+        backup(runner, note="pre-restore")
+    except PaddockError:
+        pass  # nothing to protect yet
+
+    temp = Path(tempfile.mkdtemp(prefix="paddock-restore-"))
+    try:
+        with tarfile.open(archive) as bundle:
+            for member in bundle.getmembers():
+                if not (member.isfile() or member.isdir()):
+                    raise PaddockError(f"refusing archive member: {member.name!r}")
+                target = (temp / member.name).resolve()
+                if not is_relative_to(target, temp):
+                    raise PaddockError(f"unsafe path in backup: {member.name!r}")
+            bundle.extractall(temp, filter="data" if hasattr(tarfile, "data_filter") else None)
+
+        root = temp / runner.id
+        require(root.is_dir(), f"{archive.name}: not a {runner.id} backup")
+        allowed = [p.resolve() for p in data_paths(runner)]
+        restored: set[Path] = set()
+        for item in sorted(root.rglob("*")):
+            if not item.is_file():
+                continue
+            relative = item.relative_to(root)
+            destination = Path("/") / relative
+            if not any(is_relative_to(destination, base) for base in allowed):
+                raise PaddockError(
+                    f"backup would write outside the declared data folders: {destination}"
+                )
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, destination)
+            restored.add(destination.resolve())
+
+        # Mirror the backup: drop files created after it. The pre-restore copy
+        # made above keeps this reversible.
+        for base in allowed:
+            if not base.is_dir():
+                continue
+            for item in sorted(base.rglob("*")):
+                if item.is_file() and item.resolve() not in restored:
+                    item.unlink()
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+    return archive
