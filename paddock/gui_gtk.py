@@ -42,7 +42,7 @@ CSS = b"""
 .badge {
   font-size: 11px;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
 }
 .badge-supported {
@@ -50,7 +50,7 @@ CSS = b"""
   color: @accent_color;
 }
 .badge-experimental {
-  background-color: alpha(@warning_bg_color, 0.20);
+  background-color: alpha(@warning_bg_color, 0.22);
   color: @warning_color;
 }
 .badge-install-only {
@@ -58,42 +58,271 @@ CSS = b"""
   color: alpha(@window_fg_color, 0.72);
 }
 .badge-recommended {
-  background-color: alpha(@success_bg_color, 0.22);
+  background-color: alpha(@success_bg_color, 0.20);
   color: @success_color;
 }
 .badge-running {
-  background-color: alpha(@accent_bg_color, 0.85);
+  background-color: @accent_bg_color;
   color: @accent_fg_color;
 }
 .badge-update {
   background-color: alpha(@warning_bg_color, 0.28);
   color: @warning_color;
 }
-.nav-row {
-  padding: 10px 16px;
-}
 .sha {
   font-family: monospace;
   font-size: 12px;
 }
-.cover-thumb {
-  border-radius: 8px;
-  background-color: alpha(@window_fg_color, 0.08);
-}
-.hero-title {
-  font-size: 26px;
-  font-weight: 800;
-}
-.hero-sub {
-  font-size: 14px;
-  color: alpha(@window_fg_color, 0.65);
-}
-.chip-row {
-  padding: 2px 0;
-}
 .env-view {
   font-family: monospace;
   font-size: 12px;
+}
+.pcard {
+  background-color: @card_bg_color;
+  border-radius: 18px;
+  border: 1px solid alpha(@window_fg_color, 0.07);
+  padding: 20px;
+}
+.subcard {
+  background-color: alpha(@window_fg_color, 0.04);
+  border-radius: 14px;
+  padding: 14px;
+}
+.sidebar {
+  background-color: alpha(@window_fg_color, 0.025);
+  border-right: 1px solid alpha(@window_fg_color, 0.07);
+}
+.brand-title {
+  font-size: 20px;
+  font-weight: 800;
+}
+.brand-sub {
+  font-size: 11px;
+  color: alpha(@window_fg_color, 0.55);
+}
+.nav-btn {
+  padding: 9px 12px;
+  border-radius: 11px;
+  margin: 2px 8px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.nav-btn:hover {
+  background-color: alpha(@window_fg_color, 0.06);
+}
+.nav-btn.active {
+  background-color: alpha(@accent_bg_color, 0.18);
+  color: @accent_color;
+}
+.nav-btn.active label {
+  color: @accent_color;
+  font-weight: 700;
+}
+.nav-icon {
+  min-width: 18px;
+}
+.nav-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.10);
+  color: alpha(@window_fg_color, 0.75);
+}
+.nav-count.accent {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+.page-title {
+  font-size: 30px;
+  font-weight: 800;
+}
+.page-sub {
+  font-size: 14px;
+  color: alpha(@window_fg_color, 0.58);
+}
+.section-title {
+  font-size: 16px;
+  font-weight: 800;
+}
+.muted {
+  color: alpha(@window_fg_color, 0.60);
+}
+.tiny {
+  font-size: 12px;
+}
+.chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.09);
+  color: alpha(@window_fg_color, 0.84);
+}
+.chip-accent {
+  background-color: alpha(@accent_bg_color, 0.18);
+  color: @accent_color;
+}
+.chip-success {
+  background-color: alpha(@success_bg_color, 0.20);
+  color: @success_color;
+}
+.chip-warning {
+  background-color: alpha(@warning_bg_color, 0.24);
+  color: @warning_color;
+}
+.chip-error {
+  background-color: alpha(@error_bg_color, 0.22);
+  color: @error_color;
+}
+.chip-running {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+.pill-button {
+  border-radius: 11px;
+  padding: 6px 14px;
+  font-weight: 600;
+}
+.play-button {
+  border-radius: 13px;
+  padding: 10px 22px;
+  font-weight: 800;
+}
+.cover-thumb {
+  border-radius: 12px;
+  background-color: alpha(@window_fg_color, 0.07);
+}
+.cover-frame {
+  box-shadow: 0 10px 26px alpha(black, 0.32);
+  border-radius: 12px;
+}
+.tile {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 8px;
+  border-radius: 14px;
+}
+.tile:hover {
+  background-color: alpha(@window_fg_color, 0.06);
+}
+.tile-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+.add-tile-box {
+  border: 2px dashed alpha(@window_fg_color, 0.20);
+  border-radius: 12px;
+  background-color: alpha(@window_fg_color, 0.03);
+}
+.hero-card {
+  border-radius: 20px;
+  background-image: linear-gradient(115deg, #263d92 0%, #6a379f 48%, #161a24 100%);
+  color: white;
+  border: 1px solid alpha(white, 0.10);
+}
+.hero-card label {
+  color: white;
+}
+.hero-card .muted, .hero-card .hero-sub {
+  color: alpha(white, 0.72);
+}
+.hero-title {
+  font-size: 31px;
+  font-weight: 800;
+  color: white;
+}
+.hero-sub {
+  font-size: 14px;
+}
+.hero-chip {
+  background-color: alpha(white, 0.16);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.detail-hero {
+  border-radius: 0;
+  border: none;
+  padding: 28px 30px;
+  color: white;
+}
+.detail-hero label {
+  color: white;
+}
+.detail-hero .muted, .detail-hero .hero-sub {
+  color: alpha(white, 0.75);
+}
+.topbar {
+  border-bottom: 1px solid alpha(@window_fg_color, 0.06);
+  padding: 16px 28px 12px 28px;
+}
+.runner-avatar {
+  border-radius: 999px;
+  background-color: alpha(@accent_bg_color, 0.16);
+  color: @accent_color;
+  font-weight: 800;
+  font-size: 18px;
+}
+.card-title {
+  font-size: 16px;
+  font-weight: 800;
+}
+.card-sub {
+  font-size: 13px;
+  color: alpha(@window_fg_color, 0.62);
+}
+.check-ok {
+  color: @success_color;
+}
+.check-warn {
+  color: @warning_color;
+}
+.running-dot {
+  color: @accent_color;
+}
+.placeholder-letter-big {
+  font-size: 46px;
+  font-weight: 800;
+  color: white;
+}
+.placeholder-letter-small {
+  font-size: 18px;
+  font-weight: 800;
+  color: white;
+}
+.hero-button {
+  background-color: white;
+  color: #151a2b;
+  border-radius: 12px;
+  padding: 10px 22px;
+  font-weight: 800;
+  border: none;
+}
+.hero-button:hover {
+  background-color: alpha(white, 0.9);
+}
+.hero-button label {
+  color: #151a2b;
+}
+.hero-ghost {
+  background-color: alpha(white, 0.14);
+  color: white;
+  border-radius: 12px;
+  padding: 9px 16px;
+  font-weight: 600;
+  border: none;
+}
+.hero-ghost:hover {
+  background-color: alpha(white, 0.24);
+}
+flowbox, flowboxchild {
+  background: transparent;
+  padding: 0;
 }
 """
 
@@ -164,9 +393,19 @@ class PaddockWindow(Adw.ApplicationWindow):
     def __init__(self, app: PaddockApp, catalog_paths: list[Path] | None) -> None:
         super().__init__(application=app)
         self.set_title("Paddock")
-        self.set_default_size(1120, 760)
+        self.set_default_size(1240, 820)
 
         self.catalog_paths = catalog_paths
+        self.nav_buttons: dict[str, Gtk.Button] = {}
+        self.nav_counts: dict[str, Gtk.Label] = {}
+        self._css_providers: list[Gtk.CssProvider] = []
+        self._gradient_classes: dict[str, str] = {}
+        self._gradient_counter = 0
+        self.pages_holder: Gtk.Box | None = None
+        self.page_title_label: Gtk.Label | None = None
+        self.page_subtitle_label: Gtk.Label | None = None
+        self.footer_gpu: Gtk.Label | None = None
+        self.footer_sub: Gtk.Label | None = None
         self.runners: dict[str, Runner] = {}
         self.installed = {}
         self.games: list[games.Game] = []
@@ -217,72 +456,170 @@ class PaddockWindow(Adw.ApplicationWindow):
 
     def _build_shell(self) -> None:
         self.toasts = Adw.ToastOverlay()
-
         header = Adw.HeaderBar()
-        header.set_title_widget(
-            Adw.WindowTitle(title="Paddock", subtitle="Runners Xbox Series para Linux"))
+        header.add_css_class("flat")
+        header.set_title_widget(Gtk.Box())
 
+        root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        root.append(self._build_sidebar())
+
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        topbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        topbar.add_css_class("topbar")
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+        self.page_title_label = Gtk.Label(xalign=0)
+        self.page_title_label.add_css_class("page-title")
+        self.page_subtitle_label = Gtk.Label(xalign=0)
+        self.page_subtitle_label.add_css_class("page-sub")
+        self.page_subtitle_label.set_ellipsize(3)
+        titles.append(self.page_title_label)
+        titles.append(self.page_subtitle_label)
+        topbar.append(titles)
+
+        actions = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         self.refresh_button = Gtk.Button(icon_name="view-refresh-symbolic")
         self.refresh_button.set_tooltip_text("Redetectar hardware y releer el estado")
+        self.refresh_button.add_css_class("flat")
         self.refresh_button.connect("clicked", lambda *_: self.refresh())
-        header.pack_start(self.refresh_button)
+        actions.append(self.refresh_button)
 
         self.update_button = Gtk.Button(icon_name="software-update-available-symbolic")
         self.update_button.set_tooltip_text("Buscar y aplicar actualizaciones del catálogo")
         self.update_button.connect("clicked", lambda *_: self._update_all())
-        header.pack_end(self.update_button)
+        actions.append(self.update_button)
+        topbar.append(actions)
+        content.append(topbar)
 
-        self.nav = Gtk.ListBox()
-        self.nav.add_css_class("navigation-sidebar")
-        self.nav.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        for key, label, icon in PAGES:
-            row = Gtk.ListBoxRow()
-            row.page_key = key
-            box = Gtk.Box(spacing=12)
-            box.add_css_class("nav-row")
-            box.append(Gtk.Image(icon_name=icon))
-            box.append(Gtk.Label(label=label, xalign=0))
-            row.set_child(box)
-            self.nav.append(row)
-        self.nav.connect("row-selected", self._on_nav)
-
-        sidebar_page = Adw.NavigationPage(child=self.nav, title="Paddock")
-        self.content_page = Adw.NavigationPage(child=Gtk.Box(), title="Biblioteca")
-
-        split = Adw.NavigationSplitView()
-        split.set_sidebar(sidebar_page)
-        split.set_content(self.content_page)
-        split.set_min_sidebar_width(200)
-        split.set_max_sidebar_width(260)
+        self.pages_holder = Gtk.Box(vexpand=True)
+        content.append(self.pages_holder)
+        root.append(content)
 
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(header)
-        toolbar.set_content(split)
-
+        toolbar.set_content(root)
         self.toasts.set_child(toolbar)
         self.set_content(self.toasts)
 
-        first = self.nav.get_row_at_index(0)
-        if first is not None:
-            self.nav.select_row(first)
+    def _build_sidebar(self) -> Gtk.Widget:
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=238)
+        sidebar.add_css_class("sidebar")
 
-    def _on_nav(self, _listbox: Gtk.ListBox, row: Gtk.ListBoxRow | None) -> None:
-        if row is None or not hasattr(row, "page_key"):
-            return
-        self.current_page = row.page_key
-        if self.stack is not None:
-            self.stack.set_visible_child_name(self.current_page)
-        for key, title, _icon in PAGES:
-            if key == self.current_page:
-                self.content_page.set_title(title)
+        brand = Gtk.Box(spacing=12)
+        brand.set_margin_top(18)
+        brand.set_margin_bottom(18)
+        brand.set_margin_start(18)
+        brand.set_margin_end(14)
+        logo = Gtk.Image(icon_name=APP_ID, pixel_size=32)
+        brand.append(logo)
+        brand_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, valign=Gtk.Align.CENTER)
+        title = Gtk.Label(label="Paddock", xalign=0)
+        title.add_css_class("brand-title")
+        subtitle = Gtk.Label(label="Xbox Series hub", xalign=0)
+        subtitle.add_css_class("brand-sub")
+        brand_text.append(title)
+        brand_text.append(subtitle)
+        brand.append(brand_text)
+        sidebar.append(brand)
+
+        for key, label, icon in PAGES:
+            button = Gtk.Button()
+            button.add_css_class("nav-btn")
+            row = Gtk.Box(spacing=12)
+            image = Gtk.Image(icon_name=icon)
+            image.add_css_class("nav-icon")
+            row.append(image)
+            text = Gtk.Label(label=label, xalign=0, hexpand=True)
+            row.append(text)
+            count = Gtk.Label(label="")
+            count.add_css_class("nav-count")
+            count.set_visible(False)
+            row.append(count)
+            button.set_child(row)
+            button.connect("clicked", lambda _b, k=key: self._go_page(k))
+            self.nav_buttons[key] = button
+            self.nav_counts[key] = count
+            sidebar.append(button)
+
+        spacer = Gtk.Box(vexpand=True)
+        sidebar.append(spacer)
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        footer.add_css_class("subcard")
+        footer.set_margin_top(10)
+        footer.set_margin_bottom(16)
+        footer.set_margin_start(12)
+        footer.set_margin_end(12)
+        self.footer_gpu = Gtk.Label(xalign=0)
+        self.footer_gpu.set_wrap(True)
+        self.footer_gpu.add_css_class("tiny")
+        self.footer_gpu.add_css_class("muted")
+        self.footer_sub = Gtk.Label(xalign=0)
+        self.footer_sub.set_wrap(True)
+        self.footer_sub.add_css_class("tiny")
+        self.footer_sub.add_css_class("muted")
+        footer.append(self.footer_gpu)
+        footer.append(self.footer_sub)
+        sidebar.append(footer)
+        return sidebar
 
     def _go_page(self, key: str) -> None:
-        for index, (name, _label, _icon) in enumerate(PAGES):
-            if name == key:
-                row = self.nav.get_row_at_index(index)
-                if row is not None:
-                    self.nav.select_row(row)
-                return
+        if key not in {name for name, _label, _icon in PAGES}:
+            return
+        self.current_page = key
+        if self.stack is not None:
+            self.stack.set_visible_child_name(key)
+        self._update_chrome()
+
+    def _update_chrome(self) -> None:
+        for name, button in self.nav_buttons.items():
+            if name == self.current_page:
+                button.add_css_class("active")
+            else:
+                button.remove_css_class("active")
+
+        def set_count(key: str, text: str, accent: bool = False) -> None:
+            label = self.nav_counts[key]
+            label.set_text(text)
+            label.set_visible(bool(text))
+            if accent:
+                label.add_css_class("accent")
+            else:
+                label.remove_css_class("accent")
+
+        set_count("library", str(len(self.games)))
+        pending = self._updates()
+        set_count("runners", str(len(pending)) if pending else "", accent=True)
+        set_count("home", "")
+        set_count("system", "")
+
+        if self.page_title_label is not None and self.page_subtitle_label is not None:
+            if self.current_page == "library":
+                running = len(self.active_runs)
+                self.page_title_label.set_text("Biblioteca")
+                sub = f"{len(self.games)} juego(s)"
+                if running:
+                    sub += f" · {running} en ejecución"
+                self.page_subtitle_label.set_text(sub)
+            elif self.current_page == "home":
+                self.page_title_label.set_text("Inicio")
+                self.page_subtitle_label.set_text("Tu equipo y los runners recomendados")
+            elif self.current_page == "runners":
+                self.page_title_label.set_text("Runners")
+                self.page_subtitle_label.set_text(
+                    f"{len(self.runners)} en el catálogo · {len(self.installed)} instalados")
+            else:
+                self.page_title_label.set_text("Sistema")
+                self.page_subtitle_label.set_text("Comprobaciones, rutas, catálogo y diagnóstico")
+
+        if self.footer_gpu is not None:
+            hardware = self.hardware
+            gpu = hardware.gpu_name or "GPU desconocida"
+            if hardware.vram_gb:
+                gpu += f" · {hardware.vram_gb} GB"
+            self.footer_gpu.set_text(gpu)
+        if self.footer_sub is not None:
+            self.footer_sub.set_text(
+                f"{self.hardware.session} · Paddock {__version__}")
 
     def _poll_runs(self) -> bool:
         try:
@@ -336,18 +673,23 @@ class PaddockWindow(Adw.ApplicationWindow):
             self._run_info[record.tag] = (label, record.started)
         previous = self.current_page
 
-        self.stack = Gtk.Stack()
-        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        self.stack.set_transition_duration(120)
-        self.stack.add_named(self._page_library(), "library")
-        self.stack.add_named(self._page_home(), "home")
-        self.stack.add_named(self._page_runners(), "runners")
-        self.stack.add_named(self._page_system(), "system")
-        self.stack.set_visible_child_name(previous)
-        self.content_page.set_child(self.stack)
-        for key, title, _icon in PAGES:
-            if key == previous:
-                self.content_page.set_title(title)
+        stack = Gtk.Stack()
+        stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        stack.set_transition_duration(120)
+        stack.add_named(self._page_library(), "library")
+        stack.add_named(self._page_home(), "home")
+        stack.add_named(self._page_runners(), "runners")
+        stack.add_named(self._page_system(), "system")
+        stack.set_visible_child_name(previous)
+        self.stack = stack
+        if self.pages_holder is not None:
+            child = self.pages_holder.get_first_child()
+            while child is not None:
+                following = child.get_next_sibling()
+                self.pages_holder.remove(child)
+                child = following
+            self.pages_holder.append(stack)
+        self._update_chrome()
         self._refresh_update_button()
 
     # --------------------------------------------------------------- helpers
@@ -369,13 +711,117 @@ class PaddockWindow(Adw.ApplicationWindow):
         badge.set_valign(Gtk.Align.CENTER)
         return badge
 
-    def _cover(self, path: Path | None, width: int, height: int) -> Gtk.Widget:
+    def _page_container(self, spacing: int = 22) -> tuple[Gtk.ScrolledWindow, Gtk.Box]:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing)
+        box.set_margin_top(20)
+        box.set_margin_bottom(32)
+        box.set_margin_start(28)
+        box.set_margin_end(28)
+        clamp = Adw.Clamp()
+        clamp.set_maximum_size(1150)
+        clamp.set_tightening_threshold(760)
+        clamp.set_child(box)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_vexpand(True)
+        scroll.set_hexpand(True)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_child(clamp)
+        return scroll, box
+
+    def _card(self, spacing: int = 12) -> Gtk.Box:
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing)
+        card.add_css_class("pcard")
+        return card
+
+    def _chip(self, text: str, style: str = "chip") -> Gtk.Label:
+        label = Gtk.Label(label=text)
+        label.add_css_class(style)
+        label.set_valign(Gtk.Align.CENTER)
+        return label
+
+    def _section_header(self, title: str, subtitle: str = "",
+                        actions: list[Gtk.Widget] | None = None) -> Gtk.Box:
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        title_label = Gtk.Label(label=title, xalign=0)
+        title_label.add_css_class("section-title")
+        texts.append(title_label)
+        if subtitle:
+            sub = Gtk.Label(label=subtitle, xalign=0)
+            sub.add_css_class("muted")
+            sub.set_wrap(True)
+            texts.append(sub)
+        header.append(texts)
+        for widget in actions or []:
+            widget.set_valign(Gtk.Align.CENTER)
+            header.append(widget)
+        return header
+
+    def _gradient_class(self, path: Path | None, seed: str = "") -> str:
+        key = (str(path) if path is not None and path.is_file() else f"seed:{seed}")
+        if key in self._gradient_classes:
+            return self._gradient_classes[key]
+        palette = [
+            ((38, 61, 146), (106, 55, 159)),
+            ((17, 94, 89), (34, 122, 90)),
+            ((124, 45, 74), (143, 61, 34)),
+            ((45, 55, 120), (95, 52, 140)),
+            ((16, 78, 119), (30, 130, 140)),
+            ((110, 58, 32), (150, 90, 38)),
+        ]
+        if path is not None and path.is_file():
+            try:
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(path))
+                pixbuf = pixbuf.scale_simple(12, 12, GdkPixbuf.InterpType.BILINEAR)
+                pixels = pixbuf.get_pixels()
+                channels = pixbuf.get_n_channels()
+                rowstride = pixbuf.get_rowstride()
+                r = g = b = total = 0
+                for y in range(12):
+                    for x in range(12):
+                        offset = y * rowstride + x * channels
+                        r += pixels[offset]
+                        g += pixels[offset + 1]
+                        b += pixels[offset + 2]
+                        total += 1
+                base = (r // total, g // total, b // total)
+                mean = sum(base) / 3.0
+                saturated = tuple(max(0, min(255, int(mean + (c - mean) * 1.45)))
+                                  for c in base)
+                light = tuple(min(255, int(c * 0.78 + 34 + (indigo - c) * 0.38))
+                              for c, indigo in zip(saturated, (74, 70, 205)))
+                dark = tuple(max(8, int(c * 0.32 + 8 + (night - c) * 0.58))
+                             for c, night in zip(saturated, (13, 15, 24)))
+            except Exception:  # noqa: BLE001 - use the palette fallback
+                light, dark = palette[sum(map(ord, seed or "p")) % len(palette)]
+        else:
+            light, dark = palette[sum(map(ord, seed or "p")) % len(palette)]
+        self._gradient_counter += 1
+        class_name = f"grad-{self._gradient_counter}"
+        css = (f".{class_name} {{ background-image: linear-gradient(115deg, "
+               f"rgb({light[0]},{light[1]},{light[2]}) 0%, "
+               f"rgb({dark[0]},{dark[1]},{dark[2]}) 100%); }}")
+        provider = Gtk.CssProvider()
+        provider.load_from_data(css.encode())
+        display = Gdk.Display.get_default()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self._css_providers.append(provider)
+        self._gradient_classes[key] = class_name
+        return class_name
+
+    def _cover(self, path: Path | None, width: int, height: int,
+               seed: str = "") -> Gtk.Widget:
+        frame = Gtk.Box()
+        frame.add_css_class("cover-frame")
+        frame.set_halign(Gtk.Align.CENTER)
+        frame.set_valign(Gtk.Align.CENTER)
         box = Gtk.Box()
         box.set_size_request(width, height)
-        box.set_halign(Gtk.Align.CENTER)
-        box.set_valign(Gtk.Align.CENTER)
         box.add_css_class("cover-thumb")
         box.set_overflow(Gtk.Overflow.HIDDEN)
+        frame.append(box)
         if path is not None and path.is_file():
             try:
                 pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(path))
@@ -393,15 +839,19 @@ class PaddockWindow(Adw.ApplicationWindow):
                 picture.set_halign(Gtk.Align.CENTER)
                 picture.set_valign(Gtk.Align.CENTER)
                 box.append(picture)
-                return box
-            except Exception:  # noqa: BLE001 - fall back to the placeholder icon
+                return frame
+            except Exception:  # noqa: BLE001 - fall back to the placeholder
                 while box.get_first_child() is not None:
                     box.remove(box.get_first_child())
-        icon = Gtk.Image(icon_name="applications-games-symbolic",
-                         pixel_size=int(min(width, height) * 0.42))
-        icon.add_css_class("dim-label")
-        box.append(icon)
-        return box
+        box.add_css_class(self._gradient_class(None, seed or "Paddock"))
+        letter = (next((ch for ch in (seed or "P") if ch.isalnum()), "P")).upper()
+        label = Gtk.Label(label=letter)
+        label.set_hexpand(True)
+        label.set_vexpand(True)
+        label.add_css_class("placeholder-letter-big" if height >= 120
+                             else "placeholder-letter-small")
+        box.append(label)
+        return frame
 
     def _game_cover(self, game: games.Game) -> Path | None:
         return covers.cover_path(game)
@@ -419,84 +869,133 @@ class PaddockWindow(Adw.ApplicationWindow):
 
     # ------------------------------------------------------------------ pages
 
-    def _page_library(self) -> Adw.PreferencesPage:
-        page = Adw.PreferencesPage()
+    def _hero_button(self, label: str, icon: str, callback,
+                     ghost: bool = False) -> Gtk.Button:
+        button = Gtk.Button()
+        button.add_css_class("hero-ghost" if ghost else "hero-button")
+        content = Gtk.Box(spacing=8)
+        content.set_halign(Gtk.Align.CENTER)
+        content.append(Gtk.Image(icon_name=icon))
+        content.append(Gtk.Label(label=label))
+        button.set_child(content)
+        button.connect("clicked", lambda *_: callback())
+        return button
+
+    def _page_library(self) -> Gtk.Widget:
+        scroll, page = self._page_container()
 
         if self.active_runs:
-            running = Adw.PreferencesGroup(title="En ejecución")
+            running_card = self._card(spacing=10)
+            running_card.append(self._section_header(
+                "En ejecución", f"{len(self.active_runs)} sesión(es) activa(s)"))
             for run in self.active_runs:
                 record = run.record
                 runner = self.runners.get(record.runner_id)
                 title = record.game_name or (runner.name if runner else record.runner_id)
-                subtitle = (f"{runner.name if runner else record.runner_id} {record.version} · "
-                            f"{len(run.pids)} procesos · {human_size(run.memory_bytes)} · "
-                            f"desde {_fmt_time(record.started)}")
-                row = Adw.ActionRow(title=title, subtitle=subtitle)
-                row.set_subtitle_lines(2)
-                row.add_prefix(Gtk.Image(icon_name="media-playback-start-symbolic"))
-                row.add_suffix(self._button(
-                    "Detener", "media-playback-stop-symbolic", False,
-                    lambda r=run: self._stop_run(r)))
-                running.add(row)
-            page.add(running)
+                row = Gtk.Box(spacing=12, valign=Gtk.Align.CENTER)
+                dot = Gtk.Label(label="●")
+                dot.add_css_class("running-dot")
+                row.append(dot)
+                texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                                hexpand=True, spacing=1)
+                name_label = Gtk.Label(label=title, xalign=0)
+                name_label.add_css_class("card-title")
+                texts.append(name_label)
+                sub = Gtk.Label(
+                    label=f"{runner.name if runner else record.runner_id} {record.version} · "
+                          f"{len(run.pids)} procesos · {human_size(run.memory_bytes)} · "
+                          f"desde {_fmt_time(record.started)}",
+                    xalign=0)
+                sub.add_css_class("muted")
+                sub.add_css_class("tiny")
+                sub.set_ellipsize(3)
+                texts.append(sub)
+                row.append(texts)
+                row.append(self._button("Detener", "media-playback-stop-symbolic", False,
+                                        lambda r=run: self._stop_run(r)))
+                running_card.append(row)
+            page.append(running_card)
 
-        last = next((g for g in self.games if g.last_played), None)
-        if last is not None:
-            last = max(self.games, key=lambda g: g.last_played or "")
-            banner = Adw.PreferencesGroup(title="Continuar")
-            row = Adw.ActionRow(
-                title=last.name,
-                subtitle=f"Última vez {_fmt_time(last.last_played)} · "
-                         f"{self._game_runner_summary(last)}")
-            row.set_subtitle_lines(2)
-            row.add_prefix(self._cover(self._game_cover(last), 60, 84))
-            row.set_activatable(True)
-            row.connect("activated", lambda _r, g=last: self._game_details(g))
-            if self._runs_for_game(last.id):
-                row.add_suffix(self._button(
-                    "Detener", "media-playback-stop-symbolic", False,
-                    lambda g=last: self._stop_game(g)))
-            else:
-                row.add_suffix(self._button(
-                    "Jugar", "media-playback-start-symbolic", True,
-                    lambda g=last: self._play_game(g)))
-            row.add_suffix(self._button(
-                "Configurar", "emblem-system-symbolic", False,
-                lambda g=last: self._game_details(g)))
-            banner.add(row)
-            page.add(banner)
+        if self.games:
+            last = max((g for g in self.games if g.last_played),
+                       key=lambda g: g.last_played or "", default=None)
+            if last is not None:
+                hero = Gtk.Box(spacing=22)
+                hero.add_css_class("hero-card")
+                hero.set_margin_top(2)
+                hero.set_margin_bottom(2)
+                inner = Gtk.Box(spacing=22)
+                inner.set_margin_top(24)
+                inner.set_margin_bottom(24)
+                inner.set_margin_start(24)
+                inner.set_margin_end(24)
+                inner.append(self._cover(self._game_cover(last), 128, 192, seed=last.name))
+                info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, hexpand=True)
+                chip = Gtk.Label(label="Continuar")
+                chip.add_css_class("hero-chip")
+                chip.set_halign(Gtk.Align.START)
+                info.append(chip)
+                title = Gtk.Label(label=last.name, xalign=0, wrap=True)
+                title.add_css_class("hero-title")
+                info.append(title)
+                stats = runtime.play_stats(game_id=last.id)
+                sub_text = (f"Última vez {_fmt_time(last.last_played)} · "
+                            f"{self._game_runner_summary(last)}")
+                if stats["sessions"]:
+                    sub_text += (f"\n{_format_duration(stats['seconds'])} en "
+                                 f"{stats['sessions']} sesión(es)")
+                sub = Gtk.Label(label=sub_text, xalign=0, wrap=True)
+                sub.add_css_class("hero-sub")
+                info.append(sub)
+                buttons = Gtk.Box(spacing=10)
+                buttons.set_margin_top(8)
+                if self._runs_for_game(last.id):
+                    buttons.append(self._hero_button(
+                        "Detener", "media-playback-stop-symbolic",
+                        lambda g=last: self._stop_game(g), ghost=True))
+                else:
+                    buttons.append(self._hero_button(
+                        "Jugar", "media-playback-start-symbolic",
+                        lambda g=last: self._play_game(g)))
+                buttons.append(self._hero_button(
+                    "Configurar", "emblem-system-symbolic",
+                    lambda g=last: self._game_details(g), ghost=True))
+                info.append(buttons)
+                inner.append(info)
+                hero.append(inner)
+                page.append(hero)
 
-        group = Adw.PreferencesGroup(
-            title="Biblioteca",
-            description="Añade tu juego y elige el runner, la consola y los argumentos "
-                        "sin salir de Paddock.")
-        if not self.games:
-            group.add(Adw.ActionRow(
-                title="Todavía no hay juegos",
-                subtitle="Pulsa «Añadir juego» y elige la carpeta que contiene el "
-                         "ejecutable, o «Buscar instalaciones» para explorar "
-                         "~/Games, ~/Downloads y /mnt/juegos."))
+        actions = [
+            self._button("Añadir juego", "list-add-symbolic", True, self._add_game_dialog),
+            self._button("Buscar instalaciones", "system-search-symbolic", False,
+                         self._scan_for_games),
+        ]
+        page.append(self._section_header(
+            "Todos los juegos",
+            f"{len(self.games)} en tu biblioteca" if self.games else "Añade tu primer juego",
+            actions=actions))
+
+        flow = Gtk.FlowBox()
+        flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        flow.set_homogeneous(False)
+        flow.set_valign(Gtk.Align.START)
+        flow.set_max_children_per_line(6)
+        flow.set_min_children_per_line(1)
+        flow.set_column_spacing(14)
+        flow.set_row_spacing(18)
         for game in self.games:
-            group.add(self._game_row(game))
-        page.add(group)
-
-        actions = Adw.PreferencesGroup(title="Añadir")
-        row = Adw.ActionRow(
-            title="Añadir juego",
-            subtitle="Elige una carpeta; el ejecutable se detecta solo (game/*.exe)")
-        row.add_prefix(Gtk.Image(icon_name="list-add-symbolic"))
-        row.add_suffix(self._button("Elegir carpeta…", "folder-open-symbolic", True,
-                                    self._add_game_dialog))
-        actions.add(row)
-        row = Adw.ActionRow(
-            title="Buscar instalaciones",
-            subtitle="Explora ~/Games, ~/Downloads, ~/Desktop, ~/Documents y /mnt/juegos")
-        row.add_prefix(Gtk.Image(icon_name="system-search-symbolic"))
-        row.add_suffix(self._button("Buscar", "system-search-symbolic", False,
-                                    self._scan_for_games))
-        actions.add(row)
-        page.add(actions)
-        return page
+            flow.append(self._game_tile(game))
+        flow.append(self._add_tile())
+        page.append(flow)
+        if not self.games:
+            hint = Gtk.Label(label="Pulsa «Añadir juego» y elige la carpeta que contiene el "
+                                   "ejecutable, o «Buscar instalaciones» para explorar "
+                                   "~/Games, ~/Downloads y /mnt/juegos.")
+            hint.set_wrap(True)
+            hint.set_xalign(0)
+            hint.add_css_class("muted")
+            page.append(hint)
+        return scroll
 
     def _game_runner_summary(self, game: games.Game) -> str:
         if self._runs_for_game(game.id):
@@ -513,23 +1012,84 @@ class PaddockWindow(Adw.ApplicationWindow):
             label += f" · {game.console}"
         return f"{label} · {state}"
 
-    def _game_row(self, game: games.Game) -> Adw.ActionRow:
-        row = Adw.ActionRow(title=game.name, subtitle=self._game_runner_summary(game))
-        row.set_subtitle_lines(2)
-        row.add_prefix(self._cover(self._game_cover(game), 44, 64))
-        row.set_activatable(True)
-        row.connect("activated", lambda _r, g=game: self._game_details(g))
-        active = self._runs_for_game(game.id)
-        if active:
-            row.add_suffix(self._button(
-                "Detener", "media-playback-stop-symbolic", False,
-                lambda g=game: self._stop_game(g)))
+    def _game_tile(self, game: games.Game) -> Gtk.Widget:
+        button = Gtk.Button()
+        button.add_css_class("tile")
+        button.set_valign(Gtk.Align.START)
+        button.set_halign(Gtk.Align.START)
+        button.set_vexpand(False)
+        button.set_hexpand(False)
+        button.set_tooltip_text(f"{game.name} · abrir página del juego")
+        button.connect("clicked", lambda *_: self._game_details(game))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        box.set_size_request(158, -1)
+        cover = self._cover(self._game_cover(game), 158, 220, seed=game.name)
+        if self._runs_for_game(game.id):
+            overlay = Gtk.Overlay()
+            overlay.set_child(cover)
+            badge = self._badge("en ejecución", "badge-running")
+            badge.set_halign(Gtk.Align.END)
+            badge.set_valign(Gtk.Align.START)
+            badge.set_margin_top(8)
+            badge.set_margin_end(8)
+            overlay.add_overlay(badge)
+            box.append(overlay)
         else:
-            row.add_suffix(self._button(
-                "Jugar", "media-playback-start-symbolic", True,
-                lambda g=game: self._play_game(g)))
-        row.add_suffix(self._game_menu(game, bool(active)))
-        return row
+            box.append(cover)
+        title = Gtk.Label(label=game.name, xalign=0)
+        title.add_css_class("tile-title")
+        title.set_ellipsize(3)
+        title.set_max_width_chars(20)
+        box.append(title)
+        runner = self._runner_for_game(game)
+        sub_text = runner.name if runner is not None else "Sin runner instalado"
+        if game.console:
+            sub_text += f" · {game.console}"
+        subtitle = Gtk.Label(label=sub_text, xalign=0)
+        subtitle.add_css_class("muted")
+        subtitle.add_css_class("tiny")
+        subtitle.set_ellipsize(3)
+        subtitle.set_max_width_chars(24)
+        box.append(subtitle)
+        button.set_child(box)
+        return button
+
+    def _add_tile(self) -> Gtk.Widget:
+        button = Gtk.Button()
+        button.add_css_class("tile")
+        button.set_valign(Gtk.Align.START)
+        button.set_halign(Gtk.Align.START)
+        button.set_vexpand(False)
+        button.set_hexpand(False)
+        button.connect("clicked", lambda *_: self._add_game_dialog())
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        box.set_size_request(158, -1)
+        placeholder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        placeholder.set_size_request(158, 220)
+        placeholder.set_valign(Gtk.Align.CENTER)
+        placeholder.set_halign(Gtk.Align.CENTER)
+        placeholder.add_css_class("add-tile-box")
+        plus = Gtk.Image(icon_name="list-add-symbolic", pixel_size=28)
+        plus.set_valign(Gtk.Align.END)
+        plus.set_vexpand(True)
+        plus.add_css_class("muted")
+        placeholder.append(plus)
+        label = Gtk.Label(label="Añadir juego")
+        label.set_valign(Gtk.Align.START)
+        label.set_vexpand(True)
+        label.add_css_class("muted")
+        placeholder.append(label)
+        box.append(placeholder)
+        title = Gtk.Label(label="Nuevo juego", xalign=0)
+        title.add_css_class("tile-title")
+        title.add_css_class("muted")
+        box.append(title)
+        sub = Gtk.Label(label="Carpeta o .exe", xalign=0)
+        sub.add_css_class("muted")
+        sub.add_css_class("tiny")
+        box.append(sub)
+        button.set_child(box)
+        return button
 
     def _game_menu(self, game: games.Game, is_running: bool) -> Gtk.MenuButton:
         popover = Gtk.Popover()
@@ -559,215 +1119,392 @@ class PaddockWindow(Adw.ApplicationWindow):
         button.add_css_class("flat")
         return button
 
-    def _page_home(self) -> Adw.PreferencesPage:
-        page = Adw.PreferencesPage()
+    def _avatar(self, name: str, size: int = 44) -> Gtk.Widget:
+        box = Gtk.Box()
+        box.set_size_request(size, size)
+        box.set_halign(Gtk.Align.CENTER)
+        box.set_valign(Gtk.Align.CENTER)
+        box.add_css_class("runner-avatar")
+        letter = next((ch for ch in name if ch.isalnum()), "?")
+        label = Gtk.Label(label=letter.upper())
+        label.set_hexpand(True)
+        label.set_vexpand(True)
+        box.append(label)
+        return box
+
+    def _spec_tile(self, icon: str, title: str, value: str) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        box.add_css_class("subcard")
+        box.set_hexpand(True)
+        head = Gtk.Box(spacing=8)
+        image = Gtk.Image(icon_name=icon)
+        image.add_css_class("muted")
+        head.append(image)
+        label = Gtk.Label(label=title, xalign=0)
+        label.add_css_class("muted")
+        label.add_css_class("tiny")
+        head.append(label)
+        box.append(head)
+        value_label = Gtk.Label(label=value, xalign=0, wrap=True)
+        value_label.add_css_class("tile-title")
+        box.append(value_label)
+        return box
+
+    def _empty_card(self, title: str, subtitle: str) -> Gtk.Widget:
+        card = self._card()
+        heading = Gtk.Label(label=title, xalign=0)
+        heading.add_css_class("card-title")
+        card.append(heading)
+        text = Gtk.Label(label=subtitle, xalign=0, wrap=True)
+        text.add_css_class("muted")
+        card.append(text)
+        return card
+
+    def _page_home(self) -> Gtk.Widget:
+        scroll, page = self._page_container()
         hardware = self.hardware
 
-        group = Adw.PreferencesGroup(title="Este equipo")
-        self._row(group, "Sistema", f"{hardware.distro} · kernel {hardware.kernel}",
-                  "computer-symbolic")
-        self._row(group, "CPU",
-                  f"{hardware.cpu} · AVX2 {'sí' if hardware.avx2 else 'no'}"
-                  + ("" if hardware.avx2 else " (requisito habitual)"),
-                  "applications-system-symbolic")
-        gpu = hardware.gpu_name or "GPU desconocida"
-        vram = f" · {hardware.vram_gb} GB" if hardware.vram_gb else ""
-        driver = f" · driver {hardware.driver}" if hardware.driver else ""
-        self._row(group, "GPU", f"{gpu}{vram}{driver}", "video-display-symbolic")
-        self._row(group, "Sesión", hardware.session, "input-keyboard-symbolic")
-        page.add(group)
+        intro = self._card(spacing=16)
+        head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        chip = self._chip("Tu equipo", "chip-accent")
+        chip.set_halign(Gtk.Align.START)
+        head.append(chip)
+        welcome = Gtk.Label(label="Todo listo para jugar", xalign=0)
+        welcome.add_css_class("page-title")
+        head.append(welcome)
+        summary = Gtk.Label(
+            label=f"{hardware.distro} · kernel {hardware.kernel} · {hardware.session}",
+            xalign=0, wrap=True)
+        summary.add_css_class("muted")
+        head.append(summary)
+        intro.append(head)
 
-        recommended = Adw.PreferencesGroup(
-            title="Recomendado para este equipo",
-            description="Ordenado por tus componentes. La puntuación explica el porqué.")
+        grid = Gtk.Grid(column_homogeneous=True, column_spacing=12, row_spacing=12)
+        gpu = hardware.gpu_name or "GPU desconocida"
+        if hardware.vram_gb:
+            gpu += f" · {hardware.vram_gb} GB"
+        if hardware.driver:
+            gpu += f" · driver {hardware.driver}"
+        grid.attach(self._spec_tile("video-display-symbolic", "GPU", gpu), 0, 0, 1, 1)
+        cpu = hardware.cpu + " · AVX2 " + ("sí" if hardware.avx2 else "no")
+        grid.attach(self._spec_tile("applications-system-symbolic", "CPU", cpu), 1, 0, 1, 1)
+        grid.attach(self._spec_tile(
+            "computer-symbolic", "Sistema operativo",
+            f"{hardware.distro} · kernel {hardware.kernel}"), 0, 1, 1, 1)
+        protons = ", ".join(hardware.protons) or "ninguno detectado"
+        grid.attach(self._spec_tile("application-x-executable-symbolic", "Proton", protons),
+                    1, 1, 1, 1)
+        intro.append(grid)
+        page.append(intro)
+
+        page.append(self._section_header(
+            "Recomendados para este equipo",
+            "Ordenado por tus componentes; la puntuación explica el porqué."))
         candidates = rank(list(self.runners.values()), hardware, set(self.installed))[:3]
         if not candidates:
-            recommended.add(Adw.ActionRow(title="Catálogo vacío"))
-        for index, candidate in enumerate(candidates, 1):
-            runner = candidate.runner
-            row = Adw.ActionRow(
-                title=f"{index}. {runner.name}",
-                subtitle=" · ".join(candidate.reasons))
-            row.set_subtitle_lines(2)
-            row.add_prefix(Gtk.Image(
-                icon_name="emblem-ok-symbolic" if index == 1 else "emblem-default-symbolic"))
-            active = self._runs_for_runner(runner.id)
-            if active:
-                row.add_suffix(self._button("Detener", "media-playback-stop-symbolic", False,
-                                            lambda r=runner: self._stop_runner(r)))
-            elif runner.id in self.installed:
-                row.add_suffix(self._button("Jugar", "media-playback-start-symbolic", True,
-                                            lambda r=runner: self._play(r)))
-            else:
-                row.add_suffix(self._button("Instalar", "folder-download-symbolic", True,
-                                            lambda r=runner: self._install(r)))
-            recommended.add(row)
-        page.add(recommended)
+            page.append(self._empty_card("Catálogo vacío",
+                                         "No hay runners cargados en el catálogo."))
+        else:
+            flow = Gtk.FlowBox()
+            flow.set_selection_mode(Gtk.SelectionMode.NONE)
+            flow.set_homogeneous(False)
+            flow.set_valign(Gtk.Align.START)
+            flow.set_max_children_per_line(3)
+            flow.set_min_children_per_line(1)
+            flow.set_column_spacing(16)
+            flow.set_row_spacing(16)
+            for index, candidate in enumerate(candidates, 1):
+                runner = candidate.runner
+                card = self._card(spacing=10)
+                card.set_size_request(300, -1)
+                card.set_valign(Gtk.Align.START)
+                top = Gtk.Box(spacing=12, valign=Gtk.Align.CENTER)
+                top.append(self._avatar(runner.name, 42))
+                names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+                name_label = Gtk.Label(label=f"{index}. {runner.name}", xalign=0)
+                name_label.add_css_class("card-title")
+                name_label.set_ellipsize(3)
+                name_label.set_max_width_chars(24)
+                names.append(name_label)
+                sub = Gtk.Label(label=runner.summary, xalign=0)
+                sub.add_css_class("muted")
+                sub.add_css_class("tiny")
+                sub.set_ellipsize(3)
+                sub.set_max_width_chars(30)
+                sub.set_tooltip_text(runner.summary)
+                names.append(sub)
+                top.append(names)
+                card.append(top)
 
-        installed_group = Adw.PreferencesGroup(title="Instalados")
+                chips = Gtk.Box(spacing=6)
+                chips.append(self._chip(f"puntuación {candidate.score}", "chip-accent"))
+                label, css = BADGES.get(runner.support, (runner.support, "badge-install-only"))
+                chips.append(self._badge(label, css))
+                if index == 1:
+                    chips.append(self._badge("recomendado", "badge-recommended"))
+                card.append(chips)
+
+                reasons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+                for reason in candidate.reasons[:3]:
+                    line = Gtk.Label(label=f"· {reason}", xalign=0, wrap=True)
+                    line.set_max_width_chars(30)
+                    line.set_hexpand(True)
+                    line.add_css_class("muted")
+                    line.add_css_class("tiny")
+                    reasons.append(line)
+                card.append(reasons)
+
+                actions = Gtk.Box(spacing=8)
+                actions.set_margin_top(4)
+                active = self._runs_for_runner(runner.id)
+                if active:
+                    actions.append(self._button("Detener", "media-playback-stop-symbolic",
+                                                False, lambda r=runner: self._stop_runner(r)))
+                elif runner.id in self.installed:
+                    actions.append(self._button("Jugar", "media-playback-start-symbolic",
+                                                True, lambda r=runner: self._play(r)))
+                else:
+                    actions.append(self._button("Instalar", "folder-download-symbolic",
+                                                True, lambda r=runner: self._install(r)))
+                actions.append(self._button("Detalles", "dialog-information-symbolic",
+                                            False, lambda r=runner: self._details(r)))
+                card.append(actions)
+                flow.append(card)
+            page.append(flow)
+
+        page.append(self._section_header(
+            "Instalados", f"{len(self.installed)} runner(s) en tu equipo"))
         if not self.installed:
-            installed_group.add(Adw.ActionRow(
-                title="Ningún runner instalado todavía",
-                subtitle="Elige uno arriba o abre la pestaña Runners."))
+            page.append(self._empty_card(
+                "Ningún runner instalado todavía",
+                "Elige uno de las recomendaciones o abre la pestaña Runners."))
         else:
             for runner_id, info in sorted(self.installed.items()):
                 runner = self.runners.get(runner_id)
                 name = runner.name if runner else runner_id
-                row = Adw.ActionRow(title=name, subtitle=f"versión {info.version}")
+                card = self._card()
+                card.set_spacing(0)
+                row = Gtk.Box(spacing=14, valign=Gtk.Align.CENTER)
+                row.append(self._avatar(name, 42))
+                texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+                title_row = Gtk.Box(spacing=8)
+                title = Gtk.Label(label=name, xalign=0)
+                title.add_css_class("card-title")
+                title_row.append(title)
+                title_row.append(self._chip(info.version))
                 if self._runs_for_runner(runner_id):
-                    row.add_suffix(self._button(
-                        "Detener", "media-playback-stop-symbolic", False,
-                        lambda r=runner_id: self._stop_runner_id(r)))
+                    title_row.append(self._badge("en ejecución", "badge-running"))
+                texts.append(title_row)
+                sub = Gtk.Label(label=str(info.path), xalign=0)
+                sub.add_css_class("muted")
+                sub.add_css_class("tiny")
+                sub.set_ellipsize(2)
+                sub.set_tooltip_text(str(info.path))
+                texts.append(sub)
+                row.append(texts)
+                if self._runs_for_runner(runner_id):
+                    row.append(self._button("Detener", "media-playback-stop-symbolic", False,
+                                            lambda r=runner_id: self._stop_runner_id(r)))
                 elif runner is not None:
-                    row.add_suffix(self._button(
-                        "Jugar", "media-playback-start-symbolic", True,
-                        lambda r=runner: self._play(r)))
-                row.add_suffix(self._button(
-                    "Abrir carpeta", "folder-open-symbolic", False,
-                    lambda p=info.path: self._open_path(p)))
-                installed_group.add(row)
-        page.add(installed_group)
+                    row.append(self._button("Jugar", "media-playback-start-symbolic", True,
+                                            lambda r=runner: self._play(r)))
+                row.append(self._button("Abrir carpeta", "folder-open-symbolic", False,
+                                        lambda p=info.path: self._open_path(p)))
+                card.append(row)
+                page.append(card)
+        return scroll
 
-        actions = Adw.PreferencesGroup()
-        row = Adw.ActionRow(title="Biblioteca de juegos",
-                            subtitle=f"{len(self.games)} juego(s) registrado(s)")
-        row.add_prefix(Gtk.Image(icon_name="folder-symbolic"))
-        row.add_suffix(self._button("Abrir", "go-next-symbolic", False,
-                                    lambda: self._go_page("library")))
-        actions.add(row)
-        row = Adw.ActionRow(title="Catálogo completo",
-                            subtitle="Instalar, verificar, copias de seguridad y desinstalar")
-        row.add_prefix(Gtk.Image(icon_name="view-grid-symbolic"))
-        row.add_suffix(self._button("Ver runners", "go-next-symbolic", False,
-                                    lambda: self._go_page("runners")))
-        actions.add(row)
-        page.add(actions)
-        return page
+    def _action_tile(self, icon: str, title: str, subtitle: str, button_label: str,
+                     callback, suggested: bool = False) -> Gtk.Widget:
+        card = self._card(spacing=10)
+        card.set_hexpand(True)
+        top = Gtk.Box(spacing=10)
+        image = Gtk.Image(icon_name=icon)
+        image.add_css_class("muted")
+        top.append(image)
+        heading = Gtk.Label(label=title, xalign=0, wrap=True)
+        heading.add_css_class("card-title")
+        top.append(heading)
+        card.append(top)
+        text = Gtk.Label(label=subtitle, xalign=0, wrap=True)
+        text.add_css_class("muted")
+        text.add_css_class("tiny")
+        text.set_hexpand(True)
+        text.set_vexpand(True)
+        card.append(text)
+        button = self._button(button_label, "view-refresh-symbolic", suggested, callback)
+        button.set_halign(Gtk.Align.START)
+        card.append(button)
+        return card
 
-    def _page_runners(self) -> Adw.PreferencesPage:
-        page = Adw.PreferencesPage()
+    def _page_runners(self) -> Gtk.Widget:
+        scroll, page = self._page_container()
 
-        maintenance = Adw.PreferencesGroup(
-            title="Actualizaciones y catálogo",
-            description="Los runners se instalan siempre con un SHA-256 fijado. "
-                        "Actualizar el catálogo o seguir una release upstream cambia "
-                        "esa fijación y te muestra la versión antes de instalar.")
-        row = Adw.ActionRow(
-            title="Actualizar catálogo desde el repositorio",
-            subtitle=settings.catalog_url())
-        row.set_subtitle_lines(2)
-        row.add_prefix(Gtk.Image(icon_name="network-transmit-receive-symbolic"))
-        row.add_suffix(self._button("Actualizar", "view-refresh-symbolic", False,
-                                    self._update_catalog))
-        maintenance.add(row)
-        row = Adw.ActionRow(
-            title="Buscar versiones nuevas de los forks (GitHub)",
-            subtitle="Consulta las releases de cada runner; si hay una más nueva, "
-                     "descarga el asset, calcula su SHA-256 y lo fija.")
-        row.set_subtitle_lines(2)
-        row.add_prefix(Gtk.Image(icon_name="software-update-available-symbolic"))
-        row.add_suffix(self._button("Buscar", "system-search-symbolic", False,
-                                    self._check_upstream))
-        maintenance.add(row)
-        page.add(maintenance)
+        maint = self._card(spacing=12)
+        maint.append(self._section_header(
+            "Actualizaciones y catálogo",
+            "Los runners se instalan siempre con un SHA-256 fijado. Actualizar el catálogo "
+            "o seguir una release upstream cambia esa fijación y te muestra la versión antes de instalar."))
+        tiles = Gtk.Box(spacing=14, homogeneous=True)
+        tiles.append(self._action_tile(
+            "network-transmit-receive-symbolic",
+            "Actualizar catálogo desde el repositorio",
+            settings.catalog_url(), "Actualizar", self._update_catalog))
+        tiles.append(self._action_tile(
+            "software-update-available-symbolic",
+            "Buscar versiones nuevas de los forks",
+            "Consulta las releases estables de GitHub; si hay una más nueva, descarga el "
+            "asset, calcula su SHA-256 y lo fija.", "Buscar", self._check_upstream))
+        maint.append(tiles)
+        page.append(maint)
 
-        group = Adw.PreferencesGroup(
-            title="Catálogo",
-            description="Cada descarga está fijada por SHA-256; sin hash no se instala nada.")
         if self._startup_error:
-            group.add(Adw.ActionRow(title="No se pudo cargar el catálogo",
-                                    subtitle=self._startup_error))
+            card = self._card()
+            heading = Gtk.Label(label="No se pudo cargar el catálogo", xalign=0)
+            heading.add_css_class("card-title")
+            card.append(heading)
+            body = Gtk.Label(label=self._startup_error, xalign=0, wrap=True)
+            body.add_css_class("muted")
+            card.append(body)
+            page.append(card)
+
+        recommended = self._recommended_ids()
         order = {"supported": 0, "experimental": 1, "install-only": 2}
         runners = sorted(self.runners.values(),
                          key=lambda r: (order.get(r.support, 3), r.name.lower()))
+        page.append(self._section_header(
+            "Catálogo", f"{len(runners)} runner(s) · cada descarga está fijada por SHA-256"))
         if not runners:
-            group.add(Adw.ActionRow(title="Sin runners en el catálogo"))
-        recommended = self._recommended_ids()
+            page.append(self._empty_card("Sin runners en el catálogo",
+                                         "Añade un catálogo o actualiza el remoto."))
         for runner in runners:
-            group.add(self._runner_row(runner, recommended))
-        page.add(group)
-        return page
+            page.append(self._runner_card(runner, recommended))
+        return scroll
 
-    def _runner_row(self, runner: Runner, recommended: list[str]) -> Adw.ActionRow:
-        row = Adw.ActionRow(title=runner.name, subtitle=runner.summary)
-        row.set_subtitle_lines(2)
-        row.add_prefix(Gtk.Image(icon_name="application-x-executable-symbolic"))
-        row.set_activatable(True)
-        row.connect("activated", lambda r=runner: self._details(r))
+    def _runner_card(self, runner: Runner, recommended: list[str]) -> Gtk.Widget:
+        card = self._card(spacing=0)
+        row = Gtk.Box(spacing=16, valign=Gtk.Align.CENTER)
+        row.append(self._avatar(runner.name, 46))
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
 
+        title_row = Gtk.Box(spacing=8)
+        title = Gtk.Label(label=runner.name, xalign=0)
+        title.add_css_class("card-title")
+        title_row.append(title)
         if recommended and recommended[0] == runner.id:
-            row.set_tooltip_text("Recomendado para este equipo")
+            title_row.append(self._badge("recomendado", "badge-recommended"))
         label, css = BADGES.get(runner.support, (runner.support, "badge-install-only"))
-        row.add_suffix(self._badge(label, css))
+        title_row.append(self._badge(label, css))
         active = self._runs_for_runner(runner.id)
         if active:
-            row.add_suffix(self._badge("en ejecución", "badge-running"))
+            title_row.append(self._badge("en ejecución", "badge-running"))
         info = self.installed.get(runner.id)
         if info is not None:
-            version = Gtk.Label(label=info.version)
-            version.add_css_class("dim-label")
-            row.add_suffix(version)
+            title_row.append(self._chip(info.version, "chip-success"))
             wanted = runner.release.tag or "latest"
             if info.version != wanted:
-                row.add_suffix(self._badge("actualización", "badge-update"))
-            if runner.setup_arg:
-                prepared = settings.prepared(runner.id)
-                if prepared is None or prepared["version"] != info.version:
-                    warn_icon = Gtk.Image(icon_name="dialog-warning-symbolic")
-                    warn_icon.set_valign(Gtk.Align.CENTER)
-                    warn_icon.set_tooltip_text("Falta la preparación inicial (--setup)")
-                    row.add_suffix(warn_icon)
+                title_row.append(self._badge("actualización", "badge-update"))
         new_release = self.upstream_available.get(runner.id)
         if new_release is not None:
-            update_icon = Gtk.Image(icon_name="software-update-available-symbolic")
-            update_icon.set_valign(Gtk.Align.CENTER)
-            update_icon.set_tooltip_text(
-                f"Nueva versión upstream: {new_release.tag} ({new_release.asset})")
-            row.add_suffix(update_icon)
+            title_row.append(self._badge(f"upstream {new_release.tag}", "badge-update"))
+        if info is not None and runner.setup_arg:
+            prepared = settings.prepared(runner.id)
+            if prepared is None or prepared["version"] != info.version:
+                warn_icon = Gtk.Image(icon_name="dialog-warning-symbolic")
+                warn_icon.set_valign(Gtk.Align.CENTER)
+                warn_icon.set_tooltip_text("Falta la preparación inicial (--setup)")
+                title_row.append(warn_icon)
+        texts.append(title_row)
 
+        summary_label = Gtk.Label(label=runner.summary, xalign=0)
+        summary_label.set_wrap(True)
+        summary_label.set_lines(2)
+        summary_label.set_ellipsize(3)
+        summary_label.add_css_class("muted")
+        summary_label.add_css_class("tiny")
+        texts.append(summary_label)
+
+        meta_row = Gtk.Box(spacing=8)
+        meta_row.append(self._chip(f"pin {runner.release.tag or 'latest'}"))
+        if runner.vendors:
+            meta_row.append(self._chip("GPU " + "/".join(runner.vendors)))
+        if runner.vram_min_gb:
+            meta_row.append(self._chip(f"≥ {runner.vram_min_gb} GB VRAM"))
+        sha = runner.release.sha256[:12] + "…"
+        sha_label = Gtk.Label(label=sha)
+        sha_label.add_css_class("muted")
+        sha_label.add_css_class("tiny")
+        sha_label.add_css_class("sha")
+        meta_row.append(sha_label)
+        texts.append(meta_row)
+        row.append(texts)
+
+        actions = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         if active:
-            row.add_suffix(self._button(
-                "Detener", "media-playback-stop-symbolic", False,
-                lambda r=runner: self._stop_runner(r)))
+            actions.append(self._button("Detener", "media-playback-stop-symbolic", False,
+                                        lambda r=runner: self._stop_runner(r)))
         elif info is not None:
-            row.add_suffix(self._button(
-                "Jugar", "media-playback-start-symbolic", True,
-                lambda r=runner: self._play(r)))
+            actions.append(self._button("Jugar", "media-playback-start-symbolic", True,
+                                        lambda r=runner: self._play(r)))
         else:
-            row.add_suffix(self._button(
-                "Instalar", "folder-download-symbolic", True,
-                lambda r=runner: self._install(r)))
-        row.add_suffix(self._runner_menu(runner, info is not None))
+            actions.append(self._button("Instalar", "folder-download-symbolic", True,
+                                        lambda r=runner: self._install(r)))
+        actions.append(self._runner_menu(runner, info is not None))
+        row.append(actions)
+        card.append(row)
+        return card
+
+    def _info_line(self, title: str, subtitle: str, suffix: Gtk.Widget | None = None,
+                   subtitle_mono: bool = False) -> Gtk.Widget:
+        row = Gtk.Box(spacing=12, valign=Gtk.Align.CENTER)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+        heading = Gtk.Label(label=title, xalign=0)
+        heading.add_css_class("tile-title")
+        texts.append(heading)
+        sub = Gtk.Label(label=subtitle, xalign=0, wrap=True)
+        sub.set_selectable(True)
+        sub.add_css_class("muted")
+        sub.add_css_class("tiny")
+        if subtitle_mono:
+            sub.add_css_class("sha")
+        texts.append(sub)
+        row.append(texts)
+        if suffix is not None:
+            row.append(suffix)
         return row
 
-    def _page_system(self) -> Adw.PreferencesPage:
-        page = Adw.PreferencesPage()
+    def _page_system(self) -> Gtk.Widget:
+        scroll, page = self._page_container()
 
-        group = Adw.PreferencesGroup(
-            title="Comprobaciones",
-            description="Dependencias, integridad de lo instalado y espacio libre.")
+        checks_card = self._card(spacing=10)
+        checks_card.append(self._section_header(
+            "Comprobaciones", "Dependencias, integridad de lo instalado y espacio libre."))
         for check in checks(self.hardware, self.runners):
-            row = Adw.ActionRow(title=check.label)
-            row.add_prefix(Gtk.Image(
-                icon_name="emblem-ok-symbolic" if check.ok else "dialog-warning-symbolic"))
-            group.add(row)
-        page.add(group)
+            row = Gtk.Box(spacing=10)
+            icon = Gtk.Image(icon_name="emblem-ok-symbolic" if check.ok
+                             else "dialog-warning-symbolic")
+            icon.add_css_class("check-ok" if check.ok else "check-warn")
+            icon.set_valign(Gtk.Align.START)
+            row.append(icon)
+            label = Gtk.Label(label=check.label, xalign=0, wrap=True)
+            label.set_hexpand(True)
+            label.add_css_class("tiny")
+            row.append(label)
+            checks_card.append(row)
+        page.append(checks_card)
 
-        diagnostics = Adw.PreferencesGroup(
-            title="Diagnóstico",
-            description="Recoge hardware, catálogo, juegos, ejecuciones y las últimas "
-                        "líneas de registro en un archivo de texto. Oculta tu carpeta "
-                        "personal y no incluye valores de variables de entorno.")
-        diag_row = Adw.ActionRow(
-            title="Informe de diagnóstico",
-            subtitle="Útil para pedir ayuda o abrir un issue")
-        diag_row.add_prefix(Gtk.Image(icon_name="text-x-generic-symbolic"))
-        diag_row.add_suffix(self._button(
-            "Generar", "document-save-symbolic", False, self._generate_report))
-        diagnostics.add(diag_row)
-        page.add(diagnostics)
+        diag_card = self._card(spacing=10)
+        diag_card.append(self._section_header(
+            "Diagnóstico",
+            "Recoge hardware, catálogo, juegos, ejecuciones y las últimas líneas de registro "
+            "en un archivo de texto. Oculta tu carpeta personal y no incluye valores de entorno."))
+        diag_card.append(self._info_line(
+            "Informe de diagnóstico", "Útil para pedir ayuda o abrir un issue",
+            self._button("Generar", "document-save-symbolic", False, self._generate_report)))
+        page.append(diag_card)
 
-        paths = Adw.PreferencesGroup(title="Rutas")
+        paths_card = self._card(spacing=12)
+        paths_card.append(self._section_header("Rutas"))
         for label, path in (
             ("Runners", data_root() / "runners"),
             ("Biblioteca", config_root() / "games.json"),
@@ -776,56 +1513,60 @@ class PaddockWindow(Adw.ApplicationWindow):
             ("Descargas", cache_root() / "downloads"),
             ("Configuración", config_root()),
         ):
-            row = Adw.ActionRow(title=label, subtitle=str(path))
-            row.set_subtitle_selectable(True)
-            row.add_suffix(self._button(
-                "Copiar", "edit-copy-symbolic", False,
-                lambda p=path: self._copy(str(p))))
-            row.add_suffix(self._button(
-                "Abrir", "folder-open-symbolic", False,
-                lambda p=path: self._open_path(p.parent if p.is_file() else p)))
-            paths.add(row)
-        page.add(paths)
+            buttons = Gtk.Box(spacing=6)
+            buttons.append(self._button("Copiar", "edit-copy-symbolic", False,
+                                        lambda p=path: self._copy(str(p))))
+            buttons.append(self._button("Abrir", "folder-open-symbolic", False,
+                                        lambda p=path: self._open_path(p.parent if p.is_file() else p)))
+            paths_card.append(self._info_line(label, str(path), buttons, subtitle_mono=True))
+        page.append(paths_card)
 
-        catalog = Adw.PreferencesGroup(title="Catálogo")
+        catalog_card = self._card(spacing=12)
+        catalog_card.append(self._section_header("Catálogo"))
         remote = upstream.remote_catalog_path()
         pins = upstream.pins_path()
-        url_row = self._row(catalog, "URL remota", settings.catalog_url())
-        url_row.add_suffix(self._button(
-            "Cambiar…", "document-edit-symbolic", False, self._edit_catalog_url))
-        remote_row = self._row(
-            catalog, "Catálogo remoto",
-            str(remote) if remote.is_file() else "no descargado (se usa el incluido)")
+        url_row = self._info_line("URL remota", settings.catalog_url(), subtitle_mono=True)
+        url_row.append(self._button("Cambiar…", "document-edit-symbolic", False,
+                                    self._edit_catalog_url))
+        catalog_card.append(url_row)
+        remote_suffix = None
         if remote.is_file():
-            remote_row.add_suffix(self._button(
-                "Quitar", "user-trash-symbolic", False, self._remove_remote_catalog))
-        self._row(catalog, "Fijaciones propias",
-                  str(pins) if pins.is_file() else "ninguna")
-        page.add(catalog)
+            remote_suffix = self._button("Quitar", "user-trash-symbolic", False,
+                                         self._remove_remote_catalog)
+        catalog_card.append(self._info_line(
+            "Catálogo remoto",
+            str(remote) if remote.is_file() else "no descargado (se usa el incluido)",
+            remote_suffix, subtitle_mono=True))
+        catalog_card.append(self._info_line(
+            "Fijaciones propias",
+            str(pins) if pins.is_file() else "ninguna", subtitle_mono=True))
+        page.append(catalog_card)
 
-        protons = Adw.PreferencesGroup(title="Protones detectados")
+        protons_card = self._card(spacing=10)
+        protons_card.append(self._section_header(
+            "Protones detectados", "Usados por los runners a través de umu-run"))
         if self.hardware.protons:
+            chips = Gtk.Box(spacing=8)
             for name in self.hardware.protons:
-                protons.add(Adw.ActionRow(title=name))
+                chips.append(self._chip(name, "chip-accent"))
+            protons_card.append(chips)
         else:
-            protons.add(Adw.ActionRow(
-                title="Ninguno",
-                subtitle="Instala Proton Experimental desde Steam o GE-Proton."))
-        page.add(protons)
+            protons_card.append(Gtk.Label(
+                label="Ninguno. Instala Proton Experimental desde Steam o GE-Proton.",
+                xalign=0, wrap=True))
+        page.append(protons_card)
 
-        about = Adw.PreferencesGroup(title="Acerca de")
-        row = Adw.ActionRow(
-            title=f"Paddock {__version__}",
-            subtitle="Hub de runners para Linux · GPL-3.0-or-later\n"
-                     "No incluye archivos de juego, claves ni SDK propietarios.")
-        row.set_subtitle_lines(0)
-        row.add_suffix(self._button("Repositorio", "web-browser-symbolic", False,
-                                    lambda: self._open_url(REPO)))
-        about.add(row)
-        page.add(about)
-        return page
-
-    # --------------------------------------------------------------- widgets
+        about = self._card(spacing=10)
+        about.append(self._section_header(
+            f"Paddock {__version__}",
+            "Hub de runners para Linux · GPL-3.0-or-later. No incluye archivos de juego, "
+            "claves ni SDK propietarios."))
+        repo_button = self._button("Repositorio", "web-browser-symbolic", False,
+                                   lambda: self._open_url(REPO))
+        repo_button.set_halign(Gtk.Align.START)
+        about.append(repo_button)
+        page.append(about)
+        return scroll
 
     def _row(self, group: Adw.PreferencesGroup, title: str, subtitle: str,
              icon: str | None = None) -> Adw.ActionRow:
@@ -841,6 +1582,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                 callback) -> Gtk.Button:
         button = Gtk.Button()
         button.set_valign(Gtk.Align.CENTER)
+        button.add_css_class("pill-button")
         content = Gtk.Box(spacing=6)
         content.set_valign(Gtk.Align.CENTER)
         content.append(Gtk.Image(icon_name=icon))
@@ -942,6 +1684,12 @@ class PaddockWindow(Adw.ApplicationWindow):
 
     # --------------------------------------------------------------- games UI
 
+    def _boxed_list(self) -> Gtk.ListBox:
+        box = Gtk.ListBox()
+        box.add_css_class("boxed-list")
+        box.set_selection_mode(Gtk.SelectionMode.NONE)
+        return box
+
     def _game_details(self, game_id_or_game) -> None:
         game_id = game_id_or_game.id if isinstance(game_id_or_game, games.Game) \
             else str(game_id_or_game)
@@ -952,25 +1700,36 @@ class PaddockWindow(Adw.ApplicationWindow):
             return
 
         window = Adw.Window(transient_for=self, modal=True, title=game.name,
-                            default_width=820, default_height=780)
+                            default_width=920, default_height=840)
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(Adw.HeaderBar())
 
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        page = Adw.PreferencesPage()
-        scrolled.set_child(page)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        scrolled.set_child(content)
 
-        hero = Gtk.Box(spacing=18)
-        hero.set_margin_top(18)
-        hero.set_margin_bottom(6)
-        hero.set_margin_start(18)
-        hero.set_margin_end(18)
-        hero.append(self._cover(self._game_cover(game), 180, 252))
+        active = self._runs_for_game(game.id)
+        runner = self._runner_for_game(game)
 
-        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        info.set_hexpand(True)
+        # ---- big hero banner derived from the cover colours
+        banner = Gtk.Box()
+        banner.add_css_class("detail-hero")
+        banner.add_css_class(self._gradient_class(self._game_cover(game), game.name))
+        banner_inner = Gtk.Box(spacing=24)
+        banner_inner.set_margin_top(28)
+        banner_inner.set_margin_bottom(28)
+        banner_inner.set_margin_start(30)
+        banner_inner.set_margin_end(30)
+        banner_inner.append(self._cover(self._game_cover(game), 140, 210, seed=game.name))
+        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, hexpand=True)
+        chips = Gtk.Box(spacing=8)
+        if active:
+            chips.append(self._badge("en ejecución", "badge-running"))
+        if runner is not None:
+            chips.append(self._chip(runner.id, "hero-chip"))
+        info.append(chips)
         title = Gtk.Label(label=game.name, xalign=0, wrap=True)
         title.add_css_class("hero-title")
         info.append(title)
@@ -979,59 +1738,53 @@ class PaddockWindow(Adw.ApplicationWindow):
         info.append(subtitle)
         exe_label = Gtk.Label(label=str(game.exe or game.path), xalign=0, wrap=True)
         exe_label.set_selectable(True)
-        exe_label.add_css_class("dim-label")
+        exe_label.add_css_class("muted")
+        exe_label.add_css_class("tiny")
         info.append(exe_label)
-        if game.last_played:
-            played = Gtk.Label(
-                label=f"Jugado {_fmt_time(game.last_played)} · {game.runs} vez/veces",
-                xalign=0)
-            played.add_css_class("dim-label")
-            info.append(played)
         stats = runtime.play_stats(game_id=game.id)
+        meta_parts = []
+        if game.last_played:
+            meta_parts.append(f"Última vez {_fmt_time(game.last_played)} · {game.runs} vez/veces")
         if stats["sessions"]:
-            time_label = Gtk.Label(
-                label=f"Tiempo jugado: {_format_duration(stats['seconds'])} "
-                      f"en {stats['sessions']} sesión(es)",
-                xalign=0)
-            time_label.add_css_class("dim-label")
-            info.append(time_label)
-
-        chips = Gtk.Box(spacing=8)
-        chips.add_css_class("chip-row")
-        active = self._runs_for_game(game.id)
+            meta_parts.append(f"{_format_duration(stats['seconds'])} en {stats['sessions']} sesión(es)")
+        if meta_parts:
+            played = Gtk.Label(label=" · ".join(meta_parts), xalign=0, wrap=True)
+            played.add_css_class("muted")
+            played.add_css_class("tiny")
+            info.append(played)
+        hero_actions = Gtk.Box(spacing=10)
+        hero_actions.set_margin_top(8)
         if active:
-            chips.append(self._badge("en ejecución", "badge-running"))
-        runner = self._runner_for_game(game)
-        if runner is not None:
-            chips.append(self._badge(runner.id, "badge-supported"))
-        info.append(chips)
-
-        actions_row = Gtk.Box(spacing=8)
-        actions_row.set_margin_top(6)
-        if active:
-            actions_row.append(self._button(
-                "Detener", "media-playback-stop-symbolic", False,
-                lambda: self._stop_game(game)))
+            hero_actions.append(self._hero_button(
+                "Detener", "media-playback-stop-symbolic",
+                lambda: self._stop_game(game), ghost=False))
         else:
-            actions_row.append(self._button(
-                "Jugar", "media-playback-start-symbolic", True,
+            hero_actions.append(self._hero_button(
+                "Jugar", "media-playback-start-symbolic",
                 lambda: self._play_game(game)))
-        actions_row.append(self._button(
-            "Buscar portada", "image-x-generic-symbolic", False,
-            lambda: self._fetch_cover(game)))
-        actions_row.append(self._button(
-            "Elegir portada…", "folder-open-symbolic", False,
-            lambda: self._choose_cover(game)))
-        info.append(actions_row)
-        hero.append(info)
-        hero_group = Adw.PreferencesGroup()
-        hero_group.add(hero)
-        page.add(hero_group)
+        hero_actions.append(self._hero_button(
+            "Buscar portada", "image-x-generic-symbolic",
+            lambda: self._fetch_cover(game), ghost=True))
+        hero_actions.append(self._hero_button(
+            "Elegir portada…", "folder-open-symbolic",
+            lambda: self._choose_cover(game), ghost=True))
+        info.append(hero_actions)
+        banner_inner.append(info)
+        banner.append(banner_inner)
+        content.append(banner)
 
-        config = Adw.PreferencesGroup(
-            title="Configuración del juego",
-            description="Se guarda por juego. El runner recibe el ejecutable y la "
-                        "consola junto con los argumentos extra.")
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        body.set_margin_top(22)
+        body.set_margin_bottom(28)
+        body.set_margin_start(28)
+        body.set_margin_end(28)
+
+        # ---- configuration
+        body.append(self._section_header(
+            "Configuración del juego",
+            "Se guarda por juego. El runner recibe el ejecutable y la consola junto con "
+            "los argumentos extra."))
+        config_list = self._boxed_list()
 
         installed_runners = self._installed_runnable_runners()
         labels = ["Automático (mejor runner instalado)"] + [
@@ -1055,7 +1808,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                 return
             if index == len(labels) - 1 and game.runner and game.runner not in {
                     r.id for r in installed_runners}:
-                return  # re-opened window for a missing runner; nothing to change
+                return
             runner_id = installed_runners[index - 1].id if index >= 1 else None
             if runner_id == game.runner:
                 return
@@ -1072,7 +1825,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             self._game_details(game.id)
 
         runner_row.connect("notify::selected", on_runner_changed)
-        config.add(runner_row)
+        config_list.append(runner_row)
 
         effective = runner
         if effective is not None and effective.consoles:
@@ -1080,6 +1833,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             console_row = Adw.ComboRow(title="Consola", model=Gtk.StringList.new(choices))
             console_index = choices.index(game.console) if game.console in choices else 0
             console_row.set_selected(console_index)
+            console_row.set_subtitle(f"{effective.name} acepta --console series-s / series-x")
 
             def on_console_changed(row, _pspec) -> None:
                 index = row.get_selected()
@@ -1097,15 +1851,14 @@ class PaddockWindow(Adw.ApplicationWindow):
                 self._game_details(game.id)
 
             console_row.connect("notify::selected", on_console_changed)
-            console_row.set_subtitle(f"{effective.name} acepta --console series-s / series-x")
-            config.add(console_row)
+            config_list.append(console_row)
         else:
             none_row = Adw.ActionRow(
                 title="Consola",
                 subtitle="El runner abre su propio launcher y elige el perfil de consola allí."
                 if effective is not None and not effective.consoles else
                 "Sin runner instalado todavía.")
-            config.add(none_row)
+            config_list.append(none_row)
 
         args_row = Adw.EntryRow(title="Argumentos extra para el runner")
         args_row.set_text(shlex.join(game.args))
@@ -1128,7 +1881,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             self._game_details(game.id)
 
         args_row.connect("apply", on_args_apply)
-        config.add(args_row)
+        config_list.append(args_row)
 
         env_summary = ", ".join(f"{k}={v}" for k, v in sorted(game.env.items())) or "ninguna"
         env_row = Adw.ActionRow(title="Variables de entorno del juego", subtitle=env_summary)
@@ -1136,14 +1889,14 @@ class PaddockWindow(Adw.ApplicationWindow):
         env_row.add_suffix(self._button(
             "Editar…", "emblem-system-symbolic", False,
             lambda: (window.close(), self._edit_game_env(game))))
-        config.add(env_row)
+        config_list.append(env_row)
 
         backup_switch = Adw.SwitchRow(
             title="Copia de seguridad antes de jugar",
             subtitle="Guarda las carpetas de datos del runner antes de cada lanzamiento")
         backup_switch.set_active(game.backup)
         backup_switch.connect("notify::active", lambda row, _pspec: self._toggle_backup(game, row))
-        config.add(backup_switch)
+        config_list.append(backup_switch)
 
         if runner is not None and runner.setup_arg:
             prepared = settings.prepared(runner.id)
@@ -1160,7 +1913,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             prep_row.add_suffix(self._button(
                 "Repetir" if ready else "Preparar", "emblem-default-symbolic", not ready,
                 lambda: (window.close(), self._prepare(runner, game))))
-            config.add(prep_row)
+            config_list.append(prep_row)
 
         name_row = Adw.EntryRow(title="Nombre del juego")
         name_row.set_text(game.name)
@@ -1178,28 +1931,30 @@ class PaddockWindow(Adw.ApplicationWindow):
             self._game_details(game.id)
 
         name_row.connect("apply", on_name_apply)
-        config.add(name_row)
-        page.add(config)
+        config_list.append(name_row)
+        body.append(config_list)
 
-        paths = Adw.PreferencesGroup(title="Archivos")
+        # ---- files and shortcuts
+        body.append(self._section_header("Archivos y accesos"))
+        files_list = self._boxed_list()
         folder_row = Adw.ActionRow(title="Carpeta del juego", subtitle=str(game.path))
         folder_row.set_subtitle_selectable(True)
         folder_row.add_suffix(self._button("Abrir", "folder-open-symbolic", False,
                                            lambda: self._open_path(game.path)))
-        paths.add(folder_row)
+        files_list.append(folder_row)
         exe_row = Adw.ActionRow(title="Ejecutable", subtitle=str(game.exe or "-"))
         exe_row.set_subtitle_selectable(True)
         exe_row.add_suffix(self._button("Cambiar…", "document-open-symbolic", False,
                                         lambda: self._choose_game_exe(game)))
-        paths.add(exe_row)
+        files_list.append(exe_row)
         cover_row = Adw.ActionRow(
             title="Portada",
             subtitle=str(covers.cover_path(game)) if covers.cover_path(game)
-            else "sin portada (se muestra un icono neutro)")
+            else "sin portada (se genera una portada con tu inicial)")
         cover_row.set_subtitle_selectable(True)
         cover_row.add_suffix(self._button("Quitar", "user-trash-symbolic", False,
                                           lambda: self._clear_cover(game)))
-        paths.add(cover_row)
+        files_list.append(cover_row)
 
         shortcut_installed = desktop.game_shortcut_installed(game.id)
         shortcut_row = Adw.ActionRow(
@@ -1210,7 +1965,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             "Quitar" if shortcut_installed else "Crear",
             "user-trash-symbolic" if shortcut_installed else "list-add-symbolic",
             False, lambda: self._toggle_game_shortcut(game, window)))
-        paths.add(shortcut_row)
+        files_list.append(shortcut_row)
         if runner is not None:
             log_row = Adw.ActionRow(
                 title="Registro del runner",
@@ -1219,22 +1974,32 @@ class PaddockWindow(Adw.ApplicationWindow):
             log_row.add_suffix(self._button(
                 "Ver", "utilities-terminal-symbolic", False,
                 lambda: self._view_log(runner)))
-            paths.add(log_row)
-        page.add(paths)
+            files_list.append(log_row)
+        body.append(files_list)
 
         if runner is not None and not runner.game_arg:
-            note = Adw.PreferencesGroup(title="Nota")
-            note.add(Adw.ActionRow(
-                title=f"{runner.name} abre su propio launcher",
-                subtitle="Ese runner elige el juego desde su ventana; Paddock lo arranca "
-                         "y recuerda esta partida como el juego asociado."))
-            page.add(note)
+            note = self._card(spacing=6)
+            heading = Gtk.Label(label=f"{runner.name} abre su propio launcher", xalign=0)
+            heading.add_css_class("card-title")
+            note.append(heading)
+            text = Gtk.Label(
+                label="Ese runner elige el juego desde su ventana; Paddock lo arranca "
+                      "y recuerda esta partida como el juego asociado.", xalign=0, wrap=True)
+            text.add_css_class("muted")
+            note.append(text)
+            body.append(note)
 
         if self._startup_error:
-            note = Adw.PreferencesGroup(title="Catálogo")
-            note.add(Adw.ActionRow(title="No se pudo cargar el catálogo",
-                                   subtitle=self._startup_error))
-            page.add(note)
+            note = self._card(spacing=6)
+            heading = Gtk.Label(label="No se pudo cargar el catálogo", xalign=0)
+            heading.add_css_class("card-title")
+            note.append(heading)
+            text = Gtk.Label(label=self._startup_error, xalign=0, wrap=True)
+            text.add_css_class("muted")
+            note.append(text)
+            body.append(note)
+
+        content.append(body)
 
         bottom = Gtk.Box(spacing=8)
         bottom.set_margin_top(10)
@@ -1749,11 +2514,12 @@ class PaddockWindow(Adw.ApplicationWindow):
         self._row(opts, "Entorno",
                   ", ".join(f"{k}={v}" for k, v in sorted(options["env"].items())) or "ninguna")
         self._row(opts, "Herramienta", options["tool"] or "automática")
-        opts.add(Adw.ActionRow(
+        edit_row = Adw.ActionRow(
             title="Editar opciones",
-            subtitle="Argumentos, variables de entorno y herramienta Wine",
-            activatable=True))
-        opts.connect("activated", lambda *_: self._runner_options(runner))
+            subtitle="Argumentos, variables de entorno y herramienta Wine")
+        edit_row.set_activatable(True)
+        edit_row.connect("activated", lambda *_: self._runner_options(runner))
+        opts.add(edit_row)
         page.add(opts)
 
         if runner.notes:

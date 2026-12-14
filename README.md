@@ -34,7 +34,7 @@ $ paddock recommend
 
 | | |
 |---|---|
-| Versión | 0.5.1 |
+| Versión | 0.6.0 |
 | Plataforma | Linux x86-64 (principal) · Windows planificado como soporte adicional ([docs/windows.md](docs/windows.md)) · Python ≥ 3.11 |
 | Interfaz | CLI + GUI GTK4/libadwaita |
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
@@ -374,6 +374,8 @@ Decisiones deliberadas:
 - [x] Historial de partidas, variables de entorno por juego y preparación guiada.
 - [x] Informe de diagnóstico sanitizado, `paddock logs` y rotación de registros.
 - [x] Copia automática antes de jugar, `saves prune`, accesos directos por juego.
+- [x] Rediseño visual de la GUI: barra lateral propia, héroe con gradiente de
+  portada, rejilla de juegos y tarjetas de runners/acciones.
 - [ ] **Soporte Windows adicional** (marcado, sin empezar): la misma app también
   en Windows nativo, **sin abandonar Linux** (que sigue siendo la plataforma
   principal); ver [docs/windows.md](docs/windows.md).
