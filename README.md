@@ -34,7 +34,7 @@ $ paddock recommend
 
 | | |
 |---|---|
-| Versión | 0.5.0 |
+| Versión | 0.5.1 |
 | Plataforma | Linux x86-64 (principal) · Windows planificado como soporte adicional ([docs/windows.md](docs/windows.md)) · Python ≥ 3.11 |
 | Interfaz | CLI + GUI GTK4/libadwaita |
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |

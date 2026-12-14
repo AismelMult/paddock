@@ -320,7 +320,13 @@ def scan(roots: list[Path] | None = None, max_depth: int = 2) -> list[GameCandid
         exe = find_executable(folder)
         launcher_like = exe is not None and any(
             hint in exe.stem.lower() for hint in _LAUNCHER_HINTS)
-        if exe is not None and exe.suffix.lower() == ".exe" and not launcher_like:
+        # Only trust a ``game/*.exe`` dump or the known Xbox executable name;
+        # a random top-level .exe is usually a tool or a runner, not a game.
+        game_layout = exe is not None and (
+            exe.parent.name.lower() == "game"
+            or exe.name.lower() == "game_scarlett_master.exe")
+        if (exe is not None and exe.suffix.lower() == ".exe"
+                and game_layout and not launcher_like):
             folder_name = folder.name
             name = pretty_name(folder_name if folder_name.lower() != "game" else folder.parent.name)
             found.setdefault(exe, GameCandidate(name=name, path=folder, exe=exe))

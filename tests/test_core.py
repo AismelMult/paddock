@@ -531,6 +531,9 @@ class GameLibraryTests(TempEnv):
         repack = self.tmp / "repack"
         repack.mkdir()
         (repack / "setup.exe").write_bytes(b"MZ setup")
+        tools = self.tmp / "tools"
+        tools.mkdir()
+        (tools / "vodka.exe").write_bytes(b"MZ tool")
         candidates = games.scan([self.tmp])
         self.assertEqual([c.exe for c in candidates],
                          [(folder / "game/game_scarlett_master.exe").resolve()])
