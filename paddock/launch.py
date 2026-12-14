@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
+from datetime import datetime
 from pathlib import Path
 
 from .model import Installed, Runner
@@ -84,3 +86,29 @@ def launch(runner: Runner, info: Installed, args: list[str] | None = None,
     argv, env, cwd = build_command(runner, info, args, tool)
     os.chdir(cwd)
     os.execvpe(argv[0], argv, env)
+
+
+def launch_log_path(runner_id: str) -> Path:
+    return cache_root() / runner_id / "launch.log"
+
+
+def spawn(runner: Runner, info: Installed, args: list[str] | None = None,
+          tool: str | None = None) -> subprocess.Popen:
+    """Start a runner without replacing the current process (used by the GUI).
+
+    stdout/stderr go to ``~/.cache/paddock/<id>/launch.log`` so a graphical
+    session keeps a trace of what the runner printed.
+    """
+    argv, env, cwd = build_command(runner, info, args, tool)
+    log_path = launch_log_path(runner.id)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(log_path, "ab", buffering=0) as handle:
+        handle.write(
+            f"\n=== {datetime.now().isoformat(timespec='seconds')} "
+            f"{' '.join(argv)}\n".encode()
+        )
+        return subprocess.Popen(
+            argv, env=env, cwd=cwd,
+            stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )

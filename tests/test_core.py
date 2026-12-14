@@ -11,14 +11,15 @@ import json
 import os
 import tarfile
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
 
-from paddock import cli
+from paddock import cli, desktop
 from paddock.detect import Hardware
 from paddock.install import install, installed_info, list_installed, uninstall, verify
-from paddock.launch import build_command
+from paddock.launch import build_command, launch_log_path, spawn
 from paddock.model import Launch, Release, Runner
 from paddock.recommend import rank
 from paddock.registry import load_registry
@@ -306,6 +307,26 @@ class LaunchTests(TempEnv):
         with self.assertRaises(PaddockError):
             build_command(runner, None)  # type: ignore[arg-type]
 
+    def test_spawn_runs_detached_and_writes_a_log(self) -> None:
+        marker = self.tmp / "spawned.txt"
+        archive = make_tar(self.tmp / "pkg.tar.gz", {
+            "pkg/run.sh": (b"#!/bin/sh\nprintf spawned > \"$PADDOCK_TEST_MARKER\"\n", 0o755),
+        })
+        runner = self.url_runner(archive, argv=["./run.sh"])
+        runner = Runner(**{**runner.__dict__, "launch": Launch(
+            argv=("./run.sh",), env={"PADDOCK_TEST_MARKER": str(marker)})})
+        info = install(runner)
+        process = spawn(runner, info)
+        for _ in range(100):
+            if marker.exists():
+                break
+            time.sleep(0.05)
+        self.assertEqual(process.wait(timeout=5), 0)
+        self.assertEqual(marker.read_text(), "spawned")
+        log = launch_log_path("demo")
+        self.assertTrue(log.is_file())
+        self.assertIn("run.sh", log.read_text())
+
 
 class SavesTests(TempEnv):
     def test_backup_and_restore_round_trip(self) -> None:
@@ -340,6 +361,17 @@ class SavesTests(TempEnv):
 
 
 class CliTests(TempEnv):
+    def test_desktop_entry_install_and_remove(self) -> None:
+        entry, icon = desktop.install()
+        self.assertTrue(entry.is_file())
+        self.assertTrue(icon.is_file())
+        self.assertTrue(desktop.installed())
+        exec_line = next(line for line in entry.read_text(encoding="utf-8").splitlines()
+                         if line.startswith("Exec="))
+        self.assertTrue(exec_line.endswith(" gui"))
+        self.assertEqual(len(desktop.remove()), 2)
+        self.assertFalse(desktop.installed())
+
     def test_list_json_and_recommend_json(self) -> None:
         import contextlib
         out = io.StringIO()

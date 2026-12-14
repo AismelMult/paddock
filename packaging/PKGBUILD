@@ -8,6 +8,14 @@ url="https://github.com/paddock-hub/paddock"
 license=('GPL-3.0-or-later')
 depends=('python')
 makedepends=('git' 'python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+optdepends=(
+  'python-gobject: interfaz gráfica'
+  'gtk4: interfaz gráfica'
+  'libadwaita: interfaz gráfica'
+  'umu-launcher: lanzar runners de Windows con Proton'
+  'wine: lanzar runners de Windows'
+  'cabextract: instalar componentes de prefix'
+)
 provides=('paddock-hub')
 conflicts=('paddock-hub')
 source=("git+https://github.com/paddock-hub/paddock.git")

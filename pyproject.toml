@@ -26,4 +26,14 @@ paddock = "paddock.cli:main"
 include = ["paddock*"]
 
 [tool.setuptools.package-data]
-paddock = ["data/*.toml"]
+paddock = [
+  "data/*.toml",
+  "data/*.desktop",
+  "data/icons/**/*.svg",
+]
+
+[tool.setuptools.data-files]
+"share/applications" = ["paddock/data/io.github.paddockhub.Paddock.desktop"]
+"share/icons/hicolor/scalable/apps" = [
+  "paddock/data/icons/hicolor/scalable/apps/io.github.paddockhub.Paddock.svg",
+]

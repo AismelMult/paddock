@@ -36,7 +36,7 @@ $ paddock recommend
 |---|---|
 | Versión | 0.1.0 (primera versión pública) |
 | Plataforma | Linux x86-64, Python ≥ 3.11 |
-| Interfaz | CLI (GUI en el roadmap) |
+| Interfaz | CLI + GUI GTK4/libadwaita |
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
 | Dependencias Python | ninguna (solo biblioteca estándar) |
 
@@ -58,7 +58,7 @@ $ paddock recommend
 - No emula una consola: los runners ejecutan el x86-64 del juego nativamente.
 - No descarga juegos ni "repacks".
 - No actualiza solo: `paddock update --check` te avisa; actualizar es explícito.
-- No tiene GUI ni integración con Steam (roadmap).
+- No tiene integración con Steam (roadmap).
 
 ## Instalación
 
@@ -88,11 +88,15 @@ cuanto el repositorio esté publicado.
 
 Paddock no necesita nada para `detect`, `list`, `recommend` o `install`. Para
 jugar, cada runner declara lo que necesita (`requires` en el catálogo) y
-`paddock doctor` te lo comprueba. Lo habitual en Arch/CachyOS:
+`paddock doctor` te lo comprueba. Para la GUI, GTK4 + libadwaita + PyGObject.
+Lo habitual en Arch/CachyOS:
 
 ```bash
 sudo pacman -S --needed umu-launcher wine cabextract tk python-gobject gtk4 libadwaita
 ```
+
+La GUI es opcional: el CLI funciona sin ella y `paddock doctor` te dirá si falta
+algo. En otras distros: `python3-gi`, `gir1.2-gtk-4.0` y `gir1.2-adw-1`.
 
 ## Uso
 
@@ -110,7 +114,34 @@ paddock saves list vodka
 paddock saves backup vodka --note "antes del parche"
 paddock saves restore vodka
 paddock doctor                 # dependencias + integridad + espacio
+paddock gui                    # interfaz gráfica GTK4
+paddock desktop install        # añadir Paddock al menú de aplicaciones
 ```
+
+### Interfaz gráfica
+
+```bash
+paddock gui
+```
+
+Tres páginas con la misma lógica del CLI:
+
+- **Inicio**: hardware detectado, los tres runners recomendados con su puntuación
+  y botón de instalar/jugar, e instalados con acceso a su carpeta.
+- **Runners**: catálogo completo, insignia de soporte, versión instalada, botón
+  de jugar/instalar y menú por runner (verificar, copia de seguridad, restaurar,
+  actualizar, abrir carpeta, ver registro, desinstalar).
+- **Sistema**: comprobaciones de dependencias e integridad, rutas XDG, Protones
+  detectados y «Acerca de».
+
+Las operaciones largas (descargar, instalar, copiar saves, actualizar) corren en
+un hilo con diálogo de progreso; la ventana no se bloquea. `paddock play` usa
+`exec` y sustituye al proceso, pero la GUI usa `spawn`: el runner arranca en su
+propia sesión y su salida va a `~/.cache/paddock/<id>/launch.log`.
+
+Si el runner abre su propio launcher (VODKA, Protonida), verás esa ventana. Si
+necesitas pasar argumentos al juego (por ejemplo la ruta del ejecutable en larp),
+usa el CLI: la GUI lanza cada runner sin argumentos extra.
 
 ### Pasar argumentos al runner
 
@@ -181,9 +212,13 @@ paddock/
   registry.py   carga y validación estricta del TOML
   detect.py     detección de hardware y herramientas
   recommend.py  puntuación y ranking explicable
+  health.py     comprobaciones compartidas CLI/GUI
   install.py    descarga, verificación, extracción, installed.json
   launch.py     argv/env/cwd por runner (native o Wine/umu)
   saves.py      backup/restore de carpetas declaradas
+  desktop.py    entrada .desktop e icono para el usuario
+  gui.py        cargador perezoso de la GUI
+  gui_gtk.py    interfaz GTK4/libadwaita
   cli.py        subcomandos
 ```
 
@@ -199,7 +234,7 @@ Decisiones deliberadas:
 
 ## Roadmap
 
-- [ ] GUI (GTK4/libadwaita) con la misma lógica del CLI.
+- [x] GUI (GTK4/libadwaita) con la misma lógica del CLI.
 - [ ] `paddock bench`: medir fps/frametime por runner y preset, exportar JSON.
 - [ ] Integración con Steam: añadir el runner como "juego no Steam".
 - [ ] Importar instalaciones existentes (`paddock adopt ~/Games/vodka`).

@@ -19,16 +19,28 @@ def _xdg(var: str, default: str) -> Path:
     return Path(value).expanduser() if value else Path.home() / default
 
 
+def xdg_data_home() -> Path:
+    return _xdg("XDG_DATA_HOME", ".local/share")
+
+
+def xdg_cache_home() -> Path:
+    return _xdg("XDG_CACHE_HOME", ".cache")
+
+
+def xdg_config_home() -> Path:
+    return _xdg("XDG_CONFIG_HOME", ".config")
+
+
 def data_root() -> Path:
-    return _xdg("XDG_DATA_HOME", ".local/share") / APP
+    return xdg_data_home() / APP
 
 
 def cache_root() -> Path:
-    return _xdg("XDG_CACHE_HOME", ".cache") / APP
+    return xdg_cache_home() / APP
 
 
 def config_root() -> Path:
-    return _xdg("XDG_CONFIG_HOME", ".config") / APP
+    return xdg_config_home() / APP
 
 
 def runners_dir() -> Path:

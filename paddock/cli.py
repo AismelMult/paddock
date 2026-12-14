@@ -4,19 +4,18 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
-import sys
 from pathlib import Path
 
 from . import __version__
 from .detect import detect
+from .health import checks
 from .install import (install, installed_info, list_installed, uninstall, verify)
 from .launch import build_command, launch, missing_requires
 from .model import Hardware, Runner
 from .recommend import rank
 from .registry import load_registry
 from .saves import backup, data_paths, list_backups, restore
-from .util import PaddockError, backups_dir, confirm, data_root, human_size, log, warn
+from .util import PaddockError, backups_dir, confirm, human_size, warn
 
 LEGAL = (
     "Paddock ships no game files, keys or SDK binaries. Runners are third-party\n"
@@ -278,41 +277,40 @@ def cmd_saves(args, runners) -> int:
 def cmd_doctor(args, runners) -> int:
     hardware = detect()
     print(_hardware_report(hardware))
-    checks: list[tuple[bool, str]] = [
-        (sys.version_info >= (3, 11), f"Python {sys.version.split()[0]} (>= 3.11)"),
-        (shutil.which("umu-run") is not None, "umu-run instalado"),
-        (shutil.which("wine") is not None or shutil.which("wine64") is not None, "wine instalado"),
-        (shutil.which("cabextract") is not None, "cabextract instalado"),
-        (bool(hardware.protons), "al menos un Proton/GE-Proton detectado"),
-        (hardware.session in {"x11", "wayland"}, f"sesión gráfica ({hardware.session})"),
-    ]
-    try:
-        import tkinter  # noqa: F401
-        checks.append((True, "tkinter disponible (launcher Tk de VODKA)"))
-    except ImportError:
-        checks.append((False, "tkinter no disponible: sudo pacman -S tk"))
-
-    free = shutil.disk_usage(data_root().parent).free if data_root().parent.exists() else 0
-    checks.append((free > 5 * 1024 ** 3, f"espacio libre en datos: {human_size(free)}"))
-
     print()
-    for ok, label in checks:
-        print(f"  {'OK  ' if ok else 'AVISO'} {label}")
-
-    problems = 0
-    for runner_id, info in sorted(list_installed().items()):
-        issues = verify(runner_id)
-        problems += len(issues)
-        print(f"  {'OK  ' if not issues else 'ERROR'} {runner_id} {info.version}"
-              + (f" ({len(issues)} problemas)" if issues else ""))
-        runner = runners.get(runner_id)
-        if runner is not None:
-            missing = missing_requires(runner)
-            if missing:
-                problems += len(missing)
-                print(f"  ERROR {runner_id}: faltan comandos: {', '.join(missing)}")
+    status = 0
+    for check in checks(hardware, runners):
+        if not check.ok:
+            status = 1
+        print(f"  {'OK  ' if check.ok else 'AVISO'} {check.label}")
     print()
-    return 1 if problems else 0
+    return status
+
+
+def cmd_gui(args, runners) -> int:
+    from .gui import run as run_gui
+    paths = [Path(p).expanduser() for p in args.catalog] if args.catalog else None
+    return run_gui(paths)
+
+
+def cmd_desktop(args, runners) -> int:
+    from . import desktop
+
+    if args.action == "install":
+        entry, icon = desktop.install()
+        print(f"Acceso directo: {entry}")
+        print(f"Icono:         {icon}")
+        print("Paddock aparecerá en el menú de aplicaciones como «Paddock».")
+        return 0
+    if args.action == "remove":
+        removed = desktop.remove()
+        print(f"Eliminados {len(removed)} archivo(s)." if removed
+              else "No había nada instalado.")
+        return 0
+    print("instalado" if desktop.installed() else "no instalado")
+    print(f"  {desktop.desktop_target()}")
+    print(f"  {desktop.icon_target()}")
+    return 0
 
 
 def _get(runners: dict[str, Runner], runner_id: str, allow_unknown: bool = False) -> Runner:
@@ -390,6 +388,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("doctor", help="comprobar dependencias y estado")
     p.set_defaults(func=cmd_doctor)
+
+    p = sub.add_parser("gui", help="abrir la interfaz gráfica (GTK4)")
+    p.set_defaults(func=cmd_gui)
+
+    p = sub.add_parser("desktop", help="instalar o quitar el acceso del menú")
+    p.add_argument("action", choices=["install", "remove", "status"],
+                   nargs="?", default="status")
+    p.set_defaults(func=cmd_desktop)
     return parser
 
 

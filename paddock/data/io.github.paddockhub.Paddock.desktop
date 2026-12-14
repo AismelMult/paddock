@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Paddock
+GenericName=Xbox Series runner hub
+Comment=Instala, verifica y lanza runners de compatibilidad Xbox Series en Linux
+Exec=paddock gui
+Icon=io.github.paddockhub.Paddock
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github.paddockhub.Paddock
+Categories=Game;Utility;
+Keywords=xbox;series;proton;wine;vulkan;runner;vodka;larp;
