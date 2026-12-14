@@ -187,31 +187,36 @@ un marcador neutro. También puedes fijar cualquier imagen o URL con
 paddock gui
 ```
 
+Diseño de launcher moderno con barra lateral propia (marca, navegación con
+contadores y estado del equipo al pie), tarjetas redondeadas, portadas grandes
+y gradientes generados a partir de los colores de la portada del juego.
 Cuatro páginas con la misma lógica del CLI:
 
-- **Biblioteca**: «Continuar» con el último juego, juegos en ejecución con
-  botón **Detener**, filas con portada y botón Jugar. **Añadir juego** (selector
-  de carpeta con detección del `.exe` y búsqueda automática de portada) y
-  **Buscar instalaciones** (explora `~/Games`, `~/Downloads`, `~/Desktop`,
-  `~/Documents` y `/mnt/juegos`, y ofrece añadir lo encontrado).
-- **Página del juego**: portada grande, estado, tiempo jugado y edición de todo
-  sin abrir el launcher del runner: nombre, ejecutable, runner (lista de
-  instalados o automático), consola (`series-s` / `series-x` según el runner),
-  argumentos extra, variables de entorno del juego, interruptor de copia de
-  seguridad antes de jugar, preparación inicial (`--setup`, con aviso si está
-  pendiente), buscar/elegir/quitar portada, acceso directo en el menú de
-  aplicaciones, abrir carpeta y ver el registro del runner.
-- **Inicio**: hardware detectado, los tres runners recomendados con su
-  puntuación y botón instalar/jugar/detener, e instalados con acceso a su
-  carpeta.
-- **Runners**: catálogo con insignias (recomendado, soporte, versión instalada,
-  actualización, upstream, en ejecución), y menú por runner: opciones del runner
-  (argumentos, variables de entorno, herramienta Wine), preparar primera vez
-  (`--setup`) con insignia de aviso si falta, verificar integridad, copia de
-  seguridad, restaurar, borrar copias antiguas (deja 5), transferir datos a
-  otro runner, actualizar, abrir carpeta, ver registro integrado y desinstalar.
-  Arriba: **Actualizar catálogo**
-  y **Buscar versiones nuevas de los forks**.
+- **Biblioteca**: tarjeta héroe «Continuar» con el último juego (portada grande,
+  tiempo jugado y botones Jugar/Configurar), sección «En ejecución» con botón
+  **Detener**, y rejilla de juegos con portadas (o portada degradada con la
+  inicial si aún no hay arte) y azulejo **Añadir juego**. **Buscar
+  instalaciones** explora `~/Games`, `~/Downloads`, `~/Desktop`, `~/Documents`
+  y `/mnt/juegos`, y ofrece añadir lo encontrado.
+- **Página del juego**: cabecera héroe a todo el ancho con gradiente de la
+  portada, portada grande, estado y tiempo jugado; debajo, listas tipo tarjeta
+  para editar nombre, ejecutable, runner (lista de instalados o automático),
+  consola (`series-s` / `series-x` según el runner), argumentos extra,
+  variables de entorno del juego, interruptor de copia de seguridad antes de
+  jugar, preparación inicial (`--setup`, con aviso si está pendiente), buscar /
+  elegir / quitar portada, acceso directo en el menú de aplicaciones, abrir
+  carpeta y ver el registro del runner.
+- **Inicio**: panel de especificaciones del equipo (GPU, CPU, sistema, Proton),
+  tarjetas de los tres runners recomendados con puntuación, motivos y acciones,
+  e instalados con acceso a su carpeta.
+- **Runners**: tarjetas de catálogo con avatar, insignias (recomendado, soporte,
+  versión instalada, actualización, upstream, en ejecución), metadatos del pin
+  y el SHA-256, y menú por runner: opciones del runner (argumentos, variables de
+  entorno, herramienta Wine), preparar primera vez (`--setup`) con aviso si
+  falta, verificar integridad, copia de seguridad, restaurar, borrar copias
+  antiguas (deja 5), transferir datos a otro runner, actualizar, abrir carpeta,
+  ver registro integrado y desinstalar. Arriba, tarjetas de **Actualizar
+  catálogo** y **Buscar versiones nuevas de los forks**.
 - **Sistema**: comprobaciones de dependencias e integridad, generador de
   **informe de diagnóstico** (guarda el archivo y copia su ruta al portapapeles),
   rutas XDG, estado del catálogo (con edición de la URL remota y borrado del
