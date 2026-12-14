@@ -42,6 +42,7 @@ class Runner:
     vendors: tuple[str, ...] = ()
     vram_min_gb: int = 0
     priority: int = 0
+    game_arg: bool = False
     notes: str = ""
     launch: Launch | None = None
     data_dirs: tuple[str, ...] = ()

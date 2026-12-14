@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, settings
 from .detect import detect
 from .health import checks
 from .install import (install, installed_info, list_installed, uninstall, verify)
@@ -122,7 +123,10 @@ def cmd_install(args, runners) -> int:
     info = install(runner, force=args.force)
     print(f"\nInstalado en {info.path}")
     if runner.runnable:
-        print(f"Lanzar:  paddock play {runner.id}")
+        if runner.game_arg:
+            print(f"Lanzar:  paddock play {runner.id} --game /ruta/al/juego.exe")
+        else:
+            print(f"Lanzar:  paddock play {runner.id}")
     else:
         print("Instalación solamente: este runner no declara un lanzador.")
     if not args.quiet:
@@ -140,15 +144,49 @@ def cmd_uninstall(args, runners) -> int:
     return 0
 
 
+def _has_game_path(extra: list[str]) -> bool:
+    return any(not arg.startswith("-") and Path(arg).expanduser().is_file()
+               for arg in extra)
+
+
 def cmd_play(args, runners) -> int:
     runner = _get(runners, args.id)
     info = installed_info(runner.id)
     if info is None:
         raise PaddockError(f"{runner.id} no está instalado: paddock install {runner.id}")
+
+    extra = list(args.extra)
+    if args.game:
+        game = Path(args.game).expanduser()
+        if not game.is_file():
+            raise PaddockError(f"no existe: {game}")
+        settings.set_game_path(runner.id, game)
+        extra.append(str(game))
+    elif runner.game_arg and not _has_game_path(extra):
+        saved = settings.game_path(runner.id)
+        if saved and Path(saved).is_file():
+            extra.append(saved)
+        elif not args.dry_run and sys.stdin.isatty():
+            answer = input("Ruta del ejecutable del juego: ").strip()
+            if answer:
+                game = Path(answer).expanduser()
+                if not game.is_file():
+                    raise PaddockError(f"no existe: {game}")
+                settings.set_game_path(runner.id, game)
+                extra.append(str(game))
+        if not _has_game_path(extra):
+            if args.dry_run:
+                print(f"aviso: {runner.id} necesita la ruta del juego "
+                      f"(paddock play {runner.id} --game /ruta/juego.exe)")
+            else:
+                raise PaddockError(
+                    f"{runner.id} necesita la ruta del ejecutable del juego:\n"
+                    f"  paddock play {runner.id} --game /ruta/al/juego.exe")
+
     if args.backup and runner.data_dirs:
         archive = backup(runner, note="pre-play")
         print(f"Copia de seguridad: {archive} ({human_size(archive.stat().st_size)})")
-    argv, env, cwd = build_command(runner, info, args.extra, args.tool)
+    argv, env, cwd = build_command(runner, info, extra, args.tool)
     if args.dry_run:
         print(f"cwd: {cwd}")
         print(f"env: PADDOCK_RUNNER={env.get('PADDOCK_RUNNER')} "
@@ -156,7 +194,7 @@ def cmd_play(args, runners) -> int:
         print("argv: " + " ".join(argv))
         return 0
     print(f"Lanzando {runner.name} {info.version}...")
-    launch(runner, info, args.extra, args.tool)
+    launch(runner, info, extra, args.tool)
     return 0
 
 
@@ -180,8 +218,13 @@ def cmd_info(args, runners) -> int:
         missing = missing_requires(runner)
         state = "faltan: " + ", ".join(missing) if missing else "todo presente"
         print(f"  requiere    {', '.join(runner.requires)} ({state})")
+    if runner.game_arg:
+        print("  juego       necesita la ruta del ejecutable (--game, se recuerda)")
     if runner.launch:
-        print(f"  lanzar      paddock play {runner.id} -- <ruta del juego>")
+        if runner.game_arg:
+            print(f"  lanzar      paddock play {runner.id} --game <ruta del juego>")
+        else:
+            print(f"  lanzar      paddock play {runner.id}")
         print(f"  argv        {' '.join(runner.launch.argv)}")
     if info is None:
         print("  estado      no instalado")
@@ -362,6 +405,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("id")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--backup", action="store_true", help="copiar saves antes de jugar")
+    p.add_argument("--game", help="ruta del ejecutable del juego (runners que la necesitan)")
     p.add_argument("--tool", help="umu-run o wine explícitos")
     p.add_argument("extra", nargs="*", help="argumentos extra (usa -- antes de los que empiezan por -)")
     p.set_defaults(func=cmd_play)

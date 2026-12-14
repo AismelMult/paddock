@@ -52,12 +52,13 @@ priority = 5
 keywords = ["larp", "proton", "umu"]
 data_dirs = ["~/.local/share/larp", "~/.cache/larp"]
 requires = ["bash", "umu-run"]
+game_arg = true
 notes = """\
 El primer arranque necesita preparar el prefix y el compilador de shaders:
-  paddock play larp-community --setup      (o linux/setup.sh dentro del runner)
-Despues, pasa la ruta de tu ejecutable del juego:
-  paddock play larp-community -- /ruta/al/juego.exe
-Para 6-12 GB de VRAM anade --console series-s al final."""
+  paddock play larp-community --game /ruta/juego.exe -- --setup
+Despues, la ruta queda recordada y basta:
+  paddock play larp-community -- --console series-s
+Para 6-12 GB de VRAM anade --console series-s (la GUI lo pide al pulsar Jugar)."""
 
 [runner.release]
 provider = "github"

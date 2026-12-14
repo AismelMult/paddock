@@ -30,6 +30,7 @@ support = "experimental"          # supported | experimental | install-only
 vendors = ["nvidia"]              # nvidia | amd | intel ; [] = cualquiera
 vram_min_gb = 8                   # 0 = sin mínimo declarado
 priority = 0                      # desempate editorial; mayor = antes
+game_arg = false                  # true si el runner necesita la ruta del juego
 keywords = ["proton", "d3d12"]
 data_dirs = ["~/.local/share/x", "~/.cache/x"]
 requires = ["python3", "umu-run"] # comandos que deben existir en PATH
@@ -68,6 +69,14 @@ SOME_VAR = "valor"                # opcional
 Los zips de algunos proyectos traen una carpeta raíz (`Larp/…`). Con
 `strip_components = 1` se instala el contenido de esa carpeta, no la carpeta.
 Paddock no adivina: si te equivocas, `paddock info` y el `argv` lo delatan.
+
+### `game_arg`
+
+`game_arg = true` cuando el script del runner necesita la ruta del ejecutable
+del juego como argumento (larp). El CLI la pide o la recibe con `--game`, la
+guarda en `~/.config/paddock/settings.json` y la reutiliza; la GUI abre un
+selector de archivos la primera vez. Si el runner ya tiene su propio launcher
+que elige el juego (VODKA, Protonida), déjalo en `false`.
 
 ### `backend`
 

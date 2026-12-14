@@ -18,6 +18,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import __version__  # noqa: E402
+from . import settings  # noqa: E402
 from .detect import detect  # noqa: E402
 from .health import checks  # noqa: E402
 from .install import (install, installed_info, list_installed, uninstall,  # noqa: E402
@@ -443,6 +444,10 @@ class PaddockWindow(Adw.ApplicationWindow):
                         lambda: self._details(runner))
         self._menu_item(box, popover, "Verificar integridad", "emblem-ok-symbolic",
                         lambda: self._verify(runner))
+        if runner.game_arg:
+            self._menu_item(box, popover, "Elegir ejecutable del juego",
+                            "document-open-symbolic",
+                            lambda: self._choose_game(runner))
         if runner.data_dirs:
             self._menu_item(box, popover, "Copia de seguridad",
                             "document-save-symbolic", lambda: self._backup(runner))
@@ -487,12 +492,60 @@ class PaddockWindow(Adw.ApplicationWindow):
         if info is None:
             self._install(runner)
             return
+        if runner.game_arg:
+            saved = settings.game_path(runner.id)
+            if saved and Path(saved).is_file():
+                self._spawn(runner, info, [saved])
+            else:
+                self._choose_game(runner, then_play=True)
+            return
+        self._spawn(runner, info, [])
+
+    def _spawn(self, runner: Runner, info, extra: list[str]) -> None:
         try:
-            spawn(runner, info)
+            spawn(runner, info, extra)
         except PaddockError as exc:
             self._error(exc)
             return
         self._toast(f"{runner.name} lanzado · registro en {launch_log_path(runner.id)}")
+
+    def _choose_game(self, runner: Runner, then_play: bool = False) -> None:
+        dialog = Gtk.FileDialog(title="Elige el ejecutable del juego", modal=True)
+        executables = Gtk.FileFilter()
+        executables.set_name("Ejecutables de Windows (*.exe)")
+        executables.add_pattern("*.exe")
+        everything = Gtk.FileFilter()
+        everything.set_name("Todos los archivos")
+        everything.add_pattern("*")
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(executables)
+        filters.append(everything)
+        dialog.set_filters(filters)
+        dialog.set_default_filter(executables)
+
+        saved = settings.game_path(runner.id)
+        if saved:
+            parent = Gio.File.new_for_path(saved).get_parent()
+            if parent is not None:
+                dialog.set_initial_folder(parent)
+
+        def on_open(file_dialog, result) -> None:
+            try:
+                file = file_dialog.open_finish(result)
+            except GLib.Error:
+                return
+            path = file.get_path() if file is not None else None
+            if not path:
+                self._error(PaddockError("no se pudo leer la ruta elegida"))
+                return
+            settings.set_game_path(runner.id, path)
+            self._toast(f"Ejecutable guardado para {runner.name}")
+            if then_play:
+                info = installed_info(runner.id)
+                if info is not None:
+                    self._spawn(runner, info, [path])
+
+        dialog.open(self, None, on_open)
 
     def _verify(self, runner: Runner) -> None:
         problems = verify(runner.id)
@@ -646,6 +699,16 @@ class PaddockWindow(Adw.ApplicationWindow):
             state.add(Adw.ActionRow(title="Integridad",
                                     subtitle="OK" if not verify(runner.id)
                                     else "hay archivos modificados o ausentes"))
+        if runner.game_arg:
+            saved = settings.game_path(runner.id)
+            game_row = Adw.ActionRow(
+                title="Ejecutable del juego",
+                subtitle=saved or "sin elegir (se pedirá al pulsar Jugar)")
+            game_row.set_subtitle_selectable(True)
+            game_row.add_suffix(self._button(
+                "Elegir", "document-open-symbolic", False,
+                lambda: self._choose_game(runner)))
+            state.add(game_row)
         page.add(state)
 
         bottom = Gtk.Box(spacing=8)

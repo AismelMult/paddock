@@ -129,6 +129,9 @@ def _parse_runner(entry: Any, path: Path) -> Runner:
     priority = entry.get("priority", 0)
     require(isinstance(priority, int), f"{what}: priority must be an integer")
 
+    game_arg = entry.get("game_arg", False)
+    require(isinstance(game_arg, bool), f"{what}: game_arg must be true or false")
+
     return Runner(
         id=runner_id,
         name=str(entry.get("name", runner_id)),
@@ -140,6 +143,7 @@ def _parse_runner(entry: Any, path: Path) -> Runner:
         vendors=vendors,
         vram_min_gb=vram,
         priority=priority,
+        game_arg=game_arg,
         notes=str(entry.get("notes", "")).strip(),
         launch=launch,
         data_dirs=tuple(str(d) for d in entry.get("data_dirs", [])),

@@ -140,20 +140,26 @@ un hilo con diálogo de progreso; la ventana no se bloquea. `paddock play` usa
 propia sesión y su salida va a `~/.cache/paddock/<id>/launch.log`.
 
 Si el runner abre su propio launcher (VODKA, Protonida), verás esa ventana. Si
-necesitas pasar argumentos al juego (por ejemplo la ruta del ejecutable en larp),
-usa el CLI: la GUI lanza cada runner sin argumentos extra.
+el runner necesita la ruta del juego (larp), la primera vez que pulses **Jugar**
+se abre un selector de archivos; la ruta se recuerda y puedes cambiarla desde el
+menú del runner o desde sus detalles.
 
 ### Pasar argumentos al runner
 
 Todo lo que va después de `--` llega al runner tal cual:
 
 ```bash
-# larp: ruta del ejecutable del juego + perfil Series S
-paddock play larp-community -- /ruta/al/juego.exe --console series-s
+# larp: perfil Series S y ruta del ejecutable por --game
+paddock play larp-community --game /ruta/al/juego.exe -- --console series-s
 
 # VODKA: su launcher pasa los argumentos a la CLI interna
 paddock play vodka -- --help
 ```
+
+`--game` guarda la ruta en `~/.config/paddock/settings.json`, así que la próxima
+vez basta `paddock play larp-community`. Los runners cuyo launcher ya elige el
+juego (VODKA, Protonida) no la necesitan. La GUI pide el ejecutable la primera
+vez con un selector de archivos y también lo recuerda.
 
 ### Dónde vive cada cosa
 

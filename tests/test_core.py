@@ -97,6 +97,7 @@ class RegistryTests(TempEnv):
         self.assertTrue(vodka.installable)
         self.assertTrue(vodka.asset_url().endswith("/v0.7.2/vodka-linux-x86_64.tar.gz"))
         self.assertTrue(runners["larp-community"].runnable)
+        self.assertTrue(runners["larp-community"].game_arg)
         self.assertTrue(runners["protonida-next"].runnable)
         self.assertTrue(runners["larp-community"].asset_url().endswith(
             "/v1.3.1/larp-v1.3.1-linux-linux-FULL.zip"))
@@ -361,6 +362,14 @@ class SavesTests(TempEnv):
 
 
 class CliTests(TempEnv):
+    def test_settings_remember_the_game_path(self) -> None:
+        from paddock import settings
+        self.assertIsNone(settings.game_path("demo"))
+        settings.set_game_path("demo", "/games/demo.exe")
+        self.assertEqual(settings.game_path("demo"), "/games/demo.exe")
+        path = Path(os.environ["XDG_CONFIG_HOME"]) / "paddock/settings.json"
+        self.assertTrue(path.is_file())
+
     def test_desktop_entry_install_and_remove(self) -> None:
         entry, icon = desktop.install()
         self.assertTrue(entry.is_file())
