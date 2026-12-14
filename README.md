@@ -62,22 +62,13 @@ $ paddock recommend
 
 ## Instalación
 
-### Arch / CachyOS (paquete local)
-
-```bash
-git clone https://github.com/paddock-hub/paddock.git
-cd paddock
-makepkg -si --dir packaging     # instala paddock-hub-git
-```
-
 ### Cualquier distro con Python ≥ 3.11
 
 ```bash
 git clone https://github.com/paddock-hub/paddock.git
 cd paddock
-python3 -m pip install --user .
-# o, mejor, aislado:
-pipx install .
+uv tool install .          # recomendado: aísla el paquete en ~/.local
+# alternativas: pipx install .   ·   python3 -m pip install --user .
 ```
 
 Sin instalar nada también funciona:
@@ -85,6 +76,13 @@ Sin instalar nada también funciona:
 ```bash
 cd paddock && python3 -m paddock --help
 ```
+
+### Arch / CachyOS
+
+El `PKGBUILD` de `packaging/` está listo para publicar como `paddock-hub-git`
+en AUR (nombre libre; `paddock-git` ya existe y es otro proyecto). Mientras
+tanto, `uv tool install .` o `makepkg` sobre ese archivo funcionan igual en
+cuanto el repositorio esté publicado.
 
 ### Dependencias del sistema
 
