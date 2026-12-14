@@ -675,6 +675,25 @@ class SteamTests(TempEnv):
         self.assertEqual(path.read_bytes(), broken)
 
 
+class VersionTests(unittest.TestCase):
+    def test_version_is_consistent_across_files(self) -> None:
+        import re
+        import tomllib
+        from paddock import __version__
+
+        root = Path(__file__).resolve().parent.parent
+        pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertEqual(pyproject["project"]["version"], __version__)
+        pkgbuild = (root / "packaging" / "PKGBUILD").read_text(encoding="utf-8")
+        match = re.search(r"^pkgver=([0-9.]+)$", pkgbuild, re.MULTILINE)
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group(1), __version__)
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"| Versión | {__version__} |", readme)
+        changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn(f"## [{__version__}]", changelog)
+
+
 class HealthTests(unittest.TestCase):
     def test_recent_proton_check(self) -> None:
         def proton_check(protons: list[str]):

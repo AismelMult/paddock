@@ -40,6 +40,15 @@ $ paddock recommend
 | Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
 | Dependencias Python | ninguna (solo biblioteca estándar) |
 
+## Versionado
+
+Paddock sigue versionado semántico `0.x`: cada tanda de mejoras sube la versión
+menor (`0.Y.0`) si añade funciones y la revisión (`0.Y.Z`) si son correcciones.
+La versión se actualiza a la vez en `paddock/__init__.py`, `pyproject.toml`,
+`packaging/PKGBUILD`, la tabla de estado de este README y `CHANGELOG.md`; cada
+versión publicada se etiqueta en git como `vX.Y.Z`. Un test comprueba que los
+cuatro archivos y el changelog coinciden con `__version__`.
+
 ## Qué hace y qué no
 
 **Hace**
