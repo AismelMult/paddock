@@ -125,7 +125,7 @@ cuatro archivos y el changelog coinciden con `__version__`.
 ### Cualquier distro con Python ≥ 3.11
 
 ```bash
-git clone https://github.com/paddock-hub/paddock.git
+git clone https://github.com/AismelMult/paddock.git
 cd paddock
 uv tool install .          # recomendado: aísla el paquete en ~/.local
 # alternativas: pipx install .   ·   python3 -m pip install --user .

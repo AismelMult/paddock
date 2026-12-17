@@ -10,7 +10,7 @@ from pathlib import Path
 from . import __version__
 
 APP = "paddock"
-USER_AGENT = f"paddock-hub/{__version__} (+https://github.com/paddock-hub/paddock)"
+USER_AGENT = f"paddock-hub/{__version__} (+https://github.com/AismelMult/paddock)"
 
 
 class PaddockError(Exception):

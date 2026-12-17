@@ -193,5 +193,5 @@ def set_catalog_url(url: str) -> None:
 
 
 DEFAULT_CATALOG_URL = (
-    "https://raw.githubusercontent.com/paddock-hub/paddock/main/paddock/data/catalog.toml"
+    "https://raw.githubusercontent.com/AismelMult/paddock/main/paddock/data/catalog.toml"
 )

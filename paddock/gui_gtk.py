@@ -38,7 +38,7 @@ from .util import (PaddockError, backups_dir, cache_root, config_root,  # noqa: 
                    data_root, human_size)
 
 APP_ID = "io.github.paddockhub.Paddock"
-REPO = "https://github.com/paddock-hub/paddock"
+REPO = "https://github.com/AismelMult/paddock"
 
 CSS = b"""
 .badge {

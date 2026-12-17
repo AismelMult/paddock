@@ -4,7 +4,7 @@ pkgver=0.23.0
 pkgrel=1
 pkgdesc="Runner hub for Xbox Series compatibility layers on Linux"
 arch=('any')
-url="https://github.com/paddock-hub/paddock"
+url="https://github.com/AismelMult/paddock"
 license=('GPL-3.0-or-later')
 depends=('python')
 makedepends=('git' 'python-build' 'python-installer' 'python-setuptools' 'python-wheel')
@@ -18,7 +18,7 @@ optdepends=(
 )
 provides=('paddock-hub')
 conflicts=('paddock-hub')
-source=("git+https://github.com/paddock-hub/paddock.git")
+source=("git+https://github.com/AismelMult/paddock.git")
 sha256sums=('SKIP')
 
 pkgver() {
