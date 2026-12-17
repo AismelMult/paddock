@@ -122,6 +122,20 @@ cuatro archivos y el changelog coinciden con `__version__`.
 
 ## Instalación
 
+### Descargar (Releases)
+
+En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
+binarios listos para usar, con sus SHA-256 en `Paddock-0.23.0-SHA256SUMS.txt`:
+
+- **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
+  `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.
+- **Linux (cualquier distro):** `paddock_hub-<versión>-py3-none-any.whl` →
+  `pip install --user paddock_hub-*.whl` (o `uv tool install`).
+
+> El ejecutable de Windows todavía no está firmado con un certificado de código,
+> así que SmartScreen puede avisar la primera vez («Más información → Ejecutar de
+> todas formas»). Ver [docs/windows.md](docs/windows.md#firmar-paddockexe-opcional-recomendado-para-publicar).
+
 ### Cualquier distro con Python ≥ 3.11
 
 ```bash
@@ -161,7 +175,9 @@ algo. En otras distros: `python3-gi`, `gir1.2-gtk-4.0` y `gir1.2-adw-1`.
 ### Windows x64: launcher nativo
 
 En Windows no hace falta Python ni GTK: la carpeta `windows/` contiene una app
-de escritorio propia (Electron + Node) ya empaquetada en `Paddock-win\Paddock.exe`.
+de escritorio propia (Electron + Node) ya empaquetada en `Paddock-win\Paddock.exe`
+(descarga directa en [Releases](https://github.com/AismelMult/paddock/releases/latest):
+`Paddock-<versión>-win-x64.zip`).
 
 - **Abrir**: doble clic en `Paddock.bat` o `Paddock.lnk` (también hay accesos
   directos «Paddock» en el Escritorio y en el menú Inicio).

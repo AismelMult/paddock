@@ -6,7 +6,11 @@ Mandy, CGBJ, ReVIctory, Darner… y cualquiera que añadas tú.
 
 ## Abrir la app
 
-- Doble clic en **`Paddock.bat`** o **`Paddock.lnk`** en la carpeta `D:\paddock`.
+- **Descarga lista para usar:** `Paddock-<versión>-win-x64.zip` en
+  [Releases](https://github.com/AismelMult/paddock/releases/latest) →
+  descomprimir y ejecutar `Paddock-win\Paddock.exe` (verifica su SHA-256 con
+  `Paddock-<versión>-SHA256SUMS.txt`).
+- En desarrollo: doble clic en **`Paddock.bat`** o **`Paddock.lnk`** en `windows/../`.
 - O directamente en `Paddock-win\Paddock.exe`.
 
 La app ya está empaquetada en `Paddock-win\`. También hay accesos directos
