@@ -3402,3 +3402,57 @@ test('translate: los párrafos muy largos se trocean por debajo del límite del 
     assert.ok(segs.every((s) => s.text.length <= 60));
   }
 });
+
+test('config: inglés por defecto y español disponible en settings.language', () => {
+  const prev = process.env.PADDOCK_DATA_DIR;
+  const root = tempDir();
+  try {
+    process.env.PADDOCK_DATA_DIR = root;
+    const fresh = configModule.loadConfig();
+    assert.equal(fresh.settings.language, 'en');
+    fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ settings: { language: 'es' } }), 'utf8');
+    assert.equal(configModule.loadConfig().settings.language, 'es');
+    fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ settings: { language: 'fr' } }), 'utf8');
+    assert.equal(configModule.loadConfig().settings.language, 'en');
+  } finally {
+    if (prev === undefined) delete process.env.PADDOCK_DATA_DIR; else process.env.PADDOCK_DATA_DIR = prev;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('i18n: diccionario y plantillas de la interfaz en inglés', () => {
+  const vm = require('vm');
+  const sandbox = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'i18n-data.js'), 'utf8'), sandbox);
+  const EN = sandbox.window.PADDOCK_I18N_EN || {};
+  const TPL = (sandbox.window.PADDOCK_I18N_TPL || []).map((r) => [new RegExp(r[0]), r[1]]);
+  assert.ok(Object.keys(EN).length > 2000, `diccionario amplio (${Object.keys(EN).length})`);
+  assert.ok(TPL.length > 200, `plantillas dinámicas (${TPL.length})`);
+  const tr = (text) => {
+    const norm = String(text).replace(/\s+/g, ' ').trim();
+    if (Object.prototype.hasOwnProperty.call(EN, norm)) return EN[norm];
+    for (const [re, out] of TPL) {
+      const m = re.exec(norm);
+      if (!m) continue;
+      let i = 0;
+      return out.replace(/\{\}/g, () => (m[++i] == null ? '' : m[i]).replace(/(\d),(\d)/g, '$1.$2'));
+    }
+    return null;
+  };
+  for (const [es, en] of [
+    ['Inicio', 'Home'], ['Mis ports', 'My ports'], ['Catálogo', 'Catalog'], ['Ajustes', 'Settings'],
+    ['Idioma', 'Language'], ['Interfaz en español', 'Spanish interface'], ['Jugar', 'Play'],
+    ['Desinstalar', 'Uninstall'], ['Guardar cambios', 'Save changes'], ['Partidas', 'Saves'],
+    ['Jugabilidad', 'Gameplay'], ['Herramientas', 'Tools'], ['Cooperativo', 'Co-op'], ['Personajes', 'Characters'],
+    ['Eliminar copia', 'Delete backup'], ['Copia de seguridad', 'Backup'],
+  ]) {
+    assert.equal(EN[es], en, `${es} → ${en}`);
+  }
+  assert.equal(tr('2 de 22 ports'), '2 of 22 ports');
+  assert.equal(tr('¿Actualizar VODKA?'), 'Update VODKA?');
+  assert.equal(tr('3 archivos · 10 KB · instalado fuera de Paddock'), '3 files · 10 KB · installed outside Paddock');
+  assert.equal(tr('12 sesiones · última: Dec 17, 03:12 PM'), '12 sessions · last: Dec 17, 03:12 PM');
+  assert.equal(tr('2 ranuras · 13 archivos · 1.3 MB · Dec 17, 03:12 PM'), '2 slots · 13 files · 1.3 MB · Dec 17, 03:12 PM');
+  assert.equal(tr('Estabilidad: 0,3 fallos por hora.'), 'Stability: 0.3 crashes per hour.');
+  assert.ok(TPL.some(([re]) => re.test('64 ajustes · 8 modificados')), 'plantilla de ajustes modificados');
+});

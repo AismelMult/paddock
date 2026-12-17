@@ -84,11 +84,11 @@ La app ya está empaquetada en `Paddock-win\`. También hay accesos directos
   vivo por port y estadísticas.
 - **Ajustes**: tarjetas claras para Juego (estado de detección, carpeta,
   ejecutable, nombre y argumentos extra), Perfil de consola por defecto,
-  Apariencia (tema oscuro/claro con vista previa y cuatro acentos), Al lanzar el
-  juego (minimizar, confirmar, cerrar), Actualizaciones (buscar al iniciar +
-  «Buscar ahora»), Datos y diagnóstico (rutas explicadas, informe,
-  `runners.json`, exportar e importar la configuración completa), Restablecer
-  en tarjeta aparte y Acerca de.
+  Apariencia (tema oscuro/claro con vista previa, cuatro acentos e idioma:
+  English por defecto / Español), Al lanzar el juego (minimizar, confirmar,
+  cerrar), Actualizaciones (buscar al iniciar + «Buscar ahora»), Datos y
+  diagnóstico (rutas explicadas, informe, `runners.json`, exportar e importar la
+  configuración completa), Restablecer en tarjeta aparte y Acerca de.
 - **Atajos de teclado**: `Ctrl+1`…`Ctrl+9` cambian de sección y `Ctrl+F` enfoca
   la búsqueda del Catálogo (o la del modal abierto).
 
@@ -129,9 +129,10 @@ también se expanden `%VARIABLES%` de Windows y los marcadores anteriores.
 ```powershell
 cd D:\paddock\windows
 npm install
-npm test                              # 82 pruebas del núcleo (node:test)
+npm test                              # 84 pruebas del núcleo (node:test)
+npm run test:i18n                     # inglés por defecto y cambio a español con Electron real
 npm start                             # app en desarrollo
-node scripts/e2e.js                   # prueba de extremo a extremo con la app real
+node scripts/e2e.js                   # prueba de extremo a extremo con la app real (en español)
 node scripts/e2e.js --with-install    # + descarga e instala VODKA verificando SHA-256
 node scripts/shots.js                 # capturas de todas las vistas en .shots/
 powershell -File scripts\startup-time.ps1   # mide cuánto tarda en abrirse la ventana
@@ -161,9 +162,9 @@ windows/
   src/launcher.js       orden de lanzamiento, proceso, parada y sesiones
   src/installer.js      descargas de GitHub con SHA-256 y extracción zip
   src/util.js           tokenizador de argumentos y utilidades
-  renderer/             interfaz (index.html, styles.css, app.js, hero.svg)
-  test/backend.test.js  pruebas del núcleo (82)
-  scripts/              empaquetado, capturas, icono y e2e
+  renderer/             interfaz bilingüe (index.html, styles.css, app.js, i18n.js, i18n-data.js, hero.svg)
+  test/backend.test.js  pruebas del núcleo (84)
+  scripts/              empaquetado, capturas, icono, e2e e i18n-e2e
   assets/               icono (icon.svg → icon.ico / icon.png) e iconos reales de los ports (ports/)
 ```
 

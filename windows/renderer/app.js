@@ -7,6 +7,17 @@
 const API = window.paddock;
 let S = null;
 
+/** Idioma activo de la interfaz ('en' por defecto, 'es' opcional). */
+function uiLang() {
+  return S && S.settings && S.settings.language === 'es' ? 'es' : 'en';
+}
+function uiLocale() {
+  return uiLang() === 'es' ? 'es-ES' : 'en-US';
+}
+function t(text) {
+  return window.PaddockI18n ? window.PaddockI18n.t(text) : String(text == null ? '' : text);
+}
+
 const UI = {
   view: 'home',
   keepScroll: false,
@@ -135,7 +146,7 @@ function fmtDate(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString(uiLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 function fmtBytes(n) {
@@ -174,7 +185,7 @@ function playtimeLiveHtml(portId) {
 function playtimeBadge(p) {
   const pt = playtimeOf(p.id);
   const title = pt.sessions
-    ? `${pt.sessions} sesión${pt.sessions === 1 ? '' : 'es'}${pt.lastPlayedAt ? ` · última: ${fmtDate(pt.lastPlayedAt)}` : ''}`
+    ? `${pt.sessions} ${pt.sessions === 1 ? 'sesión' : 'sesiones'}${pt.lastPlayedAt ? ` · última: ${fmtDate(pt.lastPlayedAt)}` : ''}`
     : 'Todavía no has jugado con este port';
   return `<span class="playtime-tag ${pt.seconds > 0 ? '' : 'zero'}" title="${esc(title)}">${icon('clock')} ${esc(fmtPlaytime(pt.seconds))}${playtimeLiveHtml(p.id)}</span>`;
 }
@@ -477,8 +488,11 @@ function openErrorModal({ title = 'No se pudo lanzar', errors = [], portId = nul
    -------------------------------------------------------------------------- */
 function applyTheme() {
   if (!S) return;
+  const lang = S.settings.language === 'es' ? 'es' : 'en';
   document.documentElement.dataset.theme = S.settings.theme;
   document.documentElement.dataset.accent = S.settings.accent;
+  document.documentElement.lang = lang;
+  if (window.PaddockI18n) window.PaddockI18n.setLanguage(lang);
 }
 
 /* Controles propios de la ventana (minimizar / maximizar / cerrar) */
@@ -955,7 +969,7 @@ function renderPlaytimeList() {
     const pt = playtimeOf(p.id);
     return `<div class="playtime-row ${pt.seconds > 0 ? '' : 'zero'}">
           <span class="playtime-name">${esc(p.name)}</span>
-          <span class="playtime-sessions">${pt.sessions ? `${pt.sessions} sesión${pt.sessions === 1 ? '' : 'es'}` : 'sin partidas'}</span>
+          <span class="playtime-sessions">${pt.sessions ? `${pt.sessions} ${pt.sessions === 1 ? 'sesión' : 'sesiones'}` : 'sin partidas'}</span>
           <span class="playtime-val">${esc(fmtPlaytime(pt.seconds))}${playtimeLiveHtml(p.id)}</span>
         </div>`;
   }).join('')}
@@ -1158,7 +1172,7 @@ function renderPortRow(p) {
 
   const playtimeLine = installed || pt.seconds > 0 ? `
     <div class="port-row-playtime" title="Tiempo total jugado con este port">
-      ${icon('clock')} <span><strong>${esc(fmtPlaytime(pt.seconds))}</strong> jugadas${playtimeLiveHtml(p.id)} · ${pt.sessions ? `${pt.sessions} sesión${pt.sessions === 1 ? '' : 'es'}` : 'sin partidas'}${pt.lastPlayedAt ? ` · última: ${esc(fmtDate(pt.lastPlayedAt))}` : ''}</span>
+      ${icon('clock')} <span><strong>${esc(fmtPlaytime(pt.seconds))}</strong> jugadas${playtimeLiveHtml(p.id)} · ${pt.sessions ? `${pt.sessions} ${pt.sessions === 1 ? 'sesión' : 'sesiones'}` : 'sin partidas'}${pt.lastPlayedAt ? ` · última: ${esc(fmtDate(pt.lastPlayedAt))}` : ''}</span>
     </div>` : '';
 
   const actions = [
@@ -1545,7 +1559,7 @@ function openCatalogDetail(catalogId) {
         ${pw.fps != null ? `<span><strong>${pwFmt(pw.fps)} FPS</strong> referencia</span>` : ''}
         ${pw.render != null ? `<span><strong>${Math.round(pw.render * 100)} %</strong> fidelidad</span>` : ''}
         ${pw.crashesPerHour != null ? `<span><strong>${pwFmt(pw.crashesPerHour, 2)}/h</strong> fallos</span>` : ''}
-        ${pw.testers != null ? `<span><strong>${esc(Number(pw.testers).toLocaleString('es-ES'))}</strong> probadores</span>` : ''}
+        ${pw.testers != null ? `<span><strong>${esc(Number(pw.testers).toLocaleString(uiLocale()))}</strong> probadores</span>` : ''}
         ${pw.vramGb != null ? `<span><strong>${pwFmt(pw.vramGb)} GB</strong> VRAM</span>` : ''}
         ${pw.ramGb != null ? `<span><strong>${pwFmt(pw.ramGb)} GB</strong> RAM</span>` : ''}
       </div>
@@ -1644,7 +1658,7 @@ function pwFmt(n, digits = 1) {
   if (n == null || n === '' || !Number.isFinite(Number(n))) return '—';
   const factor = 10 ** digits;
   const v = Math.round(Number(n) * factor) / factor;
-  return String(v).replace('.', ',');
+  return uiLang() === 'es' ? String(v).replace('.', ',') : String(v);
 }
 
 function pwCrash(n) {
@@ -1811,7 +1825,7 @@ function renderPortwatchCard(entry) {
           <div class="pw-tags">${pwTagsHtml(entry)}</div>
           <div class="pw-chips">
             ${entry.secondaryScore ? `<span class="pw-chip" title="Puntuación de ${esc(entry.secondaryScore.kind)}">${esc(entry.secondaryScore.kind)} ${esc(pwFmt(entry.secondaryScore.score))} %</span>` : ''}
-            ${entry.testers != null ? `<span class="pw-chip" title="Probadores que han enviado informes">${icon('users')}${esc(Number(entry.testers).toLocaleString('es-ES'))}</span>` : ''}
+            ${entry.testers != null ? `<span class="pw-chip" title="Probadores que han enviado informes">${icon('users')}${esc(Number(entry.testers).toLocaleString(uiLocale()))}</span>` : ''}
             ${crash != null ? `<span class="pw-chip crash ${crashCls}" title="Fallos por hora">${icon('bolt')}${esc(pwCrash(crash))}/h</span>` : ''}
           </div>
         </div>
@@ -2200,13 +2214,15 @@ async function openUpdateNotes(portId) {
       info,
       notesEs: info.translatedNotes || '',
       hasTranslation: Boolean(info.translatedNotes),
-      showOriginal: false,
+      // En inglés se muestran las notas originales (la traducción al español
+      // solo se pide desde la interfaz en español o si el usuario la elige).
+      showOriginal: uiLang() === 'en',
       loading: false,
       skipped: false,
       error: '',
     };
     openUpdateModal(info);
-    if (info.notes && String(info.notes).trim() && !info.translatedNotes) {
+    if (uiLang() === 'es' && info.notes && String(info.notes).trim() && !info.translatedNotes) {
       translateOpenNotes(portId);
     }
   } catch (err) {
@@ -2680,7 +2696,7 @@ function renderPc() {
   const hw = S.hardware;
   const adv = S.advisor;
   const detectedLabel = hw && hw.detectedAt
-    ? new Date(hw.detectedAt).toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+    ? new Date(hw.detectedAt).toLocaleString(uiLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
     : '';
   const head = `
     <div class="page-head">
@@ -3334,6 +3350,19 @@ function renderSettings() {
               ${accents.map((a) => `<button class="st-accent-opt ${s.accent === a.id ? 'active' : ''}" style="--c1:${a.c1};--c2:${a.c2}" data-action="set-accent" data-accent="${a.id}" aria-pressed="${s.accent === a.id ? 'true' : 'false'}"><span class="st-accent-swatch"></span><span class="st-accent-name">${esc(a.label)}</span><span class="st-check">${icon('check')}</span></button>`).join('')}
             </div>
           </div>
+          <div class="field">
+            <div class="st-label">Idioma</div>
+            <div class="st-theme-grid">
+              <button class="st-theme-opt ${s.language !== 'es' ? 'active' : ''}" data-action="set-language" data-language="en" aria-pressed="${s.language !== 'es' ? 'true' : 'false'}">
+                <span class="st-theme-text"><strong translate="no">English</strong><span>Interfaz en inglés (por defecto)</span></span>
+                <span class="st-check">${icon('check')}</span>
+              </button>
+              <button class="st-theme-opt ${s.language === 'es' ? 'active' : ''}" data-action="set-language" data-language="es" aria-pressed="${s.language === 'es' ? 'true' : 'false'}">
+                <span class="st-theme-text"><strong translate="no">Español</strong><span>Interfaz en español</span></span>
+                <span class="st-check">${icon('check')}</span>
+              </button>
+            </div>
+          </div>
         </section>
 
         <section class="st-card" id="st-behavior">
@@ -3932,13 +3961,13 @@ function renderModDetailModal() {
     return;
   }
   const m = d.data;
-  const tr = d.translated || {};
+  const tr = (uiLang() === 'es' && d.translated) || {};
   const lead = tr.summary || m.summary || '';
   const desc = tr.description || m.description || '';
   const how = tr.howToUse || m.howToUse || '';
   const changes = tr.changelog || m.changelog || '';
   const catLabels = (m.categories || []).map((c) => MOD_CATEGORY_LABELS[c] || c);
-  const translatingBadge = d.translating ? '<span class="badge info">Traduciendo al español…</span>' : '';
+  const translatingBadge = d.translating && uiLang() === 'es' ? '<span class="badge info">Traduciendo al español…</span>' : '';
   const blocked = !m.installable ? `<div class="mod-detail-callout warn">${icon('alert')} <span>${esc(m.blockedReason || 'No disponible para este port.')}</span></div>` : '';
   const fitNote = modFitWarning(m.fit);
   const reqHtml = (m.requires || []).length ? `<div class="mod-detail-sec"><h4>${icon('box')} Qué necesita</h4><div class="mod-detail-reqs">${m.requires.map((r) => {
@@ -4012,7 +4041,7 @@ async function openModDetail(portId, id) {
       summary: res.mod.summary || '', description: res.mod.description || '',
       howToUse: res.mod.howToUse || '', changelog: res.mod.changelog || '',
     };
-    cur.translating = Boolean(texts.summary || texts.description || texts.howToUse || texts.changelog);
+    cur.translating = uiLang() === 'es' && Boolean(texts.summary || texts.description || texts.howToUse || texts.changelog);
     renderModDetailModal();
     if (cur.translating) {
       try {
@@ -4810,7 +4839,7 @@ function renderEditorAdvanced() {
         <div><span>Origen</span><code>${ed.source === 'builtin' ? 'Catálogo de Paddock' : ed.source === 'imported' ? 'Importado de runners.json' : 'Personalizado'}</code></div>
         <div><span>Opciones propias</span><code>${ed.options.length}</code></div>
         <div><span>Presets disponibles</span><code>${ed.presets.length}</code></div>
-        ${port ? `<div><span>Tiempo jugado</span><code>${esc(fmtPlaytime(playtimeOf(port.id).seconds))} · ${playtimeOf(port.id).sessions} sesión${playtimeOf(port.id).sessions === 1 ? '' : 'es'}</code></div>` : ''}
+        ${port ? `<div><span>Tiempo jugado</span><code>${esc(fmtPlaytime(playtimeOf(port.id).seconds))} · ${playtimeOf(port.id).sessions} ${playtimeOf(port.id).sessions === 1 ? 'sesión' : 'sesiones'}</code></div>` : ''}
         ${port && versionOfPort(port) ? `<div><span>Versión instalada</span><code>${esc(verLabel(versionOfPort(port)))}</code></div>` : ''}
       </div>
     </div>
@@ -5610,6 +5639,16 @@ async function handleAction(action, el, event) {
     case 'set-accent':
       try { await api('settings:save', { accent: el.dataset.accent }); } catch (err) { toast(err.message, 'err'); }
       break;
+    case 'set-language': {
+      const language = el.dataset.language === 'es' ? 'es' : 'en';
+      if (S.settings.language === language) break;
+      try {
+        await api('settings:save', { language });
+        // Recarga limpia: la interfaz se vuelve a generar en el idioma elegido.
+        location.reload();
+      } catch (err) { toast(err.message, 'err'); }
+      break;
+    }
     case 'toggle-setting': {
       const key = el.dataset.key;
       try {
@@ -5737,7 +5776,7 @@ async function handleEditorAction(action, el) {
     }
     case 'browse-workdir': {
       try {
-        const res = await api('dialog:pickFolder', { title: 'Elige el directorio de trabajo del port', defaultPath: ed.form.workDir || ed.form.folder || S.app.portsDir });
+        const res = await api('dialog:pickFolder', { title: t('Elige el directorio de trabajo del port'), defaultPath: ed.form.workDir || ed.form.folder || S.app.portsDir });
         if (!res.canceled) {
           ed.form.workDir = res.path;
           updateEditorFieldDom('ed-workdir', res.path);
@@ -5748,7 +5787,7 @@ async function handleEditorAction(action, el) {
     }
     case 'browse-savedir': {
       try {
-        const res = await api('dialog:pickFolder', { title: 'Elige la carpeta de partidas del port (la que contiene 7952987A\\saves o los archivos SARC…)', defaultPath: ed.form.saveDir || ed.form.folder || S.app.dataDir });
+        const res = await api('dialog:pickFolder', { title: t('Elige la carpeta de partidas del port (la que contiene 7952987A\\saves o los archivos SARC…)'), defaultPath: ed.form.saveDir || ed.form.folder || S.app.dataDir });
         if (!res.canceled) {
           ed.form.saveDir = res.path;
           updateEditorFieldDom('ed-savedir', res.path);
@@ -5837,7 +5876,7 @@ async function handleEditorAction(action, el) {
       const key = data.key;
       try {
         const current = ed.env[key] || '';
-        const res = await api('dialog:pickFolder', { title: 'Elige una carpeta', defaultPath: current || ed.form.folder || S.app.portsDir });
+        const res = await api('dialog:pickFolder', { title: t('Elige una carpeta'), defaultPath: current || ed.form.folder || S.app.portsDir });
         if (!res.canceled) {
           ed.env[key] = res.path;
           refreshEditorBody();
@@ -5939,7 +5978,7 @@ async function handleModalAction(action, el) {
       const st = UI.saves.import;
       if (!st) break;
       try {
-        const res = await api('dialog:pickFolder', { title: 'Elige la carpeta con tus partidas (o una copia de seguridad)', defaultPath: S.game.folder || S.app.home });
+        const res = await api('dialog:pickFolder', { title: t('Elige la carpeta con tus partidas (o una copia de seguridad)'), defaultPath: S.game.folder || S.app.home });
         if (!res.canceled) {
           const info = await api('saves:inspectSource', { path: res.path });
           if (info.ok) {

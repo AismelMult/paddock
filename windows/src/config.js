@@ -41,6 +41,7 @@ function portsDir(appRoot) {
 }
 
 const DEFAULT_SETTINGS = {
+  language: 'en',
   theme: 'dark',
   accent: 'vice',
   minimizeOnLaunch: true,
@@ -224,6 +225,7 @@ function normalizeConfig(doc) {
     playtime: normalizePlaytime(doc && doc.playtime, history),
   };
   if (!['dark', 'light'].includes(out.settings.theme)) out.settings.theme = 'dark';
+  if (!['en', 'es'].includes(out.settings.language)) out.settings.language = DEFAULT_SETTINGS.language;
   if (!ACCENTS.includes(out.settings.accent)) out.settings.accent = 'vice';
   if (!['series-s', 'series-x'].includes(out.settings.console)) out.settings.console = 'series-s';
   const boolOr = (value, fallback) => (typeof value === 'boolean' ? value : fallback);

@@ -1,6 +1,6 @@
 # Soporte para Windows
 
-Estado: **implementado (0.24.0).** Paddock funciona en Linux x86-64 (CLI + GUI
+Estado: **implementado (0.25.0).** Paddock funciona en Linux x86-64 (CLI + GUI
 GTK, Python) y **también** en Windows x64 mediante un launcher de escritorio
 nativo incluido en `windows/` (Electron + Node, sin Python ni GTK). Linux sigue
 siendo la plataforma principal del núcleo Python; la app de Windows es un
@@ -168,8 +168,13 @@ front-end completo que no lo sustituye.
   ejecutable ni argumentos).
 - **Interfaz**: nueve vistas (Inicio, Mis ports, Catálogo, Mods, Mi PC,
   Progreso, Partidas, Historial y Ajustes), tema oscuro/claro, cuatro acentos,
-  modales de edición con vista previa en vivo, avisos y confirmaciones. Todo en
-  español.
+  **selector de idioma** (inglés por defecto y español opcional, guardado en
+  `settings.language`), modales de edición con vista previa en vivo, avisos y
+  confirmaciones. Los textos fuente están en español y se traducen al inglés en
+  tiempo de ejecución (`renderer/i18n-data.js` + `renderer/i18n.js`); fechas,
+  números y títulos de diálogos nativos también siguen el idioma elegido. Las
+  notas de versión y los mods solo se traducen automáticamente al español con la
+  interfaz en español.
 
 ## Arranque rápido
 
@@ -255,12 +260,12 @@ windows/
     installer.js      descargas de GitHub con SHA-256 y extracción zip
     util.js           tokenizador de argumentos, expansión y helpers
   renderer/
-    index.html, styles.css, app.js, hero.svg
+    index.html, styles.css, app.js, i18n.js, i18n-data.js, hero.svg
   assets/
     icon.svg, icon.ico, icon.png   icono de la app
     ports/<id>.png                 iconos reales de los ports
-  test/backend.test.js   pruebas con node:test (82)
-  scripts/               package.js, shots.js (capturas), e2e.js, render-icon.js
+  test/backend.test.js   pruebas con node:test (84)
+  scripts/               package.js, shots.js (capturas), e2e.js, i18n-e2e.js, render-icon.js
 ```
 
 ## Probar y empaquetar
@@ -269,6 +274,7 @@ windows/
 cd windows
 npm install
 npm test                         # pruebas del núcleo
+npm run test:i18n                # inglés por defecto y cambio a español con Electron real
 npm start                        # abre la app en desarrollo
 node scripts/e2e.js              # prueba real (CDP) sin tocar el perfil real
 node scripts/e2e.js --with-install   # además descarga e instala VODKA

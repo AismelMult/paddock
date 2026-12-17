@@ -71,6 +71,14 @@ const modsQueues = new Map();
 const modsBusyPorts = new Set();
 const updatesState = { cache: updates.defaultCache(), checking: false, promise: null };
 
+/** Idioma de la interfaz para los diálogos nativos ('en' por defecto, 'es' opcional). */
+function uiIsEs() {
+  return Boolean(cfg && cfg.settings && cfg.settings.language === 'es');
+}
+function uiText(es, en) {
+  return uiIsEs() ? es : en;
+}
+
 /** Serializa las mutaciones de mods por port para no perder cambios de state.json. */
 async function withModsLock(portId, fn) {
   const key = String(portId || '');
@@ -743,6 +751,7 @@ function updateSettings(patch) {
   if (!patch || typeof patch !== 'object') return;
   const s = cfg.settings;
   if (['dark', 'light'].includes(patch.theme)) s.theme = patch.theme;
+  if (['en', 'es'].includes(patch.language)) s.language = patch.language;
   if (typeof patch.accent === 'string' && configModule.ACCENTS.includes(patch.accent)) s.accent = patch.accent;
   if (typeof patch.minimizeOnLaunch === 'boolean') s.minimizeOnLaunch = patch.minimizeOnLaunch;
   if (typeof patch.confirmLaunch === 'boolean') s.confirmLaunch = patch.confirmLaunch;
@@ -1473,12 +1482,12 @@ function registerIpc() {
 
   handle('mods:pickLocal', async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Elegir mod para instalar',
-      buttonLabel: 'Elegir mod',
+      title: uiText('Elegir mod para instalar', 'Choose mod to install'),
+      buttonLabel: uiText('Elegir mod', 'Choose mod'),
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'Mods (ZIP, DLL, ASI, scripts, configuración)', extensions: ['zip', 'dll', 'asi', 'luau', 'lua', 'ini', 'cfg', 'json', 'txt', 'toml', 'xml', 'png', 'jpg', 'jpeg', 'webp', 'dds', 'wav', 'ogg', 'mp3', 'pak'] },
-        { name: 'Todos los archivos', extensions: ['*'] },
+        { name: uiText('Mods (ZIP, DLL, ASI, scripts, configuración)', 'Mods (ZIP, DLL, ASI, scripts, configuration)'), extensions: ['zip', 'dll', 'asi', 'luau', 'lua', 'ini', 'cfg', 'json', 'txt', 'toml', 'xml', 'png', 'jpg', 'jpeg', 'webp', 'dds', 'wav', 'ogg', 'mp3', 'pak'] },
+        { name: uiText('Todos los archivos', 'All files'), extensions: ['*'] },
       ],
     });
     if (res.canceled || !res.filePaths || !res.filePaths.length) return { ok: true, canceled: true, files: [] };
@@ -1564,9 +1573,9 @@ function registerIpc() {
   // Exportar / importar la configuración completa (copia de seguridad o migrar de PC).
   handle('config:export', async () => {
     const res = await dialog.showSaveDialog(mainWindow, {
-      title: 'Exportar configuración de Paddock',
+      title: uiText('Exportar configuración de Paddock', 'Export Paddock configuration'),
       defaultPath: path.join(app.getPath('documents'), `paddock-config-${new Date().toISOString().slice(0, 10)}.json`),
-      filters: [{ name: 'Configuración de Paddock (JSON)', extensions: ['json'] }],
+      filters: [{ name: uiText('Configuración de Paddock (JSON)', 'Paddock configuration (JSON)'), extensions: ['json'] }],
     });
     if (res.canceled || !res.filePath) return { ok: true, canceled: true };
     const payload = {
@@ -1584,8 +1593,8 @@ function registerIpc() {
       throw new Error('Detén la partida en curso antes de importar una configuración.');
     }
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Importar configuración de Paddock',
-      filters: [{ name: 'Configuración de Paddock (JSON)', extensions: ['json'] }],
+      title: uiText('Importar configuración de Paddock', 'Import Paddock configuration'),
+      filters: [{ name: uiText('Configuración de Paddock (JSON)', 'Paddock configuration (JSON)'), extensions: ['json'] }],
       properties: ['openFile'],
     });
     if (res.canceled || !res.filePaths.length) return { ok: true, canceled: true };
@@ -1697,7 +1706,7 @@ function registerIpc() {
   // Diálogos nativos ---------------------------------------------------------
   handle('dialog:pickFolder', async (payload) => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: (payload && payload.title) || 'Elige una carpeta',
+      title: (payload && payload.title) || uiText('Elige una carpeta', 'Choose a folder'),
       defaultPath: (payload && payload.defaultPath) || cfg.game.folder || ctx().portsDir || undefined,
       properties: ['openDirectory', 'createDirectory'],
     });
@@ -1707,7 +1716,7 @@ function registerIpc() {
 
   handle('dialog:gameFolder', async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Elige la carpeta del juego',
+      title: uiText('Elige la carpeta del juego', 'Choose the game folder'),
       defaultPath: cfg.game.folder || 'D:\\Games',
       properties: ['openDirectory'],
     });
@@ -1724,9 +1733,9 @@ function registerIpc() {
 
   handle('dialog:gameExe', async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Elige el ejecutable del juego',
+      title: uiText('Elige el ejecutable del juego', 'Choose the game executable'),
       defaultPath: cfg.game.exe || cfg.game.folder || 'D:\\Games',
-      filters: [{ name: 'Ejecutables', extensions: ['exe'] }],
+      filters: [{ name: uiText('Ejecutables', 'Executables'), extensions: ['exe'] }],
       properties: ['openFile'],
     });
     if (res.canceled || !res.filePaths.length) return { canceled: true };
@@ -1739,7 +1748,7 @@ function registerIpc() {
   handle('dialog:portFolder', async ({ portId }) => {
     const port = cfg.ports.find((p) => p.id === portId) || { folder: '' };
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Elige la carpeta del port',
+      title: uiText('Elige la carpeta del port', 'Choose the port folder'),
       defaultPath: port.folder || ctx().portsDir,
       properties: ['openDirectory'],
     });
@@ -1751,9 +1760,9 @@ function registerIpc() {
 
   handle('dialog:portExe', async ({ folder }) => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Elige el ejecutable del port',
+      title: uiText('Elige el ejecutable del port', 'Choose the port executable'),
       defaultPath: folder || ctx().portsDir,
-      filters: [{ name: 'Ejecutables', extensions: ['exe', 'bat', 'cmd'] }],
+      filters: [{ name: uiText('Ejecutables', 'Executables'), extensions: ['exe', 'bat', 'cmd'] }],
       properties: ['openFile'],
     });
     if (res.canceled || !res.filePaths.length) return { canceled: true };

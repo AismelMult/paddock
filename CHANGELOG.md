@@ -6,6 +6,26 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.25.0] - 2026-12-18
+
+- **Interfaz en inglés por defecto (y español disponible)**: la aplicación de
+  escritorio arranca en inglés y permite cambiar a español en **Ajustes →
+  Apariencia → Idioma** sin perder ninguna función. El idioma se guarda en
+  `config.json` (`settings.language`) y afecta a toda la interfaz: navegación,
+  catálogo (incluidas descripciones y opciones de los 22 ports), editor, mods,
+  partidas, PortWatch, Mi PC, modales, avisos, fechas/números y títulos de los
+  diálogos nativos de Windows.
+- **Traducción completa integrada**: diccionario y plantillas para cadenas
+  dinámicas en `windows/renderer/i18n-data.js` (más de 2.700 entradas y 460
+  plantillas), motor `windows/renderer/i18n.js` con observer para contenido
+  generado en vivo y selector bilingüe en Ajustes con nombres nativos
+  (*English* / *Español*).
+- **Pruebas de idioma**: test unitario del diccionario/plantillas y de que el
+  idioma por defecto es inglés; `scripts/i18n-e2e.js` comprueba con Electron
+  real el arranque en inglés, el cambio a español (recarga y persistencia) y la
+  vuelta a inglés. La suite `e2e.js` fija español para sus comprobaciones
+  históricas.
+
 ## [0.24.0] - 2026-12-17
 
 - **Desinstalar desde «Mis ports»**: las filas de ports instalados en «Mis ports»

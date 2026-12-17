@@ -185,6 +185,9 @@ async function main() {
   delete env.PADDOCK_NO_UPDATE_CHECK;
   // Perfil de Chromium/Electron propio: no choca con la app real abierta (single instance lock).
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-e2e-ud-'));
+  // La suite funcional comprueba la interfaz en español; el inglés por defecto
+  // y el cambio de idioma se cubren en scripts/i18n-e2e.js.
+  fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ settings: { language: 'es' } }), 'utf8');
   const child = spawn(ELECTRON, ['.', `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`], { cwd: APP_DIR, env, stdio: 'ignore' });
   let cdp;
   let portCount = 0;
@@ -608,8 +611,8 @@ async function main() {
 
     console.log('10) Ajustes: tema claro, y que persiste en config.json');
     await evaluate('go("settings")');
-    const settingsUi = JSON.parse(await evaluate(`JSON.stringify({ cards: document.querySelectorAll('.settings-page .st-card').length, titles: [...document.querySelectorAll('.settings-page .st-head-text h3')].map((h) => h.innerText), consoleOpts: document.querySelectorAll('.settings-page .st-console-opt').length, themeOpts: document.querySelectorAll('.settings-page .st-theme-opt').length, gameFields: Boolean(document.getElementById('game-folder') && document.getElementById('game-exe')) })`));
-    assert(settingsUi.cards >= 7 && settingsUi.consoleOpts === 2 && settingsUi.themeOpts === 2 && settingsUi.gameFields, `Ajustes está organizado en tarjetas claras (${settingsUi.titles.join(' · ')})`);
+    const settingsUi = JSON.parse(await evaluate(`JSON.stringify({ cards: document.querySelectorAll('.settings-page .st-card').length, titles: [...document.querySelectorAll('.settings-page .st-head-text h3')].map((h) => h.innerText), consoleOpts: document.querySelectorAll('.settings-page .st-console-opt').length, themeOpts: document.querySelectorAll('.settings-page [data-action="set-theme"]').length, langOpts: document.querySelectorAll('.settings-page [data-action="set-language"]').length, gameFields: Boolean(document.getElementById('game-folder') && document.getElementById('game-exe')) })`));
+    assert(settingsUi.cards >= 7 && settingsUi.consoleOpts === 2 && settingsUi.themeOpts === 2 && settingsUi.langOpts === 2 && settingsUi.gameFields, `Ajustes está organizado en tarjetas claras (${settingsUi.titles.join(' · ')})`);
     await evaluate('document.querySelector(\'[data-action="set-theme"][data-theme="light"]\').click()');
     await waitFor('document.documentElement.dataset.theme === "light"', 'tema claro aplicado');
     await shot('23-settings-light');

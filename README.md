@@ -1,12 +1,14 @@
 # Paddock
 
+**Español** · [English](README.en.md)
+
 **Launcher de ports (runners) para GTA VI: aplicación de escritorio para Windows y Linux.**
 
-Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qué port va mejor con tu PC, lo instala verificado por SHA-256, lo configura (opciones propias, lanzamiento, variables de entorno), lo actualiza, lanza la partida y protege tus partidas guardadas. Todo desde una interfaz en español, sin tocar la terminal. No incluye archivos de juego, claves ni binarios de SDK: solo orquesta software libre de terceros que tú ya podrías instalar a mano.
+Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qué port va mejor con tu PC, lo instala verificado por SHA-256, lo configura (opciones propias, lanzamiento, variables de entorno), lo actualiza, lanza la partida y protege tus partidas guardadas. Todo desde una interfaz de escritorio en **inglés por defecto** (cambiable a **español** en Ajustes → Apariencia), sin tocar la terminal. No incluye archivos de juego, claves ni binarios de SDK: solo orquesta software libre de terceros que tú ya podrías instalar a mano.
 
 ![Paddock — Inicio](docs/screenshots/home.png)
 
-**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.24.0-win-x64.zip`) · Linux (`paddock_hub-0.24.0-py3-none-any.whl`)
+**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.25.0-win-x64.zip`) · Linux (`paddock_hub-0.25.0-py3-none-any.whl`)
 
 > **Aviso legal.** Paddock no distribuye juegos, no descarga juegos, no incluye
 > claves ni evita protecciones. Los ports (runners) son proyectos de terceros con
@@ -16,6 +18,8 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 ---
 
 ## Capturas de la aplicación
+
+> Capturas de la interfaz en español. La app arranca en inglés por defecto; el idioma se cambia en **Ajustes → Apariencia → Idioma** y afecta a toda la interfaz (incluidos los diálogos nativos), fechas y números.
 
 | Inicio | Mis ports |
 |:---:|:---:|
@@ -56,7 +60,7 @@ También incluye un **núcleo para Linux** (GUI GTK4/libadwaita y CLI en Python,
 
 | | |
 |---|---|
-| Versión | 0.24.0 |
+| Versión | 0.25.0 |
 | Aplicación | **Windows x64**: launcher nativo en Electron + Node (`windows/`, sin Python; ver [docs/windows.md](docs/windows.md)) · **Linux**: GUI GTK4/libadwaita y CLI en Python ≥ 3.11 |
 | Ports | Windows: 22 ports para GTA VI · Linux: 3 runners (2 con soporte Linux declarado, 1 experimental) |
 | Descarga | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` para Windows x64 y `.whl` para Linux |
@@ -76,7 +80,7 @@ cuatro archivos y el changelog coinciden con `__version__`.
 ### Descargar (Releases)
 
 En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
-binarios listos para usar, con sus SHA-256 en `Paddock-0.24.0-SHA256SUMS.txt`:
+binarios listos para usar, con sus SHA-256 en `Paddock-0.25.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
   `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.
@@ -235,8 +239,9 @@ de escritorio propia (Electron + Node) ya empaquetada en `Paddock-win\Paddock.ex
 - **Ajustes**: rediseñado en tarjetas claras: **Juego** (estado de detección,
   carpeta/ejecutable, nombre, argumentos extra y botones para guardar, detectar
   o ver el ejecutable), **Perfil de consola por defecto** (Series S / Series X
-  explicados), **Apariencia** (temas oscuro/claro con vista previa y cuatro
-  acentos), **Al lanzar el juego** (minimizar, confirmar, cerrar), 
+  explicados), **Apariencia** (temas oscuro/claro con vista previa, cuatro
+  acentos e **idioma: English por defecto / Español**, que se guarda en
+  `config.json`), **Al lanzar el juego** (minimizar, confirmar, cerrar), 
   **Actualizaciones** (buscar al iniciar + «Buscar ahora»), **Datos y
   diagnóstico** (rutas explicadas, informe y `runners.json`), **Restablecer**
   en tarjeta aparte y **Acerca de**.
@@ -252,7 +257,8 @@ carpeta de Paddock. Detalles y desarrollo en [windows/README.md](windows/README.
 
 ```powershell
 cd windows
-npm test          # 82 pruebas del núcleo (Node)
+npm test          # 84 pruebas del núcleo (Node)
+npm run test:i18n # prueba real de inglés por defecto y cambio a español
 node scripts/e2e.js [--with-install]   # prueba real de la app con Electron
 npm run package   # empaqueta en ..\Paddock-win\Paddock.exe
 ```
@@ -502,7 +508,7 @@ paddock/
   cli.py        subcomandos
 windows/        launcher nativo para Windows (Electron + Node, sin Python)
   src/          catálogo, configuración, detección, lanzamiento, instalador y proceso principal
-  renderer/     interfaz en español (HTML/CSS/JS sin framework)
+  renderer/     interfaz bilingüe (HTML/CSS/JS sin framework; inglés por defecto, español opcional)
   test/         pruebas del núcleo con node:test
   scripts/      empaquetado, capturas y prueba de extremo a extremo
 Paddock-win/    app de Windows empaquetada (Paddock.exe, generada por npm run package)
