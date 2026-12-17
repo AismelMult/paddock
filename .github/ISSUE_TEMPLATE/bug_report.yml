@@ -1,0 +1,93 @@
+name: "🐞 Bug / Error"
+description: "Algo no funciona o la interfaz muestra un comportamiento incorrecto · Something is broken or behaves unexpectedly"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por el informe. Revisa que no haya datos personales (rutas con tu usuario, nombres reales) antes de adjuntar capturas o registros.
+        Thanks for reporting. Please remove personal data (user paths, real names) from screenshots or logs before posting.
+  - type: input
+    id: version
+    attributes:
+      label: "Versión de Paddock · Paddock version"
+      description: "Aparece abajo a la izquierda en la app o en el nombre del archivo de release · Shown at the bottom-left of the app or in the release asset name"
+      placeholder: "0.25.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Sistema · Platform"
+      options:
+        - "Windows 11 x64"
+        - "Windows 10 x64"
+        - "Linux (núcleo Python / CLI / GUI GTK)"
+        - "Otro · Other"
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: "Idioma de la interfaz · Interface language"
+      options:
+        - "English (default)"
+        - "Español"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Zona afectada · Area"
+      options:
+        - "Inicio · Home"
+        - "Mis ports · My ports"
+        - "Catálogo · Catalog"
+        - "Editor de port · Port editor"
+        - "Mods"
+        - "Mi PC · My PC"
+        - "Progreso · Progress (PortWatch)"
+        - "Partidas · Saves"
+        - "Historial · History"
+        - "Ajustes · Settings"
+        - "Instalación / actualización · Install / update"
+        - "Núcleo Linux · Linux core (CLI / GUI)"
+        - "Otro · Other"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: "Qué ocurre · What happened"
+      description: "Describe el fallo y, si puedes, adjunta captura. · Describe the bug and add a screenshot if possible."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Pasos para reproducirlo · Steps to reproduce"
+      placeholder: "1. Abrir ... · Open ...\n2. Pulsar ... · Click ...\n3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "Resultado esperado · Expected result"
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: "Diagnóstico, logs o hardware · Diagnostics, logs or hardware"
+      description: "Opcional: informe saneado (Ajustes → Exportar informe de diagnóstico), versión de GPU/CPU, salida relevante. · Optional: sanitized report (Settings → Export diagnostic report), GPU/CPU, relevant output."
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "Comprobaciones · Checks"
+      options:
+        - label: "He probado la última versión publicada · I tested the latest published release"
+          required: true
+        - label: "No incluyo archivos de juego, claves ni datos personales · I did not include game files, keys or personal data"
+          required: true

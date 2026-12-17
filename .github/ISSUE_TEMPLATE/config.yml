@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "📖 Documentación y descarga · Docs & download"
+    url: "https://github.com/AismelMult/paddock#readme"
+    about: "README (español e inglés), guía de Windows y última release · README (Spanish & English), Windows guide and latest release"
+  - name: "🪟 Documentación de la app de Windows · Windows app docs"
+    url: "https://github.com/AismelMult/paddock/blob/main/docs/windows.md"
+    about: "Detalles técnicos de la aplicación de escritorio · Technical details of the desktop app"
+  - name: "🤝 Cómo contribuir · Contributing guide"
+    url: "https://github.com/AismelMult/paddock/blob/main/CONTRIBUTING.md"
+    about: "Guía bilingüe para issues y pull requests · Bilingual guide for issues and pull requests"

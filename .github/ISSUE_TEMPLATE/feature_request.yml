@@ -1,0 +1,49 @@
+name: "💡 Mejora / Feature request"
+description: "Sugiere una función o una mejora de la app · Suggest a feature or improvement"
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cuéntanos qué problema quieres resolver; la solución propuesta es solo una idea.
+        Tell us what problem you want to solve; the proposed solution is just one option.
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Problema o necesidad · Problem or need"
+      description: "¿Qué te cuesta hacer hoy en Paddock o qué echas en falta? · What is hard to do in Paddock today, or what is missing?"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Propuesta · Proposal"
+      description: "Cómo te gustaría que funcionara · How you would like it to work"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternativas que has probado · Alternatives you tried"
+  - type: dropdown
+    id: scope
+    attributes:
+      label: "Ámbito · Scope"
+      options:
+        - "Aplicación de escritorio (Windows) · Desktop app (Windows)"
+        - "Núcleo Linux · Linux core (CLI / GUI)"
+        - "Documentación / README"
+        - "Interfaz / idioma · UI / language"
+        - "Otro · Other"
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: "Reglas del proyecto · Project rules"
+      options:
+        - label: "La propuesta no incluye archivos de juego, claves, piratería ni evasión de protecciones · The proposal does not involve game files, keys, piracy or DRM circumvention"
+          required: true
+        - label: "He leído CONTRIBUTING.md · I read CONTRIBUTING.md"
+          required: true

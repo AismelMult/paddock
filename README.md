@@ -1,5 +1,11 @@
 # Paddock
 
+[![Release](https://img.shields.io/github/v/release/AismelMult/paddock?label=release&color=ff2d87)](https://github.com/AismelMult/paddock/releases/latest)
+[![CI](https://github.com/AismelMult/paddock/actions/workflows/ci.yml/badge.svg)](https://github.com/AismelMult/paddock/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux-6f42c1.svg)](#instalación)
+[![Languages](https://img.shields.io/badge/languages-English%20%7C%20Espa%C3%B1ol-2ea44f.svg)](#capturas-de-la-aplicación)
+
 **Español** · [English](README.en.md)
 
 **Launcher de ports (runners) para GTA VI: aplicación de escritorio para Windows y Linux.**
@@ -552,7 +558,10 @@ Issues y PRs bienvenidos, sobre todo:
 
 - entradas de catálogo con SHA-256 verificado,
 - informes de "en mi GPU/escritorio funciona / no funciona",
-- correcciones de detección de hardware en distros no-Arch.
+- correcciones de detección de hardware en distros no-Arch,
+- traducciones y mejoras de la interfaz.
+
+Guía completa (bilingüe) en **[CONTRIBUTING.md](CONTRIBUTING.md)**. Plantillas de issue y PR en `.github/`.
 
 Pruebas:
 

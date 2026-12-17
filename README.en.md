@@ -1,5 +1,11 @@
 # Paddock
 
+[![Release](https://img.shields.io/github/v/release/AismelMult/paddock?label=release&color=ff2d87)](https://github.com/AismelMult/paddock/releases/latest)
+[![CI](https://github.com/AismelMult/paddock/actions/workflows/ci.yml/badge.svg)](https://github.com/AismelMult/paddock/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux-6f42c1.svg)](#installation)
+[![Languages](https://img.shields.io/badge/languages-English%20%7C%20Espa%C3%B1ol-2ea44f.svg)](#app-screenshots)
+
 [Español](README.md) · **English**
 
 **Port (runner) launcher for GTA VI: desktop app for Windows and Linux.**
@@ -536,7 +542,10 @@ Issues and PRs welcome, especially:
 
 - catalog entries with verified SHA-256 hashes,
 - "works / does not work on my GPU/desktop" reports,
-- hardware detection fixes on non-Arch distros.
+- hardware detection fixes on non-Arch distros,
+- UI translations and wording improvements.
+
+Full (bilingual) guide in **[CONTRIBUTING.md](CONTRIBUTING.md)**. Issue and PR templates live in `.github/`.
 
 Tests:
 
