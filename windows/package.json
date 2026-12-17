@@ -9,7 +9,7 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/",
+    "test": "node --test test/backend.test.js",
     "package": "node scripts/package.js"
   },
   "devDependencies": {
