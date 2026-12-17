@@ -1081,7 +1081,15 @@ function runPowerShell(script, extraEnv, timeoutMs = 90000) {
       maxBuffer: 4 * 1024 * 1024,
     }, (err, stdout, stderr) => {
       if (err) {
-        const detail = String(stderr || stdout || '').trim().split(/\r?\n/).slice(-2).join(' ');
+        // La salida de error de PowerShell puede venir como CLIXML (progreso +
+        // error): se extrae solo el mensaje real.
+        const raw = `${String(stderr || '')}\n${String(stdout || '')}`;
+        const parts = [...raw.matchAll(/<S S="Error">([\s\S]*?)<\/S>/g)]
+          .map((m) => m[1].replace(/_x000D__x000A_/g, ' ').replace(/_x000A_/g, ' ').replace(/_x000D_/g, ' ').trim())
+          .filter(Boolean);
+        const detail = parts.length
+          ? parts.join(' ').replace(/\s+/g, ' ').slice(0, 500)
+          : raw.replace(/#< CLIXML[\s\S]*$/g, '').trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 500);
         reject(new Error(detail || err.message));
         return;
       }
@@ -1172,7 +1180,8 @@ async function extractZip(zipPath, destDir, expectedEntries) {
   fs.mkdirSync(destDir, { recursive: true });
   const script = `
 $ErrorActionPreference = 'Stop'
-Expand-Archive -LiteralPath $env:PADDOCK_ZIP -DestinationPath $env:PADDOCK_ZIP_DEST -Force
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::ExtractToDirectory($env:PADDOCK_ZIP, $env:PADDOCK_ZIP_DEST)
 `;
   try {
     await runPowerShell(script, { PADDOCK_ZIP: zipPath, PADDOCK_ZIP_DEST: destDir }, 120000);
