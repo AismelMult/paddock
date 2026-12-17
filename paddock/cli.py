@@ -15,12 +15,12 @@ from .detect import detect
 from .health import checks
 from .install import (install, installed_info, list_installed, uninstall, verify)
 from .launch import (build_command, build_game_args, launch, launch_log_path,
-                     missing_requires, runner_options, spawn)
+                     missing_requires, runner_options)
 from .model import Hardware, Runner
 from .recommend import rank
 from .registry import load_registry
 from .saves import backup, data_paths, list_backups, prune_backups, restore, transfer
-from .util import (PaddockError, backups_dir, confirm, human_size, log, warn)
+from .util import PaddockError, backups_dir, confirm, human_size, warn
 
 LEGAL = (
     "Paddock ships no game files, keys or SDK binaries. Runners are third-party\n"
@@ -94,10 +94,10 @@ def cmd_detect(args, runners) -> int:
 def cmd_list(args, runners) -> int:
     installed = list_installed()
     running = {run.record.runner_id for run in runtime.active_runs()}
+    ordered = [r for r in sorted(runners.values(), key=lambda r: (r.support != "supported", r.name.lower()))
+               if not (args.installed and r.id not in installed)]
     rows = []
-    for runner in sorted(runners.values(), key=lambda r: (r.support != "supported", r.name.lower())):
-        if args.installed and runner.id not in installed:
-            continue
+    for runner in ordered:
         state = installed[runner.id].version if runner.id in installed else "-"
         if runner.id in running:
             state += " (en ejecución)"
@@ -110,7 +110,7 @@ def cmd_list(args, runners) -> int:
                  "vendors": list(r.vendors), "vram_min_gb": r.vram_min_gb,
                  "installed": installed.get(r.id).version if r.id in installed else None,
                  "running": r.id in running}
-                for r in runners.values()
+                for r in ordered
             ]
         }, indent=2, ensure_ascii=False))
         return 0
@@ -169,8 +169,15 @@ def cmd_uninstall(args, runners) -> int:
 
 
 def _has_game_path(extra: list[str]) -> bool:
-    return any(not arg.startswith("-") and Path(arg).expanduser().is_file()
-               for arg in extra)
+    # Solo cuenta un ejecutable (.exe): cualquier otro archivo suelto en los
+    # argumentos (p. ej. --config /home/x/settings.ini) no es la ruta del juego.
+    for arg in extra:
+        if arg.startswith("-"):
+            continue
+        candidate = Path(arg).expanduser()
+        if candidate.suffix.lower() == ".exe" and candidate.is_file():
+            return True
+    return False
 
 
 def cmd_play(args, runners) -> int:
@@ -181,7 +188,7 @@ def cmd_play(args, runners) -> int:
 
     extra = list(args.extra)
     if args.game:
-        game = Path(args.game).expanduser()
+        game = Path(args.game).expanduser().resolve()
         if not game.is_file():
             raise PaddockError(f"no existe: {game}")
         settings.set_game_path(runner.id, game)
@@ -193,7 +200,7 @@ def cmd_play(args, runners) -> int:
         elif not args.dry_run and sys.stdin.isatty():
             answer = input("Ruta del ejecutable del juego: ").strip()
             if answer:
-                game = Path(answer).expanduser()
+                game = Path(answer).expanduser().resolve()
                 if not game.is_file():
                     raise PaddockError(f"no existe: {game}")
                 settings.set_game_path(runner.id, game)
@@ -324,9 +331,11 @@ def cmd_update(args, runners) -> int:
                   f"(upstream, {release.asset})")
         return 0
     for runner, current in pending:
+        _ensure_license(runner, False, bool(getattr(args, "yes", False)))
         print(f"Actualizando {runner.id}: {current.version} -> {runner.release.tag or 'latest'}")
         install(runner, force=True)
     for runner, release in upstream_pending:
+        _ensure_license(runner, False, bool(getattr(args, "yes", False)))
         print(f"Actualizando {runner.id}: {runner.release.tag or 'latest'} -> {release.tag} (upstream)")
         updated, _release = upstream.apply_upstream(runner, release)
         install(updated, force=True)
@@ -374,6 +383,8 @@ def cmd_saves(args, runners) -> int:
         return 0
     if args.action == "prune":
         keep = 5 if args.keep is None else args.keep
+        if keep < 0:
+            raise PaddockError("--keep debe ser 0 o mayor (0 = borrar todas las copias)")
         archives = list_backups(runner.id)
         doomed = archives[:-keep] if keep > 0 else archives
         if not doomed:
@@ -399,6 +410,11 @@ def cmd_saves(args, runners) -> int:
         destination, copied = transfer(runner, target)
         print(f"Transferidos {copied} archivo(s) a {destination}")
         return 0
+    if not confirm(f"¿Restaurar {runner.name} desde "
+                   f"{args.file or 'la última copia'}, sobrescribiendo los datos actuales "
+                   "(se guarda una copia previa)?", args.yes):
+        print("Cancelado.")
+        return 1
     archive = restore(runner, Path(args.file).expanduser() if args.file else None)
     print(f"Restaurado desde: {archive}")
     return 0
@@ -464,7 +480,7 @@ def _print_game(game: games.Game) -> None:
 
 
 def _resolve_game_runner(game: games.Game, runners: dict[str, Runner],
-                         requested: str | None) -> Runner:
+                         requested: str | None = None) -> Runner:
     runner_id = requested or game.runner
     if runner_id:
         runner = _get(runners, runner_id)
@@ -502,6 +518,12 @@ def cmd_games(args, runners) -> int:
         return 0
 
     if action == "add":
+        if args.runner:
+            chosen = _get(runners, args.runner)
+            if args.console and chosen.consoles and args.console not in chosen.consoles:
+                raise PaddockError(
+                    f"{chosen.id}: consola desconocida {args.console!r} "
+                    f"(válidas: {', '.join(chosen.consoles)})")
         game = games.add_game(
             args.path, exe=args.exe, name=args.name, runner=args.runner,
             console=args.console)
@@ -552,25 +574,31 @@ def cmd_games(args, runners) -> int:
 
     if action == "play":
         game = games.get_game(args.id)
-        if args.runner:
-            _get(runners, args.runner)
-            game = games.update_game(game.id, runner=args.runner)
-        runner = _resolve_game_runner(game, runners, None)
+        requested = args.runner
+        if requested:
+            _get(runners, requested)
+        # Se resuelve y valida todo ANTES de guardar: así un --runner no
+        # instalado o una consola inválida no dejan cambios a medias.
+        runner = _resolve_game_runner(game, runners, requested)
         info = installed_info(runner.id)
         assert info is not None
+        changes: dict = {}
+        if requested:
+            changes["runner"] = requested
+        console = game.console
         if args.console is not None:
             console = None if args.console == "none" else args.console
             if console and runner.consoles and console not in runner.consoles:
                 raise PaddockError(
                     f"{runner.id}: consola desconocida {console!r} "
                     f"(válidas: {', '.join(runner.consoles)})")
-            game = games.update_game(game.id, console=console)
-        if game.runner is None:
-            game = games.update_game(game.id, runner=runner.id)
+            changes["console"] = console
+        if changes:
+            game = games.update_game(game.id, **changes)
         extra = list(game.args) + list(args.extra)
         argv_args = build_game_args(
             runner, exe=game.exe if runner.game_arg else None,
-            console=game.console if runner.console_arg else None, extra=extra)
+            console=console if runner.console_arg else None, extra=extra)
         game_env = dict(game.env)
         if args.dry_run:
             print(f"juego:  {game.name} ({game.id})")
@@ -758,7 +786,7 @@ def cmd_setup(args, runners) -> int:
         game = games.get_game(args.game)
         exe = game.exe
     elif args.exe:
-        exe = Path(args.exe).expanduser()
+        exe = Path(args.exe).expanduser().resolve()
         if not exe.is_file():
             raise PaddockError(f"no existe: {exe}")
     else:
@@ -857,7 +885,7 @@ def cmd_stop(args, runners) -> int:
             print("No hay ningún runner en ejecución.")
             return 0
         stopped = sum(1 for run in runs if runtime.stop_run(run))
-    print(f"Detenido(s) {stopped} proceso(s).")
+    print(f"Detenida(s) {stopped} sesión(es) en ejecución.")
     return 0
 
 
@@ -902,6 +930,9 @@ def cmd_tool(args, runners) -> int:
         if "=" not in item:
             raise PaddockError(f"variable de entorno inválida: {item!r} (usa CLAVE=VALOR)")
         key, value = item.split("=", 1)
+        key = key.strip()
+        if not games.ENV_KEY_RE.match(key):
+            raise PaddockError(f"nombre de variable de entorno inválido: {key!r}")
         if value == "":
             env.pop(key, None)
         else:
@@ -917,12 +948,9 @@ def cmd_tool(args, runners) -> int:
     return 0
 
 
-def _get(runners: dict[str, Runner], runner_id: str, allow_unknown: bool = False) -> Runner:
+def _get(runners: dict[str, Runner], runner_id: str) -> Runner:
     if runner_id in runners:
         return runners[runner_id]
-    if allow_unknown:
-        return Runner(id=runner_id, name=runner_id, summary="", home="", license="unknown",
-                      release=None)  # type: ignore[arg-type]
     known = ", ".join(sorted(runners))
     raise PaddockError(f"runner desconocido: {runner_id}\nconocidos: {known}")
 

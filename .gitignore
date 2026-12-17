@@ -6,3 +6,16 @@ dist/
 .venv/
 *.tar.gz
 !tests/**/*.tar.gz
+
+# App de Windows (Electron)
+windows/node_modules/
+windows/out/
+windows/.shots/
+windows/.shots-real/
+windows/.icon-preview.png
+windows/.icon-error.txt
+Paddock-win/
+Paddock.lnk
+# Solo la carpeta ports/ de la raíz (ahí se descargan los ports). Con «ports/» a
+# secas también se ignoraban los iconos de windows/assets/ports/.
+/ports/

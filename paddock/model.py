@@ -86,10 +86,6 @@ class Installed:
     files: dict[str, str]
     installed_at: str
 
-    @property
-    def executable(self) -> Path | None:
-        return None
-
 
 @dataclass
 class Hardware:

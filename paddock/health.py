@@ -59,8 +59,15 @@ def checks(hardware: Hardware, runners: dict[str, Runner]) -> list[Check]:
     except ImportError:
         result.append(Check(False, "tkinter no disponible: sudo pacman -S tk"))
 
-    base = data_root().parent
-    free = shutil.disk_usage(base).free if base.exists() else 0
+    # Si data_root() aún no existe (instalación nueva con XDG_DATA_HOME
+    # personalizado), se mide el primer ancestro que sí existe, no 0 B.
+    probe_dir = data_root().parent
+    while not probe_dir.exists() and probe_dir.parent != probe_dir:
+        probe_dir = probe_dir.parent
+    try:
+        free = shutil.disk_usage(probe_dir).free if probe_dir.exists() else 0
+    except OSError:
+        free = 0
     result.append(Check(free > 5 * 1024 ** 3,
                         f"espacio libre en datos: {human_size(free)}"))
 

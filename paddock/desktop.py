@@ -26,6 +26,21 @@ def icon_target() -> Path:
     return xdg_data_home() / "icons" / "hicolor" / "scalable" / "apps" / ICON_NAME
 
 
+def _desktop_exec(args: list[str]) -> str:
+    """Línea Exec= segura según la especificación Desktop Entry (rutas con espacios, %, etc.)."""
+    reserved = set(' \t\n"\'\\><~|&;$*?#()`')
+    parts = []
+    for raw in args:
+        text = str(raw).replace("%", "%%")
+        if text and not any(ch in reserved for ch in text):
+            parts.append(text)
+            continue
+        escaped = (text.replace("\\", "\\\\").replace('"', '\\"')
+                   .replace("`", "\\`").replace("$", "\\$"))
+        parts.append(f'"{escaped}"')
+    return " ".join(parts)
+
+
 def install() -> tuple[Path, Path]:
     source_desktop = DATA_DIR / DESKTOP_NAME
     source_icon = DATA_DIR / "icons" / "hicolor" / "scalable" / "apps" / ICON_NAME
@@ -36,7 +51,7 @@ def install() -> tuple[Path, Path]:
     lines = []
     for line in source_desktop.read_text(encoding="utf-8").splitlines():
         if line.startswith("Exec="):
-            line = f"Exec={executable} gui"
+            line = f"Exec={_desktop_exec([executable, 'gui'])}"
         lines.append(line)
 
     targets = (desktop_target(), icon_target())
@@ -85,7 +100,7 @@ def install_game_shortcut(game) -> Path:
         "Version=1.0",
         f"Name={name}",
         "Comment=Lanzar con Paddock",
-        f"Exec={executable} games play {game.id}",
+        f"Exec={_desktop_exec([executable, 'games', 'play', game.id])}",
         f"Icon={icon}",
         "Terminal=false",
         "Categories=Game;",

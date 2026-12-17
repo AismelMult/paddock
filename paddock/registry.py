@@ -19,6 +19,10 @@ from .util import PaddockError, config_root, require
 SCHEMA_VERSION = 1
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+# El tag se usa como nombre de carpeta (runners/<id>/<tag>) y el asset como
+# nombre de archivo en la caché: nada de separadores, «..» ni unidades.
+_TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
+_ASSET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
 
 BUNDLED = Path(__file__).parent / "data" / "catalog.toml"
 
@@ -48,7 +52,7 @@ def load_registry(paths: list[Path] | None = None) -> dict[str, Runner]:
 def _load_file(path: Path) -> list[Runner]:
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise PaddockError(f"{path}: cannot read catalog: {exc}") from exc
     return parse_catalog_text(text, path)
 
@@ -83,10 +87,15 @@ def _parse_runner(entry: Any, path: Path) -> Runner:
     require(provider in {"github", "url"}, f"{what}: unknown provider {provider!r}")
     asset = str(release_doc.get("asset", ""))
     require(bool(asset), f"{what}: release.asset is required")
+    require(bool(_ASSET_RE.fullmatch(asset)) and ".." not in asset,
+            f"{what}: release.asset must be a plain file name")
     sha256 = str(release_doc.get("sha256", "")).lower()
     require(bool(_SHA_RE.match(sha256)), f"{what}: release.sha256 must be 64 hex chars")
     repo = release_doc.get("repo")
     tag = release_doc.get("tag")
+    if tag is not None and str(tag) != "":
+        require(bool(_TAG_RE.fullmatch(str(tag))) and ".." not in str(tag),
+                f"{what}: release.tag must be a safe folder name")
     if provider == "github":
         require(bool(repo), f"{what}: release.repo is required for github")
     else:

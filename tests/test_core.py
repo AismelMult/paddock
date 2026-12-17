@@ -688,13 +688,21 @@ class VersionTests(unittest.TestCase):
         match = re.search(r"^pkgver=([0-9.]+)$", pkgbuild, re.MULTILINE)
         self.assertIsNotNone(match)
         self.assertEqual(match.group(1), __version__)
+        # pkgver() también debe generar la versión actual (antes seguía en 0.7.0).
+        fn = re.search(r"^pkgver\(\) \{.*?printf '([0-9.]+)\.r%s\.g%s'",
+                       pkgbuild, re.MULTILINE | re.DOTALL)
+        self.assertIsNotNone(fn)
+        self.assertEqual(fn.group(1), __version__)
+        import json
+        win_pkg = json.loads((root / "windows" / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(win_pkg["version"], __version__)
         readme = (root / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"| Versión | {__version__} |", readme)
         changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertIn(f"## [{__version__}]", changelog)
 
 
-class HealthTests(unittest.TestCase):
+class HealthTests(TempEnv):
     def test_recent_proton_check(self) -> None:
         def proton_check(protons: list[str]):
             hardware = Hardware(gpu_vendor="nvidia", vram_gb=16, protons=protons)

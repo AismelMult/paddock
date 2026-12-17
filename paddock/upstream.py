@@ -20,9 +20,9 @@ from pathlib import Path
 
 from . import registry, settings
 from .model import Runner
-from .util import PaddockError, cache_root, config_root, human_size, log, require, sha256_file
+from .util import USER_AGENT, PaddockError, cache_root, config_root, human_size, log, require, sha256_file
 
-_UA = {"User-Agent": "paddock-hub/0.1 (+https://github.com/paddock-hub/paddock)"}
+_UA = {"User-Agent": USER_AGENT}
 _CHUNK = 1 << 20
 
 
@@ -47,6 +47,16 @@ def pins_path() -> Path:
 
 def fetch_catalog(url: str | None = None, timeout: float = 20.0) -> tuple[str, list[Runner]]:
     url = url or settings.catalog_url()
+    # También se admite una ruta de archivo local (la ayuda de `catalog update`
+    # dice «URL o archivo del catálogo»).
+    if not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", url):
+        local = Path(url).expanduser()
+        if local.is_file():
+            try:
+                text = local.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise PaddockError(f"no se pudo leer el catálogo ({local}): {exc}") from exc
+            return text, registry.parse_catalog_text(text, local)
     request = urllib.request.Request(url, headers=_UA)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -99,7 +109,6 @@ def _version_key(tag: str) -> tuple:
         if part.isdigit():
             key.append((1, int(part)))
         else:
-            match = re.match(r"^(\d*)(.*)$", part)
             key.append((0, part))
     return tuple(key)
 
@@ -182,7 +191,13 @@ def _toml_value(value) -> str:
     if isinstance(value, (list, tuple)):
         return "[" + ", ".join(_toml_value(v) for v in value) + "]"
     if isinstance(value, dict):
-        return "{ " + ", ".join(f"{k} = {_toml_value(v)}" for k, v in value.items()) + " }"
+        parts = []
+        for k, v in value.items():
+            key = str(k)
+            if not re.match(r"^[A-Za-z0-9_-]+$", key):
+                key = json.dumps(key, ensure_ascii=False)
+            parts.append(f"{key} = {_toml_value(v)}")
+        return "{ " + ", ".join(parts) + " }"
     raise TypeError(f"cannot serialise {type(value).__name__}")
 
 
@@ -266,40 +281,51 @@ def read_pins() -> dict[str, Runner]:
     target = pins_path()
     if not target.is_file():
         return {}
-    return {r.id: r for r in registry.parse_catalog_text(
-        target.read_text(encoding="utf-8"), target)}
+    try:
+        text = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise PaddockError(f"{target}: {exc}") from exc
+    return {r.id: r for r in registry.parse_catalog_text(text, target)}
 
 
 def _download_unverified(url: str, asset: str, progress=None) -> tuple[Path, str]:
     """Download to a temporary cache file and compute its SHA-256."""
     directory = cache_root() / "downloads"
     directory.mkdir(parents=True, exist_ok=True)
-    handle = tempfile.NamedTemporaryFile(
-        "wb", dir=directory, prefix=".pending-", suffix="-" + re.sub(r"[^A-Za-z0-9._-]", "_", asset),
-        delete=False)
-    partial = Path(handle.name)
+    suffix = "-" + re.sub(r"[^A-Za-z0-9._-]", "_", asset)
     request = urllib.request.Request(url, headers=_UA)
+    partial: Path | None = None
     try:
-        with request, urllib.request.urlopen(request, timeout=60) as response, handle:
-            total = int(response.headers.get("Content-Length") or 0)
-            seen = 0
-            next_mark = 16 << 20
-            while block := response.read(_CHUNK):
-                handle.write(block)
-                seen += len(block)
-                if progress is not None and seen >= next_mark:
-                    progress(f"descargando {human_size(seen)}"
-                             + (f" / {human_size(total)}" if total else ""))
-                    next_mark += 16 << 20
-                elif progress is not None and total and next_mark == 16 << 20 and seen > (1 << 20):
-                    progress(f"descargando {human_size(seen)} / {human_size(total)}")
-                    next_mark += 64 << 20
-    except (urllib.error.URLError, OSError) as exc:
-        partial.unlink(missing_ok=True)
+        with urllib.request.urlopen(request, timeout=60) as response:
+            handle = tempfile.NamedTemporaryFile(
+                "wb", dir=directory, prefix=".pending-", suffix=suffix, delete=False)
+            partial = Path(handle.name)
+            with handle:
+                total = int(response.headers.get("Content-Length") or 0)
+                seen = 0
+                next_mark = 16 << 20
+                while block := response.read(_CHUNK):
+                    handle.write(block)
+                    seen += len(block)
+                    if progress is not None and seen >= next_mark:
+                        progress(f"descargando {human_size(seen)}"
+                                 + (f" / {human_size(total)}" if total else ""))
+                        next_mark += 16 << 20
+                    elif progress is not None and total and next_mark == 16 << 20 and seen > (1 << 20):
+                        progress(f"descargando {human_size(seen)} / {human_size(total)}")
+                        next_mark += 64 << 20
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        if partial is not None:
+            partial.unlink(missing_ok=True)
         raise PaddockError(f"descarga fallida: {exc}") from exc
-    digest = sha256_file(partial)
-    target = directory / f"{digest[:16]}-{asset}"
-    partial.replace(target)
+    assert partial is not None
+    try:
+        digest = sha256_file(partial)
+        target = directory / f"{digest[:16]}-{asset}"
+        partial.replace(target)
+    except OSError as exc:
+        partial.unlink(missing_ok=True)
+        raise PaddockError(f"no se pudo guardar la descarga: {exc}") from exc
     return target, digest
 
 
@@ -319,8 +345,6 @@ def apply_upstream(runner: Runner, release: UpstreamRelease | None = None,
     new_release = replace(
         runner.release, tag=release.tag, asset=release.asset, sha256=digest,
         provider="github", url=None if runner.release.provider == "github" else runner.release.url)
-    if runner.release.provider == "github":
-        new_release = replace(new_release, provider="github")
     updated = replace(runner, release=new_release)
     pins = read_pins()
     pins[runner.id] = updated

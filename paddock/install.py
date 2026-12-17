@@ -24,10 +24,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .model import Installed, Runner
-from .util import (PaddockError, cache_root, human_size, is_relative_to, log,
-                   require, runners_dir, sha256_file)
+from .util import (USER_AGENT, PaddockError, cache_root, human_size,
+                   is_relative_to, log, require, runners_dir, sha256_file)
 
-_UA = {"User-Agent": "paddock-hub/0.1 (+https://github.com/paddock-hub/paddock)"}
+_UA = {"User-Agent": USER_AGENT}
 _CHUNK = 1 << 20
 
 
@@ -41,16 +41,19 @@ def installed_info(runner_id: str) -> Installed | None:
         return None
     try:
         doc = json.loads(marker.read_text(encoding="utf-8"))
+        if not isinstance(doc, dict):
+            raise ValueError("installed.json is not an object")
+        files = doc.get("files", {})
         return Installed(
-            runner_id=doc["runner"],
-            version=doc["version"],
-            asset=doc["asset"],
-            sha256=doc["sha256"],
+            runner_id=str(doc["runner"]),
+            version=str(doc["version"]),
+            asset=str(doc["asset"]),
+            sha256=str(doc["sha256"]),
             path=marker.parent.resolve(),
-            files=dict(doc.get("files", {})),
-            installed_at=doc.get("installed_at", ""),
+            files={str(k): str(v) for k, v in dict(files).items()},
+            installed_at=str(doc.get("installed_at", "")),
         )
-    except (OSError, KeyError, json.JSONDecodeError) as exc:
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise PaddockError(f"{runner_id}: broken install (installed.json): {exc}") from exc
 
 
@@ -62,7 +65,12 @@ def list_installed() -> dict[str, Installed]:
     for entry in sorted(root.iterdir()):
         if not entry.is_dir():
             continue
-        info = installed_info(entry.name)
+        try:
+            info = installed_info(entry.name)
+        except PaddockError:
+            # Una instalación con installed.json roto no debe tumbar list/doctor/
+            # status/report; se omite y el resto sigue funcionando.
+            continue
         if info is not None:
             result[entry.name] = info
     return result
@@ -78,14 +86,19 @@ def _github_asset_url(runner: Runner) -> str:
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             document = json.load(response)
-    except (urllib.error.URLError, json.JSONDecodeError, OSError):
+    except (urllib.error.URLError, json.JSONDecodeError, OSError, UnicodeDecodeError, ValueError):
         return runner.asset_url()
-    for asset in document.get("assets", []):
-        if asset.get("name") == release.asset:
-            return asset["browser_download_url"]
+    assets = document.get("assets", []) if isinstance(document, dict) else []
+    if not isinstance(assets, list):
+        assets = []
+    for asset in assets:
+        if isinstance(asset, dict) and asset.get("name") == release.asset:
+            url = asset.get("browser_download_url")
+            if url:
+                return str(url)
     raise PaddockError(
         f"{runner.id}: the release has no asset named {release.asset!r} "
-        f"(available: {', '.join(a.get('name', '?') for a in document.get('assets', []))})"
+        f"(available: {', '.join(str(a.get('name', '?')) for a in assets if isinstance(a, dict))})"
     )
 
 
@@ -109,7 +122,10 @@ def download(url: str, expected_sha: str, asset: str, progress=None) -> Path:
     _report(progress, f"descargando {asset}…")
     try:
         with urllib.request.urlopen(request, timeout=60) as response, open(partial, "wb") as handle:
-            total = int(response.headers.get("Content-Length") or 0)
+            try:
+                total = int(response.headers.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                total = 0
             seen = 0
             next_mark = 16 << 20
             while block := response.read(_CHUNK):
@@ -120,7 +136,7 @@ def download(url: str, expected_sha: str, asset: str, progress=None) -> Path:
                     log(f"    {line}")
                     _report(progress, f"descargando {asset}: {line}")
                     next_mark += 64 << 20 if seen < (1 << 30) else 256 << 20
-    except urllib.error.URLError as exc:
+    except (urllib.error.URLError, OSError, ValueError) as exc:
         partial.unlink(missing_ok=True)
         raise PaddockError(f"download failed: {exc}") from exc
 
@@ -134,6 +150,16 @@ def download(url: str, expected_sha: str, asset: str, progress=None) -> Path:
         )
     partial.replace(target)
     return target
+
+
+def _check_version_name(version: str, root: Path) -> None:
+    """El tag se usa como carpeta bajo runners/<id>/: debe ser un nombre simple."""
+    if (not version or version in (".", "..") or "/" in version or "\\" in version
+            or ".." in version or Path(version).name != version):
+        raise PaddockError(f"unsafe release tag used as folder name: {version!r}")
+    final = root / version
+    if final.parent != root or not is_relative_to(final.resolve(), root.resolve()):
+        raise PaddockError(f"unsafe release tag used as folder name: {version!r}")
 
 
 def _safe_target(base: Path, name: str) -> Path:
@@ -203,7 +229,13 @@ def _extract(archive: Path, dest: Path, strip: int) -> dict[str, str]:
 
 def install(runner: Runner, force: bool = False, progress=None) -> Installed:
     require(runner.installable, f"{runner.id}: release is not pinnable")
-    current = installed_info(runner.id)
+    try:
+        current = installed_info(runner.id)
+    except PaddockError:
+        # Con --force se puede reparar una instalación con installed.json roto.
+        if not force:
+            raise
+        current = None
     version = runner.release.tag or "latest"
     if current and current.version == version and not force:
         log(f"{runner.id} {version} is already installed")
@@ -216,6 +248,7 @@ def install(runner: Runner, force: bool = False, progress=None) -> Installed:
 
     root = runner_root(runner.id)
     root.mkdir(parents=True, exist_ok=True)
+    _check_version_name(version, root)
     staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=root))
     try:
         log("  extracting")
@@ -239,12 +272,25 @@ def install(runner: Runner, force: bool = False, progress=None) -> Installed:
             json.dumps(marker, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
         final = root / version
+        # Sustitución segura: se aparta la versión anterior (si existe) y solo
+        # entonces se publica la nueva; si el rename falla se restaura.
+        old: Path | None = None
         if final.exists():
-            shutil.rmtree(final)
-        staging.rename(final)
+            old = root / f".old-{version}-{os.getpid()}"
+            if old.exists():
+                shutil.rmtree(old)
+            final.rename(old)
+        try:
+            staging.rename(final)
+        except OSError:
+            if old is not None:
+                old.rename(final)
+            raise
         staging = None  # type: ignore[assignment]
+        if old is not None:
+            shutil.rmtree(old, ignore_errors=True)
 
-        link = root / ".current.new"
+        link = root / f".current-{os.getpid()}-{datetime.now().strftime('%H%M%S%f')}"
         link.unlink(missing_ok=True)
         link.symlink_to(version, target_is_directory=True)
         os.replace(link, root / "current")

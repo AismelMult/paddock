@@ -110,12 +110,26 @@ def _load() -> list[Game]:
     if not path.is_file():
         return []
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    try:
+        document = json.loads(raw)
+    except (json.JSONDecodeError, ValueError):
+        # Biblioteca corrupta: se aparta para no pisarla en el siguiente guardado.
+        try:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+            path.replace(path.with_name(f"{path.name}.corrupt-{stamp}"))
+        except OSError:
+            pass
         return []
     entries = document.get("games", []) if isinstance(document, dict) else []
+    if not isinstance(entries, list):
+        return []
     games = []
     for entry in entries:
+        if not isinstance(entry, dict):
+            continue
         try:
             games.append(Game.from_dict(entry))
         except (KeyError, TypeError, ValueError):
@@ -179,11 +193,20 @@ def find_executable(folder: Path) -> Path | None:
     folder = Path(folder)
     if folder.is_file():
         return folder.resolve()
+
+    def _exes(directory: Path) -> list[Path]:
+        # Sin glob("*.exe"): en Linux es sensible a mayúsculas y *.EXE se perdía.
+        try:
+            return sorted(p for p in directory.iterdir()
+                          if p.is_file() and p.suffix.lower() == ".exe")
+        except OSError:
+            return []
+
     pools: list[list[Path]] = []
     game_dir = folder / "game"
     if game_dir.is_dir():
-        pools.append(sorted(game_dir.glob("*.exe")))
-    pools.append(sorted(p for p in folder.glob("*.exe") if p.is_file()))
+        pools.append(_exes(game_dir))
+    pools.append(_exes(folder))
 
     def score(path: Path) -> tuple:
         name = path.stem.lower()

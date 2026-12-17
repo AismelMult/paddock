@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import re
+import tempfile
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -22,9 +24,9 @@ from pathlib import Path
 
 from . import games
 from .model import Runner
-from .util import PaddockError, cache_root, require
+from .util import USER_AGENT, cache_root, require
 
-_UA = {"User-Agent": "paddock-hub/0.1 (+https://github.com/paddock-hub/paddock)"}
+_UA = {"User-Agent": USER_AGENT}
 _LOCAL_NAMES = (
     "cover.png", "cover.jpg", "cover.jpeg", "cover.webp",
     "folder.png", "folder.jpg", "folder.jpeg", "folder.webp",
@@ -52,7 +54,7 @@ def _download(url: str, timeout: float = 20.0) -> bytes | None:
         request = urllib.request.Request(url, headers=_UA)
         with urllib.request.urlopen(request, timeout=timeout) as response:
             data = response.read(_MAX_BYTES + 1)
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
         return None
     if not data or len(data) > _MAX_BYTES:
         return None
@@ -120,7 +122,7 @@ def save_cover(game: games.Game, data: bytes) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     filename = f"{game.id}.{ext}"
     target = directory / filename
-    target.write_bytes(data)
+    _write_atomic(target, data)
     for other in directory.glob(f"{game.id}.*"):
         if other != target:
             other.unlink(missing_ok=True)
@@ -128,10 +130,27 @@ def save_cover(game: games.Game, data: bytes) -> Path:
     return target
 
 
+def _write_atomic(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = tempfile.NamedTemporaryFile(
+        "wb", dir=path.parent, prefix=".covers-", delete=False)
+    try:
+        with handle:
+            handle.write(data)
+        os.replace(handle.name, path)
+    except OSError:
+        Path(handle.name).unlink(missing_ok=True)
+        raise
+
+
 def set_cover_from_file(game: games.Game, path: str | Path) -> Path:
     source = Path(path).expanduser()
     require(source.is_file(), f"no existe la imagen: {source}")
-    return save_cover(game, source.read_bytes())
+    # No cargar en memoria un archivo enorme por error: mismo límite que la descarga.
+    with open(source, "rb") as handle:
+        data = handle.read(_MAX_BYTES + 1)
+    require(len(data) <= _MAX_BYTES, f"la imagen es demasiado grande (máximo {_MAX_BYTES >> 20} MB)")
+    return save_cover(game, data)
 
 
 def set_cover_from_url(game: games.Game, url: str) -> Path:
@@ -259,8 +278,7 @@ def fetch_runner_avatar(runner: Runner, timeout: float = 12.0) -> Path | None:
     data = _download(url, timeout=timeout)
     if not data or not _ext_for(data):
         return None
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    _write_atomic(path, data)
     return path
 
 

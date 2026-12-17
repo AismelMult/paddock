@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
-from .util import PaddockError, config_root
+from .util import PaddockError, config_root, require
 
 TOOLS = ("", "umu-run", "wine")
 THEMES = ("system", "light", "dark")
@@ -17,15 +18,32 @@ def _path() -> Path:
     return config_root() / "settings.json"
 
 
+def _quarantine(path: Path) -> None:
+    """Aparta un archivo corrupto para no perderlo al sobrescribir después."""
+    try:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        path.replace(path.with_name(f"{path.name}.corrupt-{stamp}"))
+    except OSError:
+        pass
+
+
 def _load() -> dict:
     path = _path()
     if not path.is_file():
         return {}
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
         return {}
-    return document if isinstance(document, dict) else {}
+    try:
+        document = json.loads(raw)
+    except (json.JSONDecodeError, ValueError):
+        _quarantine(path)
+        return {}
+    if not isinstance(document, dict):
+        _quarantine(path)
+        return {}
+    return document
 
 
 def _save(document: dict) -> None:
@@ -131,8 +149,6 @@ def prepared(runner_id: str) -> dict | None:
 
 
 def mark_prepared(runner_id: str, version: str) -> dict:
-    from datetime import datetime, timezone
-
     document = _load()
     section = document.setdefault("prepared", {})
     if not isinstance(section, dict):
@@ -152,8 +168,6 @@ def theme() -> str:
 
 
 def set_theme(value: str) -> str:
-    from .util import require
-
     require(value in THEMES, f"tema desconocido: {value!r} (usa system, light o dark)")
     document = _load()
     section = document.setdefault("ui", {})

@@ -1,0 +1,19 @@
+{
+  "name": "paddock-windows",
+  "productName": "Paddock",
+  "version": "0.23.0",
+  "description": "Paddock para Windows: launcher de ports (runners) para GTA VI",
+  "main": "src/main.js",
+  "private": true,
+  "author": "Paddock contributors",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/",
+    "package": "node scripts/package.js"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.0"
+  }
+}

@@ -12,6 +12,7 @@ import json
 import os
 import secrets
 import signal
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -34,6 +35,9 @@ class Run:
     log: Path
     game_id: str | None = None
     game_name: str | None = None
+    # Campo 22 de /proc/<pid>/stat (starttime): identifica al proceso aunque
+    # el PID se reutilice más tarde por otro programa.
+    starttime: int | None = None
 
 
 @dataclass(frozen=True)
@@ -63,21 +67,26 @@ def record_run(*, tag: str, runner_id: str, version: str, pid: int,
         started=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         command=tuple(str(c) for c in command), log=Path(log),
         game_id=game_id, game_name=game_name,
+        starttime=_proc_starttime(int(pid)),
     )
     directory = runs_dir()
     directory.mkdir(parents=True, exist_ok=True)
     path = record_path(tag)
-    path.write_text(json.dumps({
+    payload = {
         "tag": run.tag, "runner": run.runner_id, "version": run.version,
         "pid": run.pid, "started": run.started, "command": list(run.command),
         "log": str(run.log), "game_id": run.game_id, "game_name": run.game_name,
-    }, indent=2) + "\n", encoding="utf-8")
+    }
+    if run.starttime is not None:
+        payload["starttime"] = run.starttime
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return run
 
 
 def _load_record(path: Path) -> Run | None:
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
+        starttime = doc.get("starttime")
         return Run(
             tag=str(doc["tag"]), runner_id=str(doc["runner"]),
             version=str(doc.get("version", "")), pid=int(doc["pid"]),
@@ -85,19 +94,35 @@ def _load_record(path: Path) -> Run | None:
             command=tuple(str(c) for c in doc.get("command", [])),
             log=Path(str(doc.get("log", ""))),
             game_id=doc.get("game_id"), game_name=doc.get("game_name"),
+            starttime=int(starttime) if starttime is not None else None,
         )
     except (OSError, KeyError, ValueError, TypeError, json.JSONDecodeError):
         return None
 
 
-def _proc_state(pid: int) -> str:
+def _proc_stat_fields(pid: int) -> list[str]:
     try:
         text = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return ""
-    # comm may contain spaces/parentheses: field 3 starts after the last ')'
-    tail = text.rsplit(")", 1)[-1].split()
+        return []
+    # comm puede contener espacios/paréntesis: los campos empiezan tras el último ')'
+    return text.rsplit(")", 1)[-1].split()
+
+
+def _proc_state(pid: int) -> str:
+    tail = _proc_stat_fields(pid)
     return tail[0] if tail else ""
+
+
+def _proc_starttime(pid: int) -> int | None:
+    tail = _proc_stat_fields(pid)
+    # tail[0] es el campo 3 (state); el campo 22 (starttime) es tail[19].
+    if len(tail) > 19:
+        try:
+            return int(tail[19])
+        except ValueError:
+            return None
+    return None
 
 
 def _pid_alive(pid: int) -> bool:
@@ -145,12 +170,17 @@ def _tagged_pids(tag: str) -> set[int]:
     return found
 
 
-def members(tag: str, leader: int | None = None) -> tuple[int, ...]:
+def members(tag: str, leader: int | None = None,
+            leader_starttime: int | None = None) -> tuple[int, ...]:
     """Every process in the run: tagged processes plus all their descendants."""
     roots = _tagged_pids(tag)
     table = _proc_table()
     if leader is not None and leader in table:
-        roots.add(leader)
+        # Solo se añade el líder si su starttime coincide con el del registro
+        # (o si el registro es antiguo y no lo guardó): un PID reutilizado por
+        # otro programa no debe entrar en el árbol de la ejecución.
+        if leader_starttime is None or _proc_starttime(leader) == leader_starttime:
+            roots.add(leader)
     children: dict[int, list[int]] = {}
     for pid, ppid in table.items():
         children.setdefault(ppid, []).append(pid)
@@ -183,29 +213,45 @@ def history_path() -> Path:
     return config_root() / "history.json"
 
 
+def _quarantine_history(path: Path) -> None:
+    try:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        path.replace(path.with_name(f"{path.name}.corrupt-{stamp}"))
+    except OSError:
+        pass
+
+
 def _load_history() -> list[dict]:
     path = history_path()
     if not path.is_file():
         return []
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    try:
+        document = json.loads(raw)
+    except (json.JSONDecodeError, ValueError):
+        _quarantine_history(path)
         return []
     entries = document.get("entries", []) if isinstance(document, dict) else []
+    if not isinstance(entries, list):
+        return []
     return [e for e in entries if isinstance(e, dict)]
 
 
 def _save_history(entries: list[dict]) -> None:
     path = history_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".json.tmp")
+    handle = tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, prefix=".history-", delete=False)
     try:
-        temp.write_text(json.dumps({"version": 1, "entries": entries},
-                                   indent=2, ensure_ascii=False) + "\n",
-                        encoding="utf-8")
-        os.replace(temp, path)
+        with handle:
+            handle.write(json.dumps({"version": 1, "entries": entries},
+                                    indent=2, ensure_ascii=False) + "\n")
+        os.replace(handle.name, path)
     except OSError:
-        temp.unlink(missing_ok=True)
+        Path(handle.name).unlink(missing_ok=True)
 
 
 def _parse_iso(text: str) -> datetime | None:
@@ -221,15 +267,17 @@ def _parse_iso(text: str) -> datetime | None:
 def _estimated_end(record: Run, ended: datetime | None) -> datetime:
     if ended is not None:
         return ended
+    started = _parse_iso(record.started)
     try:
         mtime = record.log.stat().st_mtime
         candidate = datetime.fromtimestamp(mtime, tz=timezone.utc)
-        started = _parse_iso(record.started)
-        if started is not None and candidate >= started:
+        if started is None or candidate >= started:
             return candidate
     except OSError:
         pass
-    return datetime.now(timezone.utc)
+    # Sin log legible no se inventa una duración hasta «ahora» (podrían ser
+    # horas o días): se asume duración 0 desde el inicio.
+    return started or datetime.now(timezone.utc)
 
 
 def record_history(record: Run, ended: datetime | None = None) -> dict | None:
@@ -247,6 +295,10 @@ def record_history(record: Run, ended: datetime | None = None) -> dict | None:
         "seconds": seconds, "log": str(record.log),
     }
     entries = _load_history()
+    # Deduplicar por tag: si dos procesos limpian el mismo registro muerto, la
+    # sesión no debe aparecer dos veces en el historial.
+    if any(e.get("tag") == record.tag for e in entries):
+        return None
     entries.append(entry)
     if len(entries) > _HISTORY_LIMIT:
         entries = entries[-_HISTORY_LIMIT:]
@@ -285,11 +337,20 @@ def active_runs(cleanup: bool = True) -> list[ActiveRun]:
             if cleanup:
                 path.unlink(missing_ok=True)
             continue
-        pids = members(record.tag, record.pid)
+        pids = members(record.tag, record.pid, record.starttime)
         if not pids:
             if cleanup:
-                record_history(record)
-                path.unlink(missing_ok=True)
+                # Reclamar el archivo con un rename atómico: si dos procesos
+                # limpian a la vez, solo uno escribe el historial.
+                claimed = path.with_name(path.name + ".processing")
+                try:
+                    path.rename(claimed)
+                except OSError:
+                    continue
+                try:
+                    record_history(record)
+                finally:
+                    claimed.unlink(missing_ok=True)
             continue
         result.append(ActiveRun(record=record, pids=pids,
                                 memory_bytes=memory_bytes(pids)))
@@ -318,14 +379,14 @@ def stop_run(run: ActiveRun | Run | str, grace: float = 8.0) -> bool:
     if isinstance(run, ActiveRun):
         record, pids = run.record, run.pids
     elif isinstance(run, Run):
-        record, pids = run, members(run.tag, run.pid)
+        record, pids = run, members(run.tag, run.pid, run.starttime)
     else:
         path = record_path(run)
         loaded = _load_record(path)
         if loaded is None:
             return False
         record = loaded
-        pids = members(record.tag, record.pid)
+        pids = members(record.tag, record.pid, record.starttime)
 
     if not pids:
         record_path(record.tag).unlink(missing_ok=True)
@@ -344,12 +405,9 @@ def stop_run(run: ActiveRun | Run | str, grace: float = 8.0) -> bool:
         time.sleep(0.1)
 
     for pid in pids:
-        if _pid_alive(pid):
-            _signal(pid, signal.SIGKILL)
-    _signal_group(record.pid, signal.SIGKILL)
-    for pid in pids:
         if _pid_alive(pid) and pid != os.getpid():
             _signal(pid, signal.SIGKILL)
+    _signal_group(record.pid, signal.SIGKILL)
     deadline = time.monotonic() + 2.0
     while time.monotonic() < deadline and any(_pid_alive(pid) for pid in pids):
         time.sleep(0.05)
@@ -372,6 +430,8 @@ def stop_all(grace: float = 8.0) -> int:
 
 
 def tail_log(path: Path, lines: int = 40) -> str:
+    if lines <= 0:
+        return ""
     try:
         text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:

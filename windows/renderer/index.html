@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es" data-theme="dark" data-accent="vice">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paddock</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="titlebar-drag" aria-hidden="true"></div>
+
+  <div class="window-controls" role="group" aria-label="Controles de la ventana">
+    <button type="button" class="win-btn" data-win="minimize" title="Minimizar" aria-label="Minimizar">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8.5h9"/></svg>
+    </button>
+    <button type="button" class="win-btn" data-win="maximize" id="win-max" title="Maximizar" aria-label="Maximizar">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>
+    </button>
+    <button type="button" class="win-btn close" data-win="close" title="Cerrar" aria-label="Cerrar">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" aria-hidden="true"><path d="m4.2 4.2 7.6 7.6M11.8 4.2l-7.6 7.6"/></svg>
+    </button>
+  </div>
+
+  <div id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <img src="../assets/icon.svg" width="40" height="40" alt="">
+        </div>
+        <div class="brand-text">
+          <div class="brand-name">PADDOCK</div>
+          <div class="brand-sub">GTA VI · PORT LAUNCHER</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav" aria-label="Navegación principal">
+        <button class="nav-item" data-nav="home" title="Inicio (Ctrl+1)"><span class="nav-ico" data-icon="home"></span><span>Inicio</span></button>
+        <button class="nav-item" data-nav="ports" title="Mis ports (Ctrl+2)"><span class="nav-ico" data-icon="grid"></span><span>Mis ports</span><span class="nav-badge" id="nav-ports-count"></span></button>
+        <button class="nav-item" data-nav="catalog" title="Catálogo (Ctrl+3)"><span class="nav-ico" data-icon="box"></span><span>Catálogo</span></button>
+        <button class="nav-item" data-nav="mods" title="Mods (Ctrl+4)"><span class="nav-ico" data-icon="box"></span><span>Mods</span></button>
+        <button class="nav-item" data-nav="pc" title="Mi PC (Ctrl+5)"><span class="nav-ico" data-icon="cpu"></span><span>Mi PC</span></button>
+        <button class="nav-item" data-nav="portwatch" title="Progreso (Ctrl+6)"><span class="nav-ico" data-icon="progress"></span><span>Progreso</span></button>
+        <button class="nav-item" data-nav="saves" title="Partidas (Ctrl+7)"><span class="nav-ico" data-icon="save"></span><span>Partidas</span></button>
+        <button class="nav-item" data-nav="history" title="Historial (Ctrl+8)"><span class="nav-ico" data-icon="clock"></span><span>Historial</span><span class="nav-dot" id="nav-running-dot" hidden></span></button>
+        <button class="nav-item" data-nav="settings" title="Ajustes (Ctrl+9)"><span class="nav-ico" data-icon="settings"></span><span>Ajustes</span></button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="side-card" id="side-status"></div>
+      <div class="side-foot" id="side-foot">Paddock · Windows</div>
+    </aside>
+
+    <main class="main" id="main">
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="install-dock" class="install-dock" role="status" aria-live="polite" hidden></div>
+  <div id="toast-root" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

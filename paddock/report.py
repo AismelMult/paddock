@@ -16,10 +16,10 @@ from pathlib import Path
 
 from . import __version__, covers, detect, games, runtime, settings, upstream
 from .health import checks
-from .install import installed_info, list_installed, verify
+from .install import list_installed, verify
 from .launch import launch_log_path, runner_options
 from .model import Runner
-from .util import cache_root, config_root, data_root
+from .util import PaddockError, cache_root, config_root, data_root
 
 _LOG_LINES = 60
 _HISTORY_LINES = 12
@@ -173,6 +173,9 @@ def default_path() -> Path:
 
 def write_report(runners: dict[str, Runner], output: Path | None = None) -> Path:
     target = Path(output).expanduser() if output else default_path()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(render_text(runners), encoding="utf-8")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(render_text(runners), encoding="utf-8")
+    except OSError as exc:
+        raise PaddockError(f"no se pudo escribir el informe en {target}: {exc}") from exc
     return target

@@ -1,6 +1,6 @@
 # Paddock
 
-**El hub de runners de compatibilidad Xbox Series para Linux.**
+**El hub de runners (ports) de compatibilidad Xbox Series para GTA VI: CLI y GUI para Linux, y launcher nativo para Windows.**
 
 Paddock detecta tu hardware, te dice qué runner te conviene, lo instala
 verificado por SHA-256, lo lanza con su propia configuración y guarda copias de
@@ -34,11 +34,11 @@ $ paddock recommend
 
 | | |
 |---|---|
-| Versión | 0.7.0 |
-| Plataforma | Linux x86-64 (principal) · Windows planificado como soporte adicional ([docs/windows.md](docs/windows.md)) · Python ≥ 3.11 |
-| Interfaz | CLI + GUI GTK4/libadwaita |
-| Runners en el catálogo | 3 (2 con soporte Linux declarado, 1 experimental) |
-| Dependencias Python | ninguna (solo biblioteca estándar) |
+| Versión | 0.23.0 |
+| Plataforma | Linux x86-64 (CLI + GUI GTK, Python ≥ 3.11) · Windows x64 (launcher nativo en `windows/`, Electron + Node, [docs/windows.md](docs/windows.md)) |
+| Interfaz | CLI + GUI GTK4/libadwaita (Linux) · app de escritorio en español (Windows) |
+| Runners en el catálogo | Linux: 3 (2 con soporte Linux declarado, 1 experimental) · Windows: 22 ports para GTA VI |
+| Dependencias Python | ninguna (solo biblioteca estándar); la app de Windows no usa Python |
 
 ## Versionado
 
@@ -95,6 +95,23 @@ cuatro archivos y el changelog coinciden con `__version__`.
   como override antes de instalar.
 - Hace copias de las carpetas de datos/saves declaradas, las restaura y puede
   transferirlas a otro runner.
+- **Windows x64 (launcher nativo, `windows/`)**: catálogo de 22 ports para GTA VI
+  (VODKA, VODKA RDNA, larp/LarpCity, Larp More Better, Larp DiliH, Clancy,
+  Leila, XCL, Mandy, CGBJ, ReVIctory, Darner, Vesper, SHADDER, JustCity,
+  Kestrel-Next, ReVive, DarlingLucia, larp-amd, larp-xmem, Victory Bogdy y
+  Smoothlarp), biblioteca «Mis ports» para añadir, elegir, configurar y lanzar
+  cualquier port, detección automática del juego y de los ports instalados,
+  iconos reales de cada port, vista previa de la orden de lanzamiento, registro
+  por port, historial de sesiones, parada del árbol de procesos, descarga
+  segura de VODKA, VODKA RDNA, Larp More Better, Vesper, SHADDER, Clancy, Larp
+  DiliH, JustCity, Kestrel-Next, ReVive y Leila (SHA-256 obligatorio, validación
+  del ZIP, cabeceras PE y análisis con Windows Defender), importación de
+  `Data\runners.json`, herencia de la configuración del lanzador oficial de
+  VODKA (carpetas de datos/caché, resolución y perfil de consola), horas
+  jugadas por port, actualizaciones automáticas de los ports instalados con
+  notas de cada versión y la vista **Mi PC** con detección de hardware, ranking
+  de ports en directo, estimación de FPS reales (sin Frame Generation) y un
+  apartado aparte para simular el Frame Generation.
 
 **No hace (todavía)**
 
@@ -102,7 +119,6 @@ cuatro archivos y el changelog coinciden con `__version__`.
 - No descarga juegos ni "repacks".
 - No actualiza solo: `paddock update --upstream` busca versiones nuevas y
   actualizar es explícito; actualizar nunca toca prefijos, saves ni opciones.
-- No tiene integración con Steam (roadmap).
 
 ## Instalación
 
@@ -141,6 +157,138 @@ sudo pacman -S --needed umu-launcher wine cabextract tk python-gobject gtk4 liba
 
 La GUI es opcional: el CLI funciona sin ella y `paddock doctor` te dirá si falta
 algo. En otras distros: `python3-gi`, `gir1.2-gtk-4.0` y `gir1.2-adw-1`.
+
+### Windows x64: launcher nativo
+
+En Windows no hace falta Python ni GTK: la carpeta `windows/` contiene una app
+de escritorio propia (Electron + Node) ya empaquetada en `Paddock-win\Paddock.exe`.
+
+- **Abrir**: doble clic en `Paddock.bat` o `Paddock.lnk` (también hay accesos
+  directos «Paddock» en el Escritorio y en el menú Inicio).
+- **Inicio**: panel de control sin duplicar el catálogo. Tiene el perfil de
+  consola (Series S / Series X), el port seleccionado, el botón **JUGAR** y el
+  estado de la sesión; el banner **«Mejor port para tu PC»** con los FPS reales
+  estimados (sin Frame Generation) y los factores que explican su nota; avisos
+  de actualizaciones; solo los **ports instalados** en tarjetas (con su tiempo
+  jugado y acciones) más la vista previa de la orden de lanzamiento y el
+  resumen de horas jugadas. Los ports no instalados se descubren e instalan
+  desde el Catálogo.
+- **Mis ports**: gestión de tus ports con pestañas **Instalados / Sin instalar /
+  Todos** (abre en Instalados si hay alguno): añadir, editar,
+  ocultar/restablecer, activar, abrir carpeta o lanzador propio, jugar, ver
+  horas jugadas, versión detectada, novedades y actualizar. Los no instalados
+  aparecen en una lista compacta con su acción para instalar, ubicar o compilar.
+  **Usar** y **Jugar** solo están disponibles en ports instalados; el port
+  activo siempre es uno instalado. El
+  editor de cada port tiene cinco pestañas con vista previa en vivo: **General**
+  (identidad, ficha y notas), **Lanzamiento** (carpeta, ejecutable, argumentos
+  con marcadores `{gameExe}`, `{gameDir}`, `{gameRoot}`, `{portDir}`,
+  `{console}` y perfil de consola por `--console`, variable de entorno o
+  desactivado), **Opciones del port** (controles reales con explicación para las
+  64 opciones LARP_* de la familia LARP/VODKA —VODKA, VODKA RDNA, LarpCity, Larp
+  More Better, larp-amd, larp-xmem y Smoothlarp— en 11 grupos con buscador y
+  filtro de modificados; las opciones que admite su `settings.ini` se escriben
+  ahí para cambiarlas en caliente con F10 dentro del juego y lo que cambies con
+  F10 vuelve a Paddock; las 6 DARNER_* de Darner, las de Mandy y los presets
+  explicados de CGBJ y ReVIctory), **Variables de entorno** (con
+  validación, sugerencias y sincronización con las opciones) y **Avanzado**
+  (directorio de trabajo, monograma, ficha técnica y acciones).
+- **Catálogo**: directorio compacto de los 22 ports conocidos para GTA VI, cada
+  uno con su icono propio (los 8 clásicos más los destacados de PortWatch: VODKA
+  RDNA, Larp More Better, Vesper, SHADDER, Clancy, Larp DiliH, JustCity,
+  Kestrel-Next, ReVive, DarlingLucia, larp-amd, larp-xmem, Victory Bogdy y
+  Smoothlarp). Tiene **buscador instantáneo**, filtros (**Todos / Instalación
+  automática / Manuales / Instalados**), orden por la nota para tu PC, una fila
+  breve por port y un botón **Ficha** que abre un modal con la descripción
+  completa, datos de PortWatch, notas, seguridad de la descarga, configuración y
+  acciones. Los ports con descarga oficial (VODKA, VODKA RDNA, Larp More Better,
+  Vesper, SHADDER, Clancy, Larp DiliH, JustCity, Kestrel-Next, ReVive y Leila)
+  pasan un filtro de seguridad: SHA-256 obligatorio, inspección del ZIP sin
+  rutas inseguras ni bombas ZIP, comprobación de cabeceras PE de ejecutables y
+  bibliotecas y análisis con Windows Defender antes de copiar nada; si Defender
+  detecta una amenaza se cancela, y si no está disponible se pide confirmación
+  expresa. Al instalar o actualizar aparece una **barra de progreso flotante**
+  abajo con la fase actual, el porcentaje, los bytes descargados y una tarjeta
+  por instalación; sigue visible aunque cambies de apartado y desaparece al
+  terminar. Los ports instalados incluyen un botón **Desinstalar** (en la fila y
+  en la Ficha) que borra la carpeta descargada por Paddock, guarda antes una
+  copia automática de las partidas que estén dentro de ella, limpia el estado de
+  mods y deja el port listo para reinstalar; si el port está en una carpeta
+  externa, avisa y ofrece abrirla en lugar de borrarla.
+- **Actualizaciones y horas jugadas**: al iniciar (se puede desactivar en
+  Ajustes), Paddock consulta en segundo plano si hay versiones nuevas de los
+  ports instalados en GitHub (con caché y ETag para no gastar cuota). Si hay una
+  actualización la marca en Inicio (aviso con versión instalada → nueva), en
+  «Mis ports» y en el Catálogo; muestra las **notas de la versión** (Markdown
+  del release) en un modal con la versión instalada, la última publicada y
+  enlace a GitHub, y permite **actualizar con un clic** o **actualizar todo** los
+  ports con descarga oficial (VODKA, VODKA RDNA, Larp More Better, Vesper,
+  SHADDER, Clancy, Larp DiliH, JustCity, Kestrel-Next, ReVive y Leila)
+  verificando su SHA-256 y analizándolos con Windows Defender sin tocar
+  partidas ni ajustes. Las **notas de la versión se traducen automáticamente al
+  español** al abrirlas (con botón «Ver original» y caché por release; si ya
+  están en español no se tocan). El botón **Buscar actualizaciones** de «Mis
+  ports» lo comprueba a mano. Las horas jugadas y sesiones por port se acumulan
+  (migrando el historial existente), se ven en Inicio, en «Mis ports» y en
+  directo durante la partida, y no se pierden al borrar el historial.
+- **Mi PC**: detecta GPU, VRAM, driver, CPU, RAM, pantalla, disco del juego y
+  sistema operativo. El **ranking para tu PC** usa una nota conjunta (0-100)
+  explicada factor a factor: rendimiento (32 %; FPS reales estimados sin Frame
+  Generation, 60 fps = 100), fidelidad gráfica (16 %), estabilidad (12 %; fallos
+  por hora), uso de memoria (13 %; eficiencia + encaje en tu VRAM), confianza
+  por probadores (7 %), calidad PortWatch (15 %) y compatibilidad con tu GPU
+  (5 %). Los factores sin dato no cuentan y se marcan «sin datos»; en ports sin
+  datos de PortWatch se usan valores neutros; estar instalado solo desempata. La
+  tarjeta del Nº 1 muestra el desglose completo con peso, valor y explicación, y
+  cada fila del ranking lleva sus 7 factores; el bloque «Cómo se calcula»
+  detalla todas las fórmulas. Incluye una **estimación de FPS reales** por port
+  que se recalcula en vivo al cambiar perfil Series S/X, RT sí/no, resolución
+  (1080p/1440p/4K) y reescalado DLSS/FSR/XeSS con su calidad, con presets
+  Recomendado, Máxima calidad, Máximo rendimiento y Sin RT. El **Frame
+  Generation** tiene su propio apartado: interruptor para activarlo o quitarlo,
+  tecnología (Automática, DLSS FG, FSR FG, XeSS FG) y multiplicador (2x, y
+  Multi Frame Generation 3x/4x en RTX 50), con FPS mostrados frente a reales,
+  barra dividida de fotogramas reales/generados y avisos de incompatibilidad.
+- **Progreso (PortWatch)**: nueva vista con tarjetas al estilo de PortWatch Lab
+  para los 22 ports: ranking y puntuación, barra de etapas (Exe en marcha,
+  Primer frame, Menú principal, En el mundo y Jugable), tasa de fotogramas,
+  fidelidad gráfica, uso de memoria (GB de vídeo y RAM), probadores, fallos por
+  hora, filtros por origen y GPU y enlaces a la ficha de PortWatch y al
+  repositorio. Usa la instantánea de PortWatch Lab del 17 de diciembre de 2026
+  y, para los ports que Lab aún no puntúa o están retirados, la referencia de
+  PortWatch VI; Leila, XCL y CGBJ aparecen como «Sin datos en PortWatch».
+- **Partidas**: mete tu partida en cualquier port con un clic. Detecta las
+  partidas de cada port (perfil `7952987A`) y los orígenes (otros ports, el
+  lanzador oficial de VODKA, LarpCity/Victory/Darner y las copias de
+  `Documentos\VODKA-Backups`), importa desde otro port o desde cualquier
+  carpeta, y guarda una copia automática antes de reemplazar. Incluye copias
+  de seguridad por port (crear, restaurar, eliminar) y borrado seguro.
+- **Historial**: sesiones con duración, estado y código de salida, registro en
+  vivo por port, estadísticas y borrado del historial.
+- **Ajustes**: rediseñado en tarjetas claras: **Juego** (estado de detección,
+  carpeta/ejecutable, nombre, argumentos extra y botones para guardar, detectar
+  o ver el ejecutable), **Perfil de consola por defecto** (Series S / Series X
+  explicados), **Apariencia** (temas oscuro/claro con vista previa y cuatro
+  acentos), **Al lanzar el juego** (minimizar, confirmar, cerrar), 
+  **Actualizaciones** (buscar al iniciar + «Buscar ahora»), **Datos y
+  diagnóstico** (rutas explicadas, informe y `runners.json`), **Restablecer**
+  en tarjeta aparte y **Acerca de**.
+
+La app detecta el juego (`game\game_scarlett_master.exe`) y los ports instalados
+(en el equipo de ejemplo, `D:\Games\Grand Theft Auto VI` y `C:\VODKA`). Si VODKA
+está instalado con su lanzador oficial, Paddock hereda una sola vez sus carpetas
+`LARP_DATA_DIR`/`LARP_CACHE_DIR`, su resolución y su perfil de consola para
+conservar partidas, ajustes y shaders; después todo es editable. Los datos del
+launcher viven en `%APPDATA%\paddock\config.json`, los registros en
+`%APPDATA%\paddock\logs\` y los ports descargados en `ports\` dentro de la
+carpeta de Paddock. Detalles y desarrollo en [windows/README.md](windows/README.md).
+
+```powershell
+cd windows
+npm test          # 82 pruebas del núcleo (Node)
+node scripts/e2e.js [--with-install]   # prueba real de la app con Electron
+npm run package   # empaqueta en ..\Paddock-win\Paddock.exe
+```
 
 ## Uso
 
@@ -385,6 +533,13 @@ paddock/
   gui.py        cargador perezoso de la GUI
   gui_gtk.py    interfaz GTK4/libadwaita
   cli.py        subcomandos
+windows/        launcher nativo para Windows (Electron + Node, sin Python)
+  src/          catálogo, configuración, detección, lanzamiento, instalador y proceso principal
+  renderer/     interfaz en español (HTML/CSS/JS sin framework)
+  test/         pruebas del núcleo con node:test
+  scripts/      empaquetado, capturas y prueba de extremo a extremo
+Paddock-win/    app de Windows empaquetada (Paddock.exe, generada por npm run package)
+Paddock.bat     lanzador directo para Windows
 ```
 
 Decisiones deliberadas:
@@ -410,9 +565,9 @@ Decisiones deliberadas:
   portada, rejilla de juegos y tarjetas de runners/acciones.
 - [x] Integración con Steam (juegos no-Steam), Gamescope/MangoHud por juego y
   selector de tema claro/oscuro.
-- [ ] **Soporte Windows adicional** (marcado, sin empezar): la misma app también
-  en Windows nativo, **sin abandonar Linux** (que sigue siendo la plataforma
-  principal); ver [docs/windows.md](docs/windows.md).
+- [x] **Soporte Windows adicional**: launcher nativo para Windows x64 en
+  `windows/` (Electron + Node), sin abandonar Linux; ver
+  [docs/windows.md](docs/windows.md) y [windows/README.md](windows/README.md).
 - [ ] `paddock bench`: medir fps/frametime por runner y preset, exportar JSON.
 - [ ] Receta de prefijo por runner (winetricks + dlls fijadas) como XSEmu.
 - [ ] Firma de catálogo (minisign) además del pin por SHA-256.

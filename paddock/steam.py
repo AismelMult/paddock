@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import covers
 from .games import Game
-from .util import PaddockError, config_root, require
+from .util import PaddockError, require
 
 _TYPE_MAP = 0x00
 _TYPE_STRING = 0x01
@@ -272,42 +272,68 @@ def add_game(game: Game, root: Path | None = None, force: bool = False) -> tuple
     if root is None and steam_running() and not force:
         raise SteamError("Steam está abierto: ciérralo antes de modificar sus atajos "
                          "(o usa --force)")
-    userdata = _first_userdata(root)
-    path = shortcuts_path(userdata)
-    shortcuts = _load_file(path)
+    users = userdata_dirs(root)
+    require(bool(users),
+            "no se encontró ninguna cuenta de Steam (userdata/<id>)"
+            + (f" en {root}" if root is not None else ""))
     executable = _paddock_executable()
     entry = _entry_for(game, executable)
     marker = entry["LaunchOptions"]
-
-    for key, existing in shortcuts.items():
-        if isinstance(existing, dict) and existing.get("LaunchOptions") == marker:
-            shortcuts[key] = entry
+    first_path: Path | None = None
+    first_action = "añadido"
+    # Con varias cuentas de Steam el atajo se añade a todas (has_shortcut y
+    # remove_game también recorren todas las cuentas).
+    for userdata in users:
+        path = shortcuts_path(userdata)
+        shortcuts = _load_file(path)
+        action = ""
+        for key, existing in shortcuts.items():
+            if isinstance(existing, dict) and existing.get("LaunchOptions") == marker:
+                shortcuts[key] = entry
+                _write_file(path, shortcuts)
+                action = "actualizado"
+                break
+        if not action:
+            index = 0
+            numeric = [int(k) for k in shortcuts if str(k).isdigit()]
+            if numeric:
+                index = max(numeric) + 1
+            while str(index) in shortcuts:
+                index += 1
+            shortcuts[str(index)] = entry
             _write_file(path, shortcuts)
-            return path, "actualizado", int(entry["appid"])
-
-    index = 0
-    numeric = [int(k) for k in shortcuts if str(k).isdigit()]
-    if numeric:
-        index = max(numeric) + 1
-    while str(index) in shortcuts:
-        index += 1
-    shortcuts[str(index)] = entry
-    _write_file(path, shortcuts)
-    return path, "añadido", int(entry["appid"])
+            action = "añadido"
+        if first_path is None:
+            first_path = path
+            first_action = action
+    assert first_path is not None
+    return first_path, first_action, int(entry["appid"])
 
 
 def remove_game(game: Game, root: Path | None = None, force: bool = False) -> tuple[Path, bool]:
     if root is None and steam_running() and not force:
         raise SteamError("Steam está abierto: ciérralo antes de modificar sus atajos "
                          "(o usa --force)")
-    userdata = _first_userdata(root)
-    path = shortcuts_path(userdata)
-    shortcuts = _load_file(path)
+    users = userdata_dirs(root)
+    require(bool(users),
+            "no se encontró ninguna cuenta de Steam (userdata/<id>)"
+            + (f" en {root}" if root is not None else ""))
     marker = f"games play {game.id}"
-    kept = [entry for entry in shortcuts.values()
-            if not (isinstance(entry, dict) and entry.get("LaunchOptions") == marker)]
-    if len(kept) == len(shortcuts):
-        return path, False
-    renumbered = {str(i): entry for i, entry in enumerate(kept)}
-    _write_file(path, renumbered)
-    return path, True
+    first_path: Path | None = None
+    removed_any = False
+    for userdata in users:
+        path = shortcuts_path(userdata)
+        shortcuts = _load_file(path)
+        kept = [entry for entry in shortcuts.values()
+                if not (isinstance(entry, dict) and entry.get("LaunchOptions") == marker)]
+        if len(kept) == len(shortcuts):
+            if first_path is None:
+                first_path = path
+            continue
+        renumbered = {str(i): entry for i, entry in enumerate(kept)}
+        _write_file(path, renumbered)
+        removed_any = True
+        if first_path is None:
+            first_path = path
+    assert first_path is not None
+    return first_path, removed_any

@@ -7,7 +7,10 @@ import os
 import sys
 from pathlib import Path
 
+from . import __version__
+
 APP = "paddock"
+USER_AGENT = f"paddock-hub/{__version__} (+https://github.com/paddock-hub/paddock)"
 
 
 class PaddockError(Exception):
@@ -64,7 +67,7 @@ def human_size(num: float) -> str:
         if abs(num) < 1024.0 or unit == "TiB":
             return f"{num:.0f} {unit}" if unit == "B" else f"{num:.1f} {unit}"
         num /= 1024.0
-    return f"{num:.1f} TiB"
+    raise AssertionError("unreachable")
 
 
 def log(message: str) -> None:

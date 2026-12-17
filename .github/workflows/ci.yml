@@ -30,6 +30,24 @@ jobs:
           python -m paddock info larp-community
           python -m paddock info protonida-next
 
+  windows:
+    name: Windows launcher (Node)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+
   package:
     name: Build wheel
     runs-on: ubuntu-latest

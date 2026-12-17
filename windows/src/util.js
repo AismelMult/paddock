@@ -1,0 +1,149 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+/** Expande %VAR% (estilo Windows) y ~ al inicio. Las variables desconocidas se dejan tal cual. */
+function expandVars(text, extra = {}) {
+  if (text == null) return '';
+  let out = String(text).trim();
+  if ((out.startsWith('"') && out.endsWith('"')) || (out.startsWith("'") && out.endsWith("'"))) {
+    out = out.slice(1, -1);
+  }
+  if (out === '~') return require('os').homedir();
+  if (out.startsWith('~/') || out.startsWith('~\\')) out = path.join(require('os').homedir(), out.slice(2));
+  const lookup = (name) => {
+    const key = String(name).toUpperCase();
+    for (const [k, v] of Object.entries(extra)) {
+      if (k.toUpperCase() === key) return v;
+    }
+    const envKey = Object.keys(process.env).find((k) => k.toUpperCase() === key);
+    return envKey ? process.env[envKey] : undefined;
+  };
+  out = out.replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (match, name) => {
+    const v = lookup(name);
+    return v === undefined ? match : v;
+  });
+  return out;
+}
+
+/**
+ * Divide una plantilla de argumentos en tokens respetando comillas dobles.
+ * Las comillas se eliminan del token resultante (estilo Windows).
+ */
+function tokenizeArgs(template) {
+  const tokens = [];
+  if (!template) return tokens;
+  let current = '';
+  let inQuotes = false;
+  let hasToken = false;
+  for (let i = 0; i < template.length; i += 1) {
+    const ch = template[i];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      hasToken = true;
+      continue;
+    }
+    if (!inQuotes && /\s/.test(ch)) {
+      if (hasToken) {
+        tokens.push(current);
+        current = '';
+        hasToken = false;
+      }
+      continue;
+    }
+    current += ch;
+    hasToken = true;
+  }
+  if (hasToken) tokens.push(current);
+  return tokens;
+}
+
+/** Cita un argumento para mostrarlo o pasarlo a cmd.exe. */
+function quoteArg(arg) {
+  const s = String(arg);
+  if (s === '') return '""';
+  if (!/[\s"&|<>^]/.test(s)) return s;
+  return `"${s.replace(/"/g, '\\"')}"`;
+}
+
+function formatCommandLine(exe, args) {
+  return [exe, ...(args || [])].map(quoteArg).join(' ');
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function slugify(text) {
+  const normalized = String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const slug = normalized.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+  return slug || 'port';
+}
+
+function deepClone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function fileExists(p) {
+  try {
+    return !!p && fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function dirExists(p) {
+  try {
+    return !!p && fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function readJsonFile(file, fallback = null) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Escritura atómica: archivo temporal en la misma carpeta + rename.
+ * `pretty` (por defecto true) indenta el JSON; la configuración principal usa
+ * JSON compacto para ocupar menos y escribirse antes.
+ */
+function writeJsonAtomic(file, data, { pretty = true } = {}) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(data, null, pretty ? 2 : 0)}\n`, 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+function formatDuration(totalSeconds) {
+  const sec = Math.max(0, Math.floor(totalSeconds || 0));
+  if (sec < 60) return `${sec} s`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} min ${sec % 60} s`;
+  const hours = Math.floor(min / 60);
+  return `${hours} h ${min % 60} min`;
+}
+
+module.exports = {
+  expandVars,
+  tokenizeArgs,
+  quoteArg,
+  formatCommandLine,
+  nowIso,
+  slugify,
+  deepClone,
+  fileExists,
+  dirExists,
+  readJsonFile,
+  writeJsonAtomic,
+  formatDuration,
+};

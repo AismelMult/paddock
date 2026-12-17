@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import tarfile
 import tempfile
@@ -54,8 +55,11 @@ def backup(runner: Runner, note: str = "") -> Path:
     paths = [p for p in data_paths(runner) if p.exists() and any(p.rglob("*"))]
     require(bool(paths), f"{runner.id}: nothing to back up (no data in {', '.join(map(str, data_paths(runner))) or 'declared dirs'})")
 
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    suffix = f"-{note}" if note else ""
+    # Microsegundos: dos copias en el mismo segundo ya no se pisan. La nota se
+    # sanea para que no pueda salirse de la carpeta de copias (p. ej. "../x").
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+    safe_note = re.sub(r"[^A-Za-z0-9._-]+", "_", str(note or "")).strip("._-")[:40]
+    suffix = f"-{safe_note}" if safe_note else ""
     directory = backups_dir() / runner.id
     directory.mkdir(parents=True, exist_ok=True)
     archive = directory / f"{stamp}{suffix}.tar.gz"
@@ -63,7 +67,8 @@ def backup(runner: Runner, note: str = "") -> Path:
     with tarfile.open(archive, "w:gz") as bundle:
         for path in paths:
             for item in sorted(path.rglob("*")):
-                if not item.is_file():
+                # Los enlaces simbólicos no se archivan (restore() los rechaza).
+                if item.is_symlink() or not item.is_file():
                     continue
                 relative = item.relative_to("/")
                 bundle.add(item, arcname=str(Path(runner.id) / relative), recursive=False)
@@ -140,7 +145,8 @@ def restore(runner: Runner, archive: Path | None = None) -> Path:
                 target = (temp / member.name).resolve()
                 if not is_relative_to(target, temp):
                     raise PaddockError(f"unsafe path in backup: {member.name!r}")
-            bundle.extractall(temp, filter="data" if hasattr(tarfile, "data_filter") else None)
+            extract_kwargs = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+            bundle.extractall(temp, **extract_kwargs)
 
         root = temp / runner.id
         require(root.is_dir(), f"{archive.name}: not a {runner.id} backup")
