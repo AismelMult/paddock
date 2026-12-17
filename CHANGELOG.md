@@ -6,6 +6,24 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.24.0] - 2026-12-17
+
+- **Desinstalar desde «Mis ports»**: las filas de ports instalados en «Mis ports»
+  ofrecen ahora el botón **Desinstalar**, con la misma confirmación y seguridad
+  que en el Catálogo (borra la carpeta gestionada por Paddock, guarda antes una
+  copia automática de las partidas que viva dentro y nunca borra carpetas
+  externas). En la vista previa de la app se ve en la captura de «Mis ports».
+- **README centrado en la aplicación**: la portada ya no abre con una salida de
+  terminal; abre con capturas reales de la app (Inicio, Mis ports, Catálogo,
+  Opciones del port, Mi PC y Progreso), presenta la app de escritorio como el
+  núcleo del proyecto y deja el núcleo Linux/CLI como complemento documentado
+  más abajo. Capturas en `docs/screenshots/`.
+- **Herramientas de desarrollo**: `windows/scripts/shots.js` admite un
+  `config.json` semilla (`PADDOCK_SHOTS_CONFIG`) y usa un perfil de Chromium
+  propio por ejecución (igual que `e2e.js`) para poder hacer capturas y pruebas
+  con la app real abierta; `e2e.js` comprueba además el botón Desinstalar en
+  «Mis ports».
+
 ## [0.23.0] - 2026-12-17
 
 - **Arranque, partidas, traducción y firma (segunda tanda)**:

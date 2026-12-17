@@ -183,7 +183,9 @@ async function main() {
   const largoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-largo-'));
   const env = { ...process.env, PADDOCK_DATA_DIR: dataDir, PADDOCK_GITHUB_API: `http://127.0.0.1:${mock.port}`, PADDOCK_TRANSLATE_ENDPOINT: `http://127.0.0.1:${mock.port}/translate`, PADDOCK_NO_RUNTIME_SEED: '1' };
   delete env.PADDOCK_NO_UPDATE_CHECK;
-  const child = spawn(ELECTRON, ['.', `--remote-debugging-port=${PORT}`], { cwd: APP_DIR, env, stdio: 'ignore' });
+  // Perfil de Chromium/Electron propio: no choca con la app real abierta (single instance lock).
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-e2e-ud-'));
+  const child = spawn(ELECTRON, ['.', `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`], { cwd: APP_DIR, env, stdio: 'ignore' });
   let cdp;
   let portCount = 0;
   try {
@@ -963,6 +965,10 @@ async function main() {
     fs.writeFileSync(path.join(justcityDir, 'JustCity.exe'), 'fake');
     await evaluate(`api("ports:save", { id: "justcity", name: "JustCity", folder: ${JSON.stringify(justcityDir)}, exe: "JustCity.exe" })`);
     await waitFor('Boolean(S && portById("justcity") && portById("justcity").installed === true)', 'JustCity instalado en la carpeta de ports de prueba', 8000);
+    await evaluate('go("ports")');
+    await sleep(300);
+    assert(await evaluate('Boolean(document.querySelector(\'.port-row [data-action="uninstall-port"][data-id="justcity"]\'))'), 'Mis ports ofrece Desinstalar en la fila del port instalado');
+    assert(await evaluate('Boolean(document.querySelector(\'.port-row [data-action="play"][data-id="justcity"]\'))'), 'la fila de Mis ports ofrece Jugar');
     await evaluate('go("catalog")');
     await sleep(300);
     const uninstallCheck = JSON.parse(await evaluate(`JSON.stringify({
@@ -978,6 +984,9 @@ async function main() {
     assert(!fs.existsSync(justcityDir), 'la carpeta del port descargado se borró');
     const afterUninstall = JSON.parse(await evaluate(`JSON.stringify({ installBtn: Boolean(document.querySelector('.catalog-card[data-catalog-id="justcity"] [data-action="install-port"]')), uninstallBtn: Boolean(document.querySelector('.catalog-card[data-catalog-id="justcity"] [data-action="uninstall-port"]')) })`));
     assert(afterUninstall.installBtn && !afterUninstall.uninstallBtn, 'tras desinstalar desaparece el botón Desinstalar y queda Instalar');
+    await evaluate('go("ports")');
+    await sleep(300);
+    assert(!(await evaluate('Boolean(document.querySelector(\'.port-row [data-action="uninstall-port"][data-id="justcity"]\'))')), 'tras desinstalar, Mis ports ya no ofrece Desinstalar para ese port');
 
     consumeEvents();
     if (errors.length) {
@@ -993,7 +1002,7 @@ async function main() {
     } catch { /* ya cerrado */ }
     try { mock.server.close(); } catch { /* ignorar */ }
     await sleep(700);
-    for (const dir of [mock.root, dataDir, ecoDir, largoDir]) {
+    for (const dir of [mock.root, dataDir, ecoDir, largoDir, userDataDir]) {
       for (let attempt = 0; attempt < 4; attempt += 1) {
         try {
           if (!fs.existsSync(dir)) break;

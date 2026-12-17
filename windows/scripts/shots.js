@@ -81,12 +81,19 @@ async function main() {
     env.PADDOCK_DATA_DIR = dataDir;
     // Las capturas con perfil temporal no consultan GitHub (salvo que se pida).
     if (process.env.PADDOCK_SHOTS_UPDATES !== '1') env.PADDOCK_NO_UPDATE_CHECK = '1';
+    // Semilla opcional: copia un config.json (p. ej. con ports instalados de ejemplo)
+    // al perfil temporal para que las capturas muestren una app "en uso".
+    if (process.env.PADDOCK_SHOTS_CONFIG) {
+      fs.copyFileSync(process.env.PADDOCK_SHOTS_CONFIG, path.join(dataDir, 'config.json'));
+    }
   } else delete env.PADDOCK_DATA_DIR;
 
   const packagedExe = process.env.PADDOCK_EXE;
+  // Perfil propio de Chromium para no chocar con la app real abierta.
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-shots-ud-'));
   const child = packagedExe
-    ? spawn(packagedExe, [`--remote-debugging-port=${PORT}`], { cwd: path.dirname(packagedExe), env, stdio: 'ignore', windowsHide: false })
-    : spawn(ELECTRON, ['.', `--remote-debugging-port=${PORT}`], { cwd: APP_DIR, env, stdio: 'ignore', windowsHide: false });
+    ? spawn(packagedExe, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`], { cwd: path.dirname(packagedExe), env, stdio: 'ignore', windowsHide: false })
+    : spawn(ELECTRON, ['.', `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`], { cwd: APP_DIR, env, stdio: 'ignore', windowsHide: false });
 
   const errors = [];
   let cdp;
@@ -228,6 +235,13 @@ async function main() {
       await shot('15-home-preview');
       await evaluate('document.getElementById("main").scrollTop = 0');
     }
+    if (want('portwatch')) {
+      await evaluate('go("portwatch")');
+      await shot('18-portwatch');
+      await evaluate('document.getElementById("main").scrollTop = 620');
+      await shot('18b-portwatch-cards');
+      await evaluate('document.getElementById("main").scrollTop = 0');
+    }
     if (want('saves')) {
       await evaluate('go("saves")');
       for (let i = 0; i < 60; i += 1) {
@@ -268,7 +282,11 @@ async function main() {
     }
   } finally {
     try { if (cdp) cdp.close(); } catch { /* ignorar */ }
-    try { child.kill(); } catch { /* ignorar */ }
+    try {
+      if (child && child.pid) require('child_process').execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    } catch { /* ya cerrado */ }
+    try { if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* ignorar */ }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { /* ignorar */ }
   }
 }
 

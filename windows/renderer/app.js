@@ -1178,6 +1178,7 @@ function renderPortRow(p) {
       ? `<button class="btn ghost sm" data-action="show-update" data-id="${esc(p.id)}">${icon('file')} Novedades</button>`
       : '',
     installed || p.folder ? `<button class="btn sm" data-action="edit-port" data-id="${esc(p.id)}">${icon('edit')} Editar</button>` : '',
+    installed ? `<button class="btn danger sm" data-action="uninstall-port" data-id="${esc(p.id)}" ${installing ? 'disabled' : ''} title="${isManagedPortFolder(p.folder) ? `Desinstalar ${esc(p.name)} de este PC` : 'Este port está en una carpeta externa a Paddock'}">${icon('trash')} Desinstalar</button>` : '',
   ].filter(Boolean).join('');
 
   return `

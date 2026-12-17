@@ -1,44 +1,66 @@
 # Paddock
 
-**El hub de runners (ports) de compatibilidad Xbox Series para GTA VI: CLI y GUI para Linux, y launcher nativo para Windows.**
+**Launcher de ports (runners) para GTA VI: aplicación de escritorio para Windows y Linux.**
 
-Paddock detecta tu hardware, te dice qué runner te conviene, lo instala
-verificado por SHA-256, lo lanza con su propia configuración y guarda copias de
-tus datos. No incluye archivos de juego, claves ni binarios de SDK: solo orquesta
-software libre de terceros que tú ya podrías instalar a mano.
+Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qué port va mejor con tu PC, lo instala verificado por SHA-256, lo configura (opciones propias, lanzamiento, variables de entorno), lo actualiza, lanza la partida y protege tus partidas guardadas. Todo desde una interfaz en español, sin tocar la terminal. No incluye archivos de juego, claves ni binarios de SDK: solo orquesta software libre de terceros que tú ya podrías instalar a mano.
 
-```
-$ paddock recommend
-1. VODKA (vodka) - puntuación 9
-     · GPU nvidia soportada
-     · 16 GB >= 8 GB de VRAM
-     · soporte Linux declarado
-2. larp (Community) (larp-community) - puntuación 9
-     · GPU nvidia soportada
-     · 16 GB >= 8 GB de VRAM
-     · soporte Linux declarado
-3. Protonida-NEXT (protonida-next) - puntuación 6
-     · GPU nvidia soportada
-     · 16 GB >= 6 GB de VRAM
-     · experimental en Linux
-```
+![Paddock — Inicio](docs/screenshots/home.png)
+
+**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.24.0-win-x64.zip`) · Linux (`paddock_hub-0.24.0-py3-none-any.whl`)
 
 > **Aviso legal.** Paddock no distribuye juegos, no descarga juegos, no incluye
-> claves ni evita protecciones. Los runners son proyectos de terceros con sus
-> propias licencias. Necesitas tu propia copia legal del título que quieras
+> claves ni evita protecciones. Los ports (runners) son proyectos de terceros con
+> sus propias licencias. Necesitas tu propia copia legal del título que quieras
 > ejecutar. No está afiliado a Microsoft, Sony, ni a ningún estudio o editor.
 
 ---
+
+## Capturas de la aplicación
+
+| Inicio | Mis ports |
+|:---:|:---:|
+| ![Inicio](docs/screenshots/home.png) | ![Mis ports](docs/screenshots/mis-ports.png) |
+| **Catálogo** | **Opciones del port (F10)** |
+| ![Catálogo](docs/screenshots/catalogo.png) | ![Opciones del port](docs/screenshots/editor-opciones.png) |
+| **Mi PC: ranking y FPS para tu equipo** | **Progreso (PortWatch)** |
+| ![Mi PC](docs/screenshots/mi-pc.png) | ![Progreso](docs/screenshots/progreso.png) |
+
+## Qué hace la aplicación
+
+- **Inicio**: panel de control con perfil de consola Series S / Series X, botón **JUGAR**, banner **«Mejor port para tu PC»** (FPS reales estimados sin Frame Generation y factores que explican la nota), avisos de actualizaciones y tus ports instalados con horas jugadas; debajo, la orden exacta de lanzamiento y el resumen de la sesión.
+- **Mis ports**: gestión con pestañas **Instalados / Sin instalar / Todos**: añadir, editar, elegir activo (**Usar**), abrir carpeta o lanzador propio, **Jugar**, **Actualizar**, **Desinstalar** (borra la carpeta del port descargado por Paddock y guarda antes una copia de las partidas que viva dentro; nunca borra carpetas externas) y ocultar/restablecer.
+- **Catálogo**: directorio de 22 ports conocidos para GTA VI con icono propio, buscador instantáneo, filtros, orden por nota para tu PC, ficha completa y **Descargar/Ficha**. Los ports con descarga oficial se instalan con SHA-256 obligatorio, inspección del ZIP, cabeceras PE y análisis con Windows Defender; los manuales explican cómo compilarlos.
+- **Editor de cada port (5 pestañas con vista previa en vivo)**:
+  - **General**: ficha, notas y estado.
+  - **Lanzamiento**: carpeta, ejecutable, argumentos con marcadores (`{gameExe}`, `{gameDir}`, `{gameRoot}`, `{portDir}`, `{portsDir}`, `{console}`) y perfil de consola.
+  - **Opciones del port**: controles reales con explicación para las 64 opciones LARP/VODKA (11 grupos, buscador y filtro «Solo modificados»), 6 de Darner, 2 de Mandy y presets de CGBJ/ReVIctory. Las que admite `settings.ini` se escriben ahí para cambiarlas en caliente con **F10** dentro del juego y lo que cambies con F10 vuelve a Paddock.
+  - **Variables de entorno**: validación, sugerencias y sincronización con las opciones.
+  - **Avanzado**: directorio de trabajo, monograma, ficha técnica y acciones.
+- **Actualizaciones**: al iniciar (opcional) o con «Buscar actualizaciones» consulta GitHub con caché/ETag, marca versiones nuevas en Inicio, Mis ports y Catálogo, muestra las notas de cada release traducidas automáticamente al español (con «Ver original») y permite actualizar uno o todos con un clic sin tocar partidas ni ajustes.
+- **Mi PC**: detecta GPU, VRAM, driver, CPU, RAM, pantalla, disco del juego y sistema. Ranking 0–100 explicado factor a factor (rendimiento 32 %, fidelidad gráfica 16 %, estabilidad 12 %, memoria 13 %, probadores 7 %, calidad PortWatch 15 %, compatibilidad GPU 5 %) y estimador de **FPS reales** con perfiles Series S/X, RT, resolución y reescalado, más un apartado para simular **Frame Generation**.
+- **Progreso (PortWatch)**: tarjetas de los 22 ports con etapas superadas, tasa de fotogramas, fidelidad gráfica, memoria, probadores, fallos por hora, filtros por origen/GPU y enlaces a PortWatch.
+- **Mods**: biblioteca comunitaria firmada (Ed25519) e instalación de mods locales con filtro de seguridad y Windows Defender; activar/desactivar, dependencias, adopción de mods instalados fuera de Paddock y desinstalación transaccional.
+- **Partidas**: detecta las partidas de cada port y sus orígenes, importa desde otro port o carpeta, guarda copia automática antes de reemplazar, repara ubicaciones, gestiona copias de seguridad por port y borrado seguro.
+- **Historial**: sesiones con duración, estado, código de salida y registro en vivo por port, con estadísticas.
+- **Ajustes**: Juego, perfil de consola por defecto, tema claro/oscuro con cuatro acentos, comportamiento al lanzar, actualizaciones, **exportar/importar configuración**, informe de diagnóstico sanitizado, `runners.json`, restablecer y Acerca de. Atajos de teclado `Ctrl+1…9` y `Ctrl+F`.
+
+**No hace (todavía)**
+
+- No emula una consola: los ports ejecutan el x86-64 del juego nativamente.
+- No descarga juegos ni «repacks».
+- No actualiza solo: actualizar siempre es explícito y nunca toca partidas, prefijos ni opciones.
+
+También incluye un **núcleo para Linux** (GUI GTK4/libadwaita y CLI en Python, mismo catálogo y lógica de instalación/lanzamiento) para quien prefiera Proton/Wine en Linux; toda la documentación del CLI está más abajo.
 
 ## Estado
 
 | | |
 |---|---|
-| Versión | 0.23.0 |
-| Plataforma | Linux x86-64 (CLI + GUI GTK, Python ≥ 3.11) · Windows x64 (launcher nativo en `windows/`, Electron + Node, [docs/windows.md](docs/windows.md)) |
-| Interfaz | CLI + GUI GTK4/libadwaita (Linux) · app de escritorio en español (Windows) |
-| Runners en el catálogo | Linux: 3 (2 con soporte Linux declarado, 1 experimental) · Windows: 22 ports para GTA VI |
-| Dependencias Python | ninguna (solo biblioteca estándar); la app de Windows no usa Python |
+| Versión | 0.24.0 |
+| Aplicación | **Windows x64**: launcher nativo en Electron + Node (`windows/`, sin Python; ver [docs/windows.md](docs/windows.md)) · **Linux**: GUI GTK4/libadwaita y CLI en Python ≥ 3.11 |
+| Ports | Windows: 22 ports para GTA VI · Linux: 3 runners (2 con soporte Linux declarado, 1 experimental) |
+| Descarga | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` para Windows x64 y `.whl` para Linux |
+| Dependencias | Windows: ninguna · Linux: Python ≥ 3.11 (solo biblioteca estándar); GUI opcional con GTK4 + libadwaita + PyGObject |
 
 ## Versionado
 
@@ -49,83 +71,12 @@ La versión se actualiza a la vez en `paddock/__init__.py`, `pyproject.toml`,
 versión publicada se etiqueta en git como `vX.Y.Z`. Un test comprueba que los
 cuatro archivos y el changelog coinciden con `__version__`.
 
-## Qué hace y qué no
-
-**Hace**
-
-- Detecta distro, kernel, CPU (AVX2), GPU, VRAM, driver, sesión y Protones.
-- Puntúa cada runner del catálogo según tu hardware y explica el porqué.
-- Instala el asset exacto que el catálogo fija, comprobando su SHA-256, y pide
-  aceptar la licencia del runner antes de instalarlo.
-- Extrae sin seguir enlaces simbólicos ni rutas `../` (sin zip-slip).
-- Guarda un `installed.json` con el hash de **cada archivo** y lo reverifica.
-- Mantiene versiones en carpetas separadas y un symlink `current` atómico.
-- **Biblioteca de juegos**: añade o detecta carpetas de juegos, elige runner,
-  consola, argumentos extra, variables de entorno y portada (local, Steam o
-  Wikipedia) por juego.
-- **Lanza y controla**: etiqueta cada ejecución, muestra procesos y memoria en
-  vivo, detiene el árbol completo (game, wine, wineserver) y guarda un
-  **historial de partidas** con duración por sesión y tiempo total por juego.
-- **Preparación inicial guiada**: los runners con `setup_arg` (larp) exponen
-  `paddock setup <id>` y un botón «Preparar» en la GUI, con aviso si falta.
-- **Configura los runners sin abrir su launcher**: argumentos por defecto,
-  variables de entorno y herramienta Wine (auto / umu-run / wine) por runner,
-  y visor de registro integrado en la GUI (con `paddock logs` y rotación
-  automática del log a partir de 5 MB).
-- **Informe de diagnóstico sanitizado**: `paddock report` (o botón en Sistema)
-  reúne hardware, comprobaciones, catálogo, juegos, ejecuciones e historial y
-  las últimas líneas de cada registro, ocultando tu carpeta personal y sin
-  incluir valores de variables de entorno.
-- **Protección de partidas**: copia automática antes de jugar por juego,
-  limpieza de copias antiguas (`paddock saves prune`, por defecto conserva 5) y
-  acceso directo de cada juego en el menú de aplicaciones con su portada.
-- **Doctor más completo**: comprueba también un Proton reciente (GE-Proton
-  ≥ 11-16 o Experimental), el cargador Vulkan y el espacio libre de cada disco
-  de juegos.
-- **Integración con Steam**: añade el juego como no-Steam (`paddock games steam`)
-  escribiendo `shortcuts.vdf` de forma segura (copia `.bak`, escritura atómica y
-  rechazo de archivos inválidos) con `paddock games play <id>` como lanzador.
-- **Gamescope y MangoHud por juego**: interruptores en la página del juego (o
-  `--gamescope` / `--mangohud` en `games config`) para envolver el lanzamiento
-  en gamescope y activar el overlay de MangoHud (`MANGOHUD=1`).
-- **Tema claro / oscuro / sistema** en Sistema → Apariencia, aplicado al momento
-  y recordado; los héroes y portadas se adaptan igual en ambos temas.
-- **Actualiza los forks**: catálogo remoto validado y búsqueda de releases
-  nuevas en GitHub; si las hay, descarga el asset, calcula su SHA-256 y lo fija
-  como override antes de instalar.
-- Hace copias de las carpetas de datos/saves declaradas, las restaura y puede
-  transferirlas a otro runner.
-- **Windows x64 (launcher nativo, `windows/`)**: catálogo de 22 ports para GTA VI
-  (VODKA, VODKA RDNA, larp/LarpCity, Larp More Better, Larp DiliH, Clancy,
-  Leila, XCL, Mandy, CGBJ, ReVIctory, Darner, Vesper, SHADDER, JustCity,
-  Kestrel-Next, ReVive, DarlingLucia, larp-amd, larp-xmem, Victory Bogdy y
-  Smoothlarp), biblioteca «Mis ports» para añadir, elegir, configurar y lanzar
-  cualquier port, detección automática del juego y de los ports instalados,
-  iconos reales de cada port, vista previa de la orden de lanzamiento, registro
-  por port, historial de sesiones, parada del árbol de procesos, descarga
-  segura de VODKA, VODKA RDNA, Larp More Better, Vesper, SHADDER, Clancy, Larp
-  DiliH, JustCity, Kestrel-Next, ReVive y Leila (SHA-256 obligatorio, validación
-  del ZIP, cabeceras PE y análisis con Windows Defender), importación de
-  `Data\runners.json`, herencia de la configuración del lanzador oficial de
-  VODKA (carpetas de datos/caché, resolución y perfil de consola), horas
-  jugadas por port, actualizaciones automáticas de los ports instalados con
-  notas de cada versión y la vista **Mi PC** con detección de hardware, ranking
-  de ports en directo, estimación de FPS reales (sin Frame Generation) y un
-  apartado aparte para simular el Frame Generation.
-
-**No hace (todavía)**
-
-- No emula una consola: los runners ejecutan el x86-64 del juego nativamente.
-- No descarga juegos ni "repacks".
-- No actualiza solo: `paddock update --upstream` busca versiones nuevas y
-  actualizar es explícito; actualizar nunca toca prefijos, saves ni opciones.
-
 ## Instalación
 
 ### Descargar (Releases)
 
 En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
-binarios listos para usar, con sus SHA-256 en `Paddock-0.23.0-SHA256SUMS.txt`:
+binarios listos para usar, con sus SHA-256 en `Paddock-0.24.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
   `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.
