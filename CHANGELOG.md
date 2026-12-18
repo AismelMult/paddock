@@ -6,6 +6,22 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.28.1] - 2026-12-18
+
+- **Ventanas estrechas**: en anchos reducidos (hasta 1040×650, el mínimo de la
+  ventana) las barras de pestañas de las vistas ya no cortan los títulos con
+  puntos suspensivos: ocultan el subtítulo, compactan iconos y permiten que el
+  título ocupe dos líneas si hace falta. Las estadísticas de Progreso
+  (PortWatch) colocan el líder actual ocupando el hueco restante de la segunda
+  fila, y la cabecera de ports instalados de Inicio agrupa sus acciones para
+  que «Explorar catálogo» y «Buscar instalados» no se separen.
+- **QA visual**: revisión en 1320×860, 1040×650, 1024×720 y 960×720, en tema
+  oscuro y claro, de Inicio, Mis ports, Catálogo, Mods (incluida la ficha de
+  mod), Mi PC, Progreso, Partidas, Historial, Ajustes y editor de ports; sin
+  desbordamientos horizontales ni errores de consola. Las vistas de Catálogo,
+  Mis ports, portada de Inicio y modales se mantienen coherentes sin cambios
+  estructurales.
+
 ## [0.28.0] - 2026-12-18
 
 - **Inicio (zona inferior) rediseñado**: los ports instalados ganan una cabecera

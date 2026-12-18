@@ -14,7 +14,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 
 ![Paddock — Inicio](docs/screenshots/home.png)
 
-**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.28.0-win-x64.zip`) · Linux (`paddock_hub-0.28.0-py3-none-any.whl`)
+**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.28.1-win-x64.zip`) · Linux (`paddock_hub-0.28.1-py3-none-any.whl`)
 
 > **Aviso legal.** Paddock no distribuye juegos, no descarga juegos, no incluye
 > claves ni evita protecciones. Los ports (runners) son proyectos de terceros con
@@ -70,7 +70,7 @@ También incluye un **núcleo para Linux** (GUI GTK4/libadwaita y CLI en Python,
 
 | | |
 |---|---|
-| Versión | 0.28.0 |
+| Versión | 0.28.1 |
 | Aplicación | **Windows x64**: launcher nativo en Electron + Node (`windows/`, sin Python; ver [docs/windows.md](docs/windows.md)) · **Linux**: GUI GTK4/libadwaita y CLI en Python ≥ 3.11 |
 | Ports | Windows: 22 ports para GTA VI · Linux: 3 runners (2 con soporte Linux declarado, 1 experimental) |
 | Descarga | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` para Windows x64 y `.whl` para Linux |
@@ -90,7 +90,7 @@ cuatro archivos y el changelog coinciden con `__version__`.
 ### Descargar (Releases)
 
 En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
-binarios listos para usar, con sus SHA-256 en `Paddock-0.28.0-SHA256SUMS.txt`:
+binarios listos para usar, con sus SHA-256 en `Paddock-0.28.1-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
   `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.

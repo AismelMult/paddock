@@ -3938,6 +3938,7 @@ body.has-install-dock #toast-root { bottom: 96px; }
   color: var(--text-2); font-size: 11.5px; font-weight: 700; white-space: nowrap;
 }
 .home-block-hint { font-size: 12px; color: var(--muted); }
+.home-block-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .home-bottom {
   display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   gap: 16px; margin-top: 20px; align-items: start;
@@ -4486,5 +4487,22 @@ body.has-install-dock #toast-root { bottom: 96px; }
 }
 @media (max-width: 640px) {
   .hist-stats { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
+   Ajustes finos de responsive (ventanas estrechas)
+   ========================================================================== */
+@media (max-width: 1120px) {
+  .home-block-hint { display: none; }
+  .view-tabs { grid-auto-columns: minmax(0, 1fr); overflow-x: visible; }
+  .view-tab { padding: 8px 9px; gap: 8px; }
+  .view-tab-ico { width: 28px; height: 28px; flex-basis: 28px; border-radius: 9px; }
+  .view-tab-ico svg { width: 14px; height: 14px; }
+  .view-tab-text strong { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.25; }
+  .view-tab-text span { display: none; }
+  .view-tab-count { min-width: 21px; padding: 1px 6px; font-size: 10px; }
+}
+@media (max-width: 1100px) and (min-width: 761px) {
+  .pwx-stat.is-top { grid-column: span 2; }
 }
 

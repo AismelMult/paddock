@@ -1065,8 +1065,10 @@ function renderHome() {
         </div>
         <span class="home-block-hint">${installed.length ? 'Pulsa una tarjeta para elegir el port activo' : 'Explora el catálogo o añade un port que ya tengas'}</span>
         <span class="spacer"></span>
-        <button class="btn ghost sm" data-action="go-catalog">${icon('box')} Explorar catálogo (${catalogCount})</button>
-        <button class="btn ghost sm" data-action="detect-ports">${icon('refresh')} Buscar instalados</button>
+        <div class="home-block-actions">
+          <button class="btn ghost sm" data-action="go-catalog">${icon('box')} Explorar catálogo (${catalogCount})</button>
+          <button class="btn ghost sm" data-action="detect-ports">${icon('refresh')} Buscar instalados</button>
+        </div>
       </div>
       ${installed.length
     ? `<div class="port-grid home-installed-grid">${installedCards}
