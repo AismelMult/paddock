@@ -5,7 +5,7 @@ const path = require('path');
 const { fileURLToPath } = require('url');
 const { spawn } = require('child_process');
 const {
-  app, BrowserWindow, ipcMain, dialog, shell, Menu, Notification, nativeTheme, screen,
+  app, BrowserWindow, ipcMain, dialog, shell, Menu, Notification, nativeTheme, screen, nativeImage,
 } = require('electron');
 
 const { CATALOG, CATALOG_BY_ID, CONSOLES, OPTION_GROUPS, PLACEHOLDERS, catalogPort, paletteFor } = require('./catalog');
@@ -25,10 +25,26 @@ const mods = require('./mods');
 const updates = require('./updates');
 const { fileExists, dirExists, nowIso, formatDuration } = require('./util');
 
-const APP_ID = 'com.paddock.launcher';
 const APP_ROOT = app.isPackaged ? path.dirname(process.resourcesPath) : path.join(__dirname, '..');
 const HOME = configModule.paddockHome(APP_ROOT);
 const APP_INDEX_FILE = path.join(__dirname, '..', 'renderer', 'index.html');
+
+/**
+ * Icono de la app para la ventana y la barra de tareas.
+ * Empaquetada se copia fuera del ASAR (resources/icon.ico) para que Windows lo
+ * lea siempre como archivo real. No se fija un AppUserModelID propio: Windows
+ * agrupa la ventana con el acceso directo de Paddock.exe y usa su icono; un ID
+ * explícito hacía que la barra de tareas mostrara el icono de Electron.
+ */
+function appIconPath() {
+  const candidates = [
+    app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : '',
+    app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : '',
+    path.join(__dirname, '..', 'assets', 'icon.ico'),
+    path.join(__dirname, '..', 'assets', 'icon.png'),
+  ].filter(Boolean);
+  return candidates.find((file) => fs.existsSync(file)) || candidates[0];
+}
 
 /** ¿La URL pertenece exactamente al index.html del renderer de Paddock? */
 function isAppUrl(url) {
@@ -1823,7 +1839,7 @@ function createWindow() {
     show: true,
     backgroundColor: cfg.settings.theme === 'light' ? '#eef1f8' : '#080b14',
     title: 'Paddock',
-    icon: path.join(__dirname, '..', 'assets', 'icon.ico'),
+    icon: appIconPath(),
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
       contextIsolation: true,
@@ -1858,6 +1874,10 @@ function createWindow() {
   }
   trace('createWindow.begin');
   mainWindow = new BrowserWindow(options);
+  if (process.platform === 'win32') {
+    const icon = nativeImage.createFromPath(appIconPath());
+    if (!icon.isEmpty() && typeof mainWindow.setIcon === 'function') mainWindow.setIcon(icon);
+  }
   mainWindow.setMenuBarVisibility(false);
   mainWindow.webContents.once('dom-ready', () => trace('renderer.dom_ready'));
   mainWindow.webContents.once('did-finish-load', () => trace('renderer.did_finish_load'));
@@ -1930,7 +1950,6 @@ if (!gotLock) {
   trace('app.module_loaded', `packaged=${app.isPackaged}`);
   app.whenReady().then(() => {
     trace('app.whenReady');
-    app.setAppUserModelId(APP_ID);
     Menu.setApplicationMenu(null);
     nativeTheme.themeSource = 'dark';
     setupManager();

@@ -95,6 +95,10 @@ async function main() {
     asar: true,
     prune: true,
     icon: path.join(APP_DIR, 'assets', 'icon.ico'),
+    extraResource: [
+      path.join(APP_DIR, 'assets', 'icon.ico'),
+      path.join(APP_DIR, 'assets', 'icon.png'),
+    ],
     appVersion: require(path.join(APP_DIR, 'package.json')).version,
     appCopyright: 'GPL-3.0-or-later · Paddock contributors',
     win32metadata: {

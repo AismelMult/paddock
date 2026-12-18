@@ -6,6 +6,15 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.26.1] - 2026-12-18
+
+- **Icono de Paddock en la barra de tareas**: la ventana ya no fija un
+  `AppUserModelID` propio que hacía que Windows mostrara el icono de Electron
+  al abrir la app. Ahora se agrupa con el acceso directo de `Paddock.exe` y usa
+  el icono de Paddock; además `icon.ico`/`icon.png` se copian fuera del ASAR
+  (`resources/`) y se aplican a la ventana también con `setIcon`, para que la
+  barra de tareas y el ejecutable empaquetado muestren siempre la «P».
+
 ## [0.26.0] - 2026-12-18
 
 - **Ajustes rediseñados desde cero**: la configuración pasa de una cuadrícula
