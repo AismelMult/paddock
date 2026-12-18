@@ -14,7 +14,7 @@ Paddock is a desktop app that detects your hardware and your game, tells you whi
 
 ![Paddock — Home](docs/screenshots/en/home.png)
 
-**[Download the latest release](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.26.1-win-x64.zip`) · Linux (`paddock_hub-0.26.1-py3-none-any.whl`)
+**[Download the latest release](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.27.0-win-x64.zip`) · Linux (`paddock_hub-0.27.0-py3-none-any.whl`)
 
 > **Legal notice.** Paddock does not distribute or download games, nor does it
 > include keys or bypass protections. Ports (runners) are third-party projects
@@ -49,10 +49,10 @@ Screenshots of the English interface (the default). The app can be switched to S
   - **Environment variables**: validation, suggestions and two-way sync with the options.
   - **Advanced**: optional working directory, monogram, spec sheet and actions.
 - **Updates**: on startup (optional) or via "Check for updates" it queries GitHub with cache/ETag, flags new versions on Home, My ports and Catalog, shows each release's notes automatically translated into Spanish (with "View original") and lets you update one or all with one click without touching saves or settings.
-- **My PC**: detects GPU, VRAM, driver, CPU, RAM, display, game drive and OS. 0–100 ranking explained factor by factor (performance 32 %, visual fidelity 16 %, stability 12 %, memory 13 %, testers 7 %, PortWatch quality 15 %, GPU compatibility 5 %) and a **real-FPS estimator** with Series S/X profiles, RT, resolution and upscaling quality, plus a separate section to simulate **Frame Generation**.
+- **My PC**: organized into 4 tabs: **Overview** (detected hardware and the best port for your PC), **Ranking** (all 22 ports ranked by score with their 7 factors), **FPS Simulator** (real FPS and Frame Generation in sub-tabs) and **How it's calculated** (factors, weights and notes). Detects GPU, VRAM, driver, CPU, RAM, display, game drive and OS.
 - **Progress (PortWatch)**: cards for all 22 ports with reached stages, frame rate, visual fidelity, memory use, testers, crashes per hour, source/GPU filters and links to PortWatch.
 - **Mods**: signed community library (Ed25519) and local mod installs with a security filter and Windows Defender; enable/disable, dependencies, adopting mods installed outside Paddock and transactional uninstall.
-- **Saves**: finds each port's save folder and known sources, imports from another port or any folder, keeps an automatic backup before replacing, repairs misplaced VODKA save trees, manages per-port backups and offers safe deletion.
+- **Saves**: 3-tab page: **By port** (With saves / Installed / All filters and clear actions: Import save, Create backup, Backups, Open folder and Delete saves), **Backups** (index of ports with backups) and **Sources** (detected save locations). Imports from another port or folder, keeps an automatic backup before replacing, repairs misplaced saves and offers safe deletion.
 - **History**: sessions with duration, status, exit code and a live per-port log, plus statistics.
 - **Settings**: Game, default console profile, dark/light theme with four accents, launch behaviour, updates, **export/import configuration**, sanitized diagnostic report, `runners.json` import, reset and About. Keyboard shortcuts `Ctrl+1…9` and `Ctrl+F`.
 
@@ -68,7 +68,7 @@ It also includes a **Linux core** (GTK4/libadwaita GUI and a Python CLI with the
 
 | | |
 |---|---|
-| Version | 0.26.1 |
+| Version | 0.27.0 |
 | Application | **Windows x64**: native launcher in Electron + Node (`windows/`, no Python needed; see [docs/windows.md](docs/windows.md)) · **Linux**: GTK4/libadwaita GUI and Python ≥ 3.11 CLI |
 | Ports | Windows: 22 GTA VI ports · Linux: 3 runners (2 with declared Linux support, 1 experimental) |
 | Download | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` for Windows x64 and `.whl` for Linux |
@@ -88,7 +88,7 @@ this README and `CHANGELOG.md`; every published version is tagged in git as
 
 Ready-to-use binaries are published on
 [Releases](https://github.com/AismelMult/paddock/releases/latest), with their
-SHA-256 hashes in `Paddock-0.26.1-SHA256SUMS.txt`:
+SHA-256 hashes in `Paddock-0.27.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<version>-win-x64.zip` → unzip and run
   `Paddock-win\Paddock.exe` (or `Paddock.bat`). Nothing else to install.
@@ -206,23 +206,16 @@ desktop app (Electron + Node), already packaged as `Paddock-win\Paddock.exe`
   button in "My ports" checks manually. Play time and sessions per port
   accumulate (migrating existing history), are shown on Home, in "My ports" and
   live while playing, and survive clearing the history.
-- **My PC**: detects GPU, VRAM, driver, CPU, RAM, display, game drive and OS. The
-  **ranking for your PC** uses a combined 0–100 score explained factor by factor:
-  performance (32 %; estimated real FPS without Frame Generation, 60 fps = 100),
-  visual fidelity (16 %), stability (12 %; crashes per hour), memory use (13 %;
-  efficiency + fit in your VRAM), tester trust (7 %), PortWatch quality (15 %) and
-  GPU compatibility (5 %). Factors without data do not count and are marked "no
-  data"; ports without PortWatch data use neutral values; being installed only
-  breaks ties. The #1 card shows the full breakdown with weight, value and
-  explanation, and every ranking row carries its 7 factors; the "How it is
-  calculated" block details every formula. It includes a **real-FPS estimate**
-  per port that recalculates live when you change Series S/X profile, RT on/off,
-  resolution (1080p/1440p/4K) and DLSS/FSR/XeSS upscaling with its quality, with
-  Recommended, Maximum quality, Maximum performance and No RT presets. **Frame
-  Generation** has its own section: toggle on/off, technology (Auto, DLSS FG, FSR
-  FG, XeSS FG) and multiplier (2x, and Multi Frame Generation 3x/4x on RTX 50),
-  with shown vs real FPS, a split real/generated frames bar and incompatibility
-  warnings.
+- **My PC**: **4-tab** view: **Overview** (detected components —GPU, VRAM,
+  driver, CPU, RAM, display, game drive and OS— plus the best-port card with its
+  recommended settings), **Ranking** (all 22 ports ranked by score for your PC),
+  **FPS Simulator** (sub-tabs for **Real FPS** without Frame Generation and
+  **Frame Generation**, with presets and live recalculation) and **How it's
+  calculated** (the 7 factors with their weights and explanations: performance
+  32 %, visual fidelity 16 %, stability 12 %, memory 13 %, confidence 7 %,
+  PortWatch quality 15 % and GPU compatibility 5 %, plus notes about missing
+  data, installed status and Frame Generation). The #1 card and every ranking
+  row show the full breakdown.
 - **Progress (PortWatch)**: view with PortWatch Lab-style cards for the 22 ports:
   rank and score, stage bar (Exe running, First frame, Main menu, In world and
   Playable), frame rate, visual fidelity, memory use (video GB and RAM), testers,
@@ -230,12 +223,13 @@ desktop app (Electron + Node), already packaged as `Paddock-win\Paddock.exe`
   repository. Uses the December 17, 2026 PortWatch Lab snapshot and, for ports
   Lab does not score yet or that were retired, the PortWatch VI reference; Leila,
   XCL and CGBJ show as "No data on PortWatch".
-- **Saves**: drop your save into any port with one click. Detects each port's
-  saves (profile `7952987A`) and sources (other ports, the official VODKA
-  launcher, LarpCity/Victory/Darner and `Documents\VODKA-Backups` backups),
-  imports from another port or any folder, and keeps an automatic backup before
-  replacing. Includes per-port backups (create, restore, delete) and safe
-  deletion.
+- **Saves**: **3-tab** view: **By port** (filters "With saves", "Installed" and
+  "All"; each port shows its status, folder and labelled actions: Import save,
+  Fix location when needed, Create backup, Backups, Open folder and Delete
+  saves), **Backups** (index of ports with backups to view them or create a new
+  one) and **Sources** (detected save locations: other ports, the official VODKA
+  launcher, LarpCity/Victory/Darner and `Documents\VODKA-Backups` backups).
+  Importing keeps an automatic backup before replacing, and deletion is safe.
 - **History**: sessions with duration, status and exit code, live per-port log,
   statistics and history clearing.
 - **Settings**: two-pane view with **7 sections** and a sidebar navigation

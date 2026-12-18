@@ -40,13 +40,13 @@ const UI = {
   logSeq: 0,
   busy: new Set(),
   pendingStateRender: false,
-  pc: { options: null, results: null, fg: null, fgResults: null, seq: 0, error: null },
+  pc: { options: null, results: null, fg: null, fgResults: null, seq: 0, error: null, tab: 'overview', sim: 'fps' },
   portwatch: { source: 'all', vendor: 'all' },
   settings: { section: 'game' },
   ports: { tab: null },
   catalog: { query: '', filter: 'all' },
   updateNotes: null,
-  saves: { data: null, loading: false, seq: 0, error: null, import: null, backups: null },
+  saves: { data: null, loading: false, seq: 0, error: null, import: null, backups: null, tab: 'ports', filter: 'saves' },
   mods: {
     data: null, loading: false, error: null, portId: null,
     tab: 'installed', library: null, libraryFor: null, libLoading: false, libError: null,
@@ -2693,6 +2693,47 @@ function renderFgSection() {
     </section>`;
 }
 
+const PC_TABS = [
+  { id: 'overview', icon: 'cpu', label: 'Resumen', hint: 'Tu equipo y el mejor port' },
+  { id: 'ranking', icon: 'trophy', label: 'Ranking', hint: 'Todos los ports por nota' },
+  { id: 'sim', icon: 'bolt', label: 'Simulador FPS', hint: 'FPS reales y Frame Generation' },
+  { id: 'help', icon: 'info', label: 'Cómo se calcula', hint: 'Factores, pesos y fórmula' },
+];
+
+function selectPcTab(tab) {
+  if (!PC_TABS.some((item) => item.id === tab)) return;
+  UI.pc.tab = tab;
+  const page = document.querySelector('.pc-page');
+  if (!page) return;
+  page.querySelectorAll('[data-action="pc-tab"]').forEach((btn) => {
+    const active = btn.dataset.tab === tab;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-current', active ? 'true' : 'false');
+  });
+  page.querySelectorAll('[data-pc-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.pcPanel !== tab;
+  });
+  const main = document.getElementById('main');
+  if (main) main.scrollTop = 0;
+}
+
+function selectPcSim(sim) {
+  if (!['fps', 'fg'].includes(sim)) return;
+  UI.pc.sim = sim;
+  const page = document.querySelector('.pc-page');
+  if (!page) return;
+  page.querySelectorAll('[data-action="pc-sim"]').forEach((btn) => {
+    const active = btn.dataset.sim === sim;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  page.querySelectorAll('[data-pc-sim-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.pcSimPanel !== sim;
+  });
+  const main = document.getElementById('main');
+  if (main) main.scrollTop = 0;
+}
+
 function renderPc() {
   const hw = S.hardware;
   const adv = S.advisor;
@@ -2704,67 +2745,121 @@ function renderPc() {
       <div>
         <div class="page-kicker">Análisis del equipo</div>
         <h1 class="page-title">Mi PC</h1>
-        <p class="page-sub">Detectamos tus componentes y ordenamos los ports para tu ordenador con una <strong>nota conjunta</strong> que combina los FPS reales estimados, la fidelidad gráfica, la estabilidad (fallos por hora), el uso de memoria, la cantidad de probadores y la calidad de PortWatch. Cada port muestra su desglose para que veas por qué está en esa posición. El Frame Generation se simula aparte.</p>
+        <p class="page-sub">Tu hardware, el ranking de ports para tu PC y un simulador de FPS. El Frame Generation se simula aparte y no entra en la nota.</p>
       </div>
       <div class="head-actions">
         ${adv && adv.ready ? `<span class="badge ok"><span class="dot live"></span> Ranking en directo</span>` : ''}
-        <button class="btn" data-action="go-portwatch">${icon('progress')} Progreso en PortWatch</button>
-        <button class="btn" data-action="refresh-hardware">${icon('refresh')} Volver a analizar</button>
+        <button type="button" class="btn" data-action="go-portwatch">${icon('progress')} Progreso en PortWatch</button>
+        <button type="button" class="btn" data-action="refresh-hardware">${icon('refresh')} Volver a analizar</button>
       </div>
     </div>`;
 
   if (!hw || !hw.detected || !adv || !adv.ready) {
-    return `${head}
+    return `<div class="pc-page">${head}
       <div class="empty-state pc-analyzing">
         ${icon('cpu')}
         <strong>Analizando tu PC…</strong>
         <span>Estamos consultando tu tarjeta gráfica, VRAM, procesador, memoria y pantalla. En unos segundos aparecerá aquí el ranking de ports y la estimación de FPS.</span>
-        <button class="btn sm" data-action="refresh-hardware" style="margin-top:8px">${icon('refresh')} Analizar ahora</button>
-      </div>`;
+        <button type="button" class="btn sm" data-action="refresh-hardware" style="margin-top:8px">${icon('refresh')} Analizar ahora</button>
+      </div></div>`;
   }
 
-  return `${head}
-    <section class="block" style="margin-top:0">
-      <div class="block-head">
+  const tab = PC_TABS.some((item) => item.id === UI.pc.tab) ? UI.pc.tab : 'overview';
+  const sim = UI.pc.sim === 'fg' ? 'fg' : 'fps';
+  const tabs = PC_TABS.map((item) => `
+    <button type="button" class="view-tab${tab === item.id ? ' active' : ''}" data-action="pc-tab" data-tab="${item.id}" aria-current="${tab === item.id ? 'true' : 'false'}">
+      <span class="view-tab-ico">${icon(item.icon)}</span>
+      <span class="view-tab-text"><strong>${esc(item.label)}</strong><span>${esc(item.hint)}</span></span>
+    </button>`).join('');
+  const panelAttrs = (id) => `class="pc-panel" data-pc-panel="${id}"${tab === id ? '' : ' hidden'}`;
+  const factorHelp = [
+    { key: 'rendimiento', name: 'Rendimiento', weight: '32 %', desc: 'FPS reales estimados en tu PC con la configuración recomendada, sin Frame Generation. 60 fps equivalen a 100; 48 fps puntúan más que 41.' },
+    { key: 'fidelidad', name: 'Fidelidad gráfica', weight: '16 %', desc: 'Porcentaje de avance gráfico que mide PortWatch Lab. Si todavía no hay datos, el factor queda como «sin datos» y no cuenta.' },
+    { key: 'estabilidad', name: 'Estabilidad', weight: '12 %', desc: 'Fallos por hora según PortWatch: 0 fallos/h equivalen a 100 y 2 o más a 0.' },
+    { key: 'memoria', name: 'Uso de memoria', weight: '13 %', desc: '60 % de eficiencia según PortWatch + 40 % de encaje en la VRAM de tu GPU.' },
+    { key: 'probadores', name: 'Confianza', weight: '7 %', desc: 'Escala logarítmica según cuántos probadores han enviado informes (el máximo se alcanza a partir de ~400).' },
+    { key: 'calidad', name: 'Calidad PortWatch', weight: '15 %', desc: 'Nota de PortWatch Lab o, si no está disponible, de PortWatch VI / BuildWatch.' },
+    { key: 'compatibilidad', name: 'Compatibilidad GPU', weight: '5 %', desc: 'Si tu GPU está entre las soportadas por el port.' },
+  ];
+
+  return `<div class="pc-page">
+    ${head}
+    <nav class="view-tabs" aria-label="Secciones de Mi PC">${tabs}</nav>
+
+    <section ${panelAttrs('overview')}>
+      <div class="block-head pc-first-head">
         <h2>Tus componentes</h2>
         <span class="count">Analizado el ${esc(detectedLabel)} · se actualiza al volver a analizar</span>
       </div>
       ${renderHardwareCards(hw)}
+      <div class="block-head pc-block-gap">
+        <h2>Mejor port para tu PC</h2>
+        <span class="count">nota conjunta de rendimiento, fidelidad, estabilidad, memoria, probadores, calidad y compatibilidad</span>
+      </div>
+      ${renderPcBestCard(adv)}
     </section>
 
-    <div class="pc-stack">
-      <section class="block">
-        <div class="block-head">
-          <h2>Mejor port para tu PC</h2>
-          <span class="count">nota conjunta de rendimiento, fidelidad, estabilidad, memoria, probadores, calidad y compatibilidad</span>
-        </div>
-        ${renderPcBestCard(adv)}
-      </section>
-      <section class="block">
-        <div class="block-head">
+    <section ${panelAttrs('ranking')}>
+      <div class="pc-panel-head">
+        <div>
           <h2>Ranking completo</h2>
-          <span class="count">${adv.ranking.length} ports ordenados por nota · pulsa o pasa el ratón por cada factor para ver su peso y explicación</span>
-          <span class="spacer"></span>
-          <span class="count">Los FPS de la lista son con la configuración recomendada (${esc(optionsSummary(adv.recommended, true))}); abajo puedes simular otros ajustes.</span>
+          <p>${adv.ranking.length} ports ordenados por nota para tu PC. Pasa el ratón por cada factor para ver su peso y explicación.</p>
         </div>
-        <div class="card rank-card">${renderRanking(adv)}</div>
-      </section>
-    </div>
+      </div>
+      <div class="pc-panel-note">${icon('info')} <span>Los FPS de la lista son con la configuración recomendada (${esc(optionsSummary(adv.recommended, true))}). En la pestaña Simulador FPS puedes probar otros ajustes.</span></div>
+      <div class="card rank-card">${renderRanking(adv)}</div>
+    </section>
 
-    <div class="block">
-      ${renderFpsEstimator()}
-    </div>
+    <section ${panelAttrs('sim')}>
+      <div class="sim-tabs">
+        <button type="button" class="sim-tab${sim === 'fps' ? ' active' : ''}" data-action="pc-sim" data-sim="fps" aria-pressed="${sim === 'fps' ? 'true' : 'false'}">
+          <span class="sim-tab-ico">${icon('bolt')}</span>
+          <span class="sim-tab-text"><strong>FPS reales</strong><small>Sin Frame Generation</small></span>
+        </button>
+        <button type="button" class="sim-tab${sim === 'fg' ? ' active' : ''}" data-action="pc-sim" data-sim="fg" aria-pressed="${sim === 'fg' ? 'true' : 'false'}">
+          <span class="sim-tab-ico">${icon('sparkles')}</span>
+          <span class="sim-tab-text"><strong>Frame Generation</strong><small>FPS mostrados simulados</small></span>
+        </button>
+      </div>
+      <div class="pc-sim-panel" data-pc-sim-panel="fps"${sim === 'fps' ? '' : ' hidden'}>${renderFpsEstimator()}</div>
+      <div class="pc-sim-panel" data-pc-sim-panel="fg"${sim === 'fg' ? '' : ' hidden'}>${renderFgSection()}</div>
+    </section>
 
-    <div class="block">
-      ${renderFgSection()}
-    </div>
-
-    <div class="callout" style="margin-top:18px;margin-bottom:0">
-      ${icon('info')}
-      <div><strong>Cómo se calcula la nota.</strong> Es una media ponderada de 7 factores: <strong>rendimiento</strong> (32 %), <strong>fidelidad gráfica</strong> (16 %), <strong>estabilidad</strong> (12 %), <strong>uso de memoria</strong> (13 %), <strong>confianza por probadores</strong> (7 %), <strong>calidad PortWatch</strong> (15 %) y <strong>compatibilidad con tu GPU</strong> (5 %).
-        <br><strong>Rendimiento</strong> = FPS reales estimados en tu PC con la configuración recomendada, sin Frame Generation (60 fps = 100; 48 fps puntúa más que 41). <strong>Fidelidad</strong> = porcentaje de PortWatch Lab. <strong>Estabilidad</strong> = fallos por hora (0 fallos/h = 100; 2 o más = 0). <strong>Memoria</strong> = 60 % eficiencia de PortWatch + 40 % encaje en tu VRAM. <strong>Confianza</strong> = escala logarítmica según probadores (máximo a partir de ~400). <strong>Calidad</strong> = nota de PortWatch Lab o, si no la hay, de PortWatch VI / BuildWatch. <strong>Compatibilidad</strong> = si tu GPU está entre las soportadas.
-        <br>Los factores <strong>sin dato</strong> (por ejemplo la fidelidad de un port que PortWatch Lab aún no mide) no cuentan en la media y se muestran como «sin dato». En ports sin datos de PortWatch se usan valores neutros (memoria 80, calidad 60) para no inflarlos ni hundirlos. <strong>Estar instalado no suma puntos</strong>: solo desempata. El Frame Generation es una simulación aparte: añade fotogramas mostrados a partir de esos FPS reales, con su coste de renderizado, y no entra en la nota.</div>
-    </div>`;
+    <section ${panelAttrs('help')}>
+      <div class="pc-help-hero">
+        <span class="pc-help-ico">${icon('info')}</span>
+        <div>
+          <h2>Cómo se calcula la nota</h2>
+          <p>La nota conjunta es una media ponderada de 7 factores. Cada uno vale entre 0 y 100 y pesa distinto según lo que más afecta a la experiencia de juego en tu PC.</p>
+        </div>
+      </div>
+      <div class="pc-help-grid">
+        ${factorHelp.map((f) => `
+          <div class="pc-help-factor">
+            <div class="pc-help-factor-head">
+              <span class="pc-help-factor-ico">${icon(FACTOR_ICONS[f.key] || 'info')}</span>
+              <strong>${esc(f.name)}</strong>
+              <span class="badge info">${esc(f.weight)}</span>
+            </div>
+            <p>${esc(f.desc)}</p>
+          </div>`).join('')}
+      </div>
+      <div class="pc-help-notes">
+        <div class="callout">
+          ${icon('alert')}
+          <div><strong>Factores sin dato.</strong> No cuentan en la media y se marcan como «sin datos». En ports sin datos de PortWatch se usan valores neutros (memoria 80, calidad 60) para no inflarlos ni hundirlos.</div>
+        </div>
+        <div class="callout">
+          ${icon('check')}
+          <div><strong>Estar instalado no suma puntos.</strong> Solo desempata entre ports con la misma nota.</div>
+        </div>
+        <div class="callout">
+          ${icon('sparkles')}
+          <div><strong>Frame Generation.</strong> No entra en la nota: es una simulación aparte que añade fotogramas mostrados a partir de los FPS reales, con su coste de renderizado.</div>
+        </div>
+      </div>
+    </section>
+  </div>`;
 }
 
 function ensureEstimates(force = false) {
@@ -2883,6 +2978,66 @@ function saveSourceBadge(kind) {
   return '<span class="badge ok">Detectado</span>';
 }
 
+const SAVES_TABS = [
+  { id: 'ports', icon: 'save', label: 'Por port', hint: 'Gestiona tus partidas' },
+  { id: 'backups', icon: 'shield', label: 'Copias', hint: 'Crea y restaura copias' },
+  { id: 'sources', icon: 'searchCheck', label: 'Orígenes', hint: 'Dónde se encontraron' },
+];
+const SAVES_FILTERS = ['saves', 'installed', 'all'];
+
+function saveCardMatches(p, filter) {
+  if (filter === 'all') return true;
+  if (filter === 'installed') return Boolean(p.installed);
+  return Number(p.files) > 0;
+}
+
+function selectSavesTab(tab) {
+  if (!SAVES_TABS.some((item) => item.id === tab)) return;
+  UI.saves.tab = tab;
+  const page = document.querySelector('.saves-page');
+  if (!page) return;
+  page.querySelectorAll('[data-action="saves-tab"]').forEach((btn) => {
+    const active = btn.dataset.tab === tab;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-current', active ? 'true' : 'false');
+  });
+  page.querySelectorAll('[data-saves-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.savesPanel !== tab;
+  });
+  const main = document.getElementById('main');
+  if (main) main.scrollTop = 0;
+  if (tab === 'ports') applySavesFilter();
+}
+
+function selectSavesFilter(filter) {
+  if (!SAVES_FILTERS.includes(filter)) return;
+  UI.saves.filter = filter;
+  applySavesFilter();
+}
+
+function applySavesFilter() {
+  const filter = SAVES_FILTERS.includes(UI.saves.filter) ? UI.saves.filter : 'saves';
+  const page = document.querySelector('.saves-page');
+  if (!page) return;
+  page.querySelectorAll('[data-action="saves-filter"]').forEach((btn) => {
+    const active = btn.dataset.filter === filter;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  let shown = 0;
+  let total = 0;
+  page.querySelectorAll('.save-card').forEach((card) => {
+    total += 1;
+    const match = filter === 'all' ? true : filter === 'installed' ? card.dataset.installed === '1' : card.dataset.hasSaves === '1';
+    card.hidden = !match;
+    if (match) shown += 1;
+  });
+  const count = document.getElementById('saves-count');
+  if (count) count.textContent = `${shown} de ${total} ports`;
+  const empty = document.getElementById('saves-filter-empty');
+  if (empty) empty.hidden = shown > 0;
+}
+
 function renderSaves() {
   const data = UI.saves.data;
   const head = `
@@ -2890,42 +3045,28 @@ function renderSaves() {
       <div>
         <div class="page-kicker">Tus partidas</div>
         <h1 class="page-title">Partidas</h1>
-        <p class="page-sub">Mete tu partida en cualquier port con un clic. Paddock localiza las partidas de cada port (perfil 7952987A), las de tu lanzador oficial de VODKA, Victory, Darner y tus copias, y las copia donde le digas.</p>
+        <p class="page-sub">Mueve tus partidas entre ports, guarda copias de seguridad y mantenlas a salvo. Paddock nunca reemplaza una partida sin guardar antes una copia.</p>
       </div>
       <div class="head-actions">
-        <button class="btn" data-action="saves-refresh">${icon('refresh')} Actualizar</button>
+        <button type="button" class="btn" data-action="saves-refresh">${icon('refresh')} Actualizar</button>
       </div>
     </div>`;
 
   if (!data) {
     if (UI.saves.error) {
-      return `${head}<div class="empty-state">${icon('alert')}<strong>No se pudieron leer las partidas</strong><span>${esc(UI.saves.error)}</span><button class="btn sm" data-action="saves-refresh" style="margin-top:8px">${icon('refresh')} Reintentar</button></div>`;
+      return `<div class="saves-page">${head}<div class="empty-state">${icon('alert')}<strong>No se pudieron leer las partidas</strong><span>${esc(UI.saves.error)}</span><button type="button" class="btn sm" data-action="saves-refresh" style="margin-top:8px">${icon('refresh')} Reintentar</button></div></div>`;
     }
-    return `${head}<div class="empty-state pc-analyzing">${icon('save')}<strong>Buscando partidas en tus ports…</strong><span>Revisando las carpetas de datos de cada port y las ubicaciones conocidas (VODKA, LarpCity, Victory, Darner y copias de seguridad).</span></div>`;
+    return `<div class="saves-page">${head}<div class="empty-state pc-analyzing">${icon('save')}<strong>Buscando partidas en tus ports…</strong><span>Revisando las carpetas de datos de cada port y las ubicaciones conocidas (VODKA, LarpCity, Victory, Darner y copias de seguridad).</span></div></div>`;
   }
 
   const sources = data.sources || [];
   const ports = data.ports || [];
-  const sourcesHtml = sources.length ? `
-    <section class="card saves-sources-card">
-      <div class="card-title">${icon('searchCheck')} Orígenes con partidas detectados <span class="badge">${sources.length}</span></div>
-      <p class="preview-hint">Paddock ha encontrado partidas aquí. Al pulsar «Importar partida…» en cualquier port puedes elegir cualquiera de estos orígenes.</p>
-      <div class="save-source-list">
-        ${sources.map((src) => `
-          <div class="save-source-item">
-            ${saveSourceBadge(src.kind)}
-            <div class="grow">
-              <div class="save-source-label">${esc(src.label)}</div>
-              <div class="save-source-meta">${esc(src.detail || '')}${src.detail ? ' · ' : ''}${src.slots} ranura${src.slots === 1 ? '' : 's'} · ${src.files} archivos · ${fmtBytes(src.bytes)}${src.newest ? ` · ${esc(fmtDate(src.newest))}` : ''}</div>
-            </div>
-          </div>`).join('')}
-      </div>
-    </section>` : `
-    <div class="callout">
-      ${icon('info')}
-      <div><strong>Todavía no se han encontrado partidas.</strong> Cuando juegues con VODKA (o con cualquier otro port) aparecerán aquí. También puedes pulsar «Importar partida…» en un port y elegir a mano una carpeta o una copia de seguridad.</div>
-    </div>`;
-
+  const tab = SAVES_TABS.some((item) => item.id === UI.saves.tab) ? UI.saves.tab : 'ports';
+  const filter = SAVES_FILTERS.includes(UI.saves.filter) ? UI.saves.filter : 'saves';
+  const withSaves = ports.filter((p) => Number(p.files) > 0).length;
+  const installedCount = ports.filter((p) => p.installed).length;
+  const totalBackups = ports.reduce((sum, p) => sum + (Number(p.backupsCount) || 0), 0);
+  const visibleCount = ports.filter((p) => saveCardMatches(p, filter)).length;
   const locked = Boolean(S.activeRun);
   const errorBanner = UI.saves.error
     ? `<div class="callout">${icon('alert')}<div><strong>No se pudieron actualizar las partidas.</strong> ${esc(UI.saves.error)}</div></div>`
@@ -2933,6 +3074,13 @@ function renderSaves() {
   const lockedBanner = locked
     ? `<div class="callout">${icon('alert')}<div><strong>Partida en curso (${esc(S.activeRun.portName)}).</strong> Cierra el juego antes de importar, restaurar, reparar o borrar partidas. Las copias de seguridad guardadas se pueden consultar y eliminar.</div></div>`
     : '';
+  const tabsHtml = SAVES_TABS.map((item) => `
+    <button type="button" class="view-tab${tab === item.id ? ' active' : ''}" data-action="saves-tab" data-tab="${item.id}" aria-current="${tab === item.id ? 'true' : 'false'}">
+      <span class="view-tab-ico">${icon(item.icon)}</span>
+      <span class="view-tab-text"><strong>${esc(item.label)}</strong><span>${esc(item.hint)}</span></span>
+    </button>`).join('');
+  const panelAttrs = (id) => `class="sv-panel" data-saves-panel="${id}"${tab === id ? '' : ' hidden'}`;
+
   const cards = ports.map((p) => {
     const misplaced = Boolean(p.needsRepair && p.files > 0);
     const stats = p.files > 0
@@ -2941,41 +3089,121 @@ function renderSaves() {
     const noInstall = p.installed ? '' : 'disabled';
     const hintInstall = p.installed ? 'Elige de dónde importar la partida' : 'Instala o ubica el port primero';
     const canBackup = p.files > 0 && p.installed;
+    const hiddenAttr = saveCardMatches(p, filter) ? '' : ' hidden';
     return `
-      <div class="save-card ${p.files > 0 ? 'has-saves' : ''}">
-        ${savePortIcon(p, 'lg')}
-        <div class="save-main">
-          <div class="save-head">
-            <span class="save-name">${esc(p.name)}</span>
-            ${p.installed ? '' : '<span class="badge warn">No instalado</span>'}
-            ${p.isOverride ? '<span class="badge info">Carpeta personalizada</span>' : ''}
-            ${p.backupsCount ? `<span class="badge">${p.backupsCount} copia${p.backupsCount === 1 ? '' : 's'}</span>` : ''}
-            ${misplaced ? '<span class="badge warn">Revisar ubicación</span>' : ''}
+      <div class="save-card ${p.files > 0 ? 'has-saves' : ''}" data-save-card="${esc(p.portId)}" data-has-saves="${p.files > 0 ? '1' : '0'}" data-installed="${p.installed ? '1' : '0'}"${hiddenAttr}>
+        <div class="save-card-top">
+          ${savePortIcon(p, 'lg')}
+          <div class="save-main">
+            <div class="save-head">
+              <span class="save-name">${esc(p.name)}</span>
+              ${p.installed ? '' : '<span class="badge warn">No instalado</span>'}
+              ${p.isOverride ? '<span class="badge info">Carpeta personalizada</span>' : ''}
+              ${p.backupsCount ? `<span class="badge">${p.backupsCount} copia${p.backupsCount === 1 ? '' : 's'}</span>` : ''}
+              ${misplaced ? '<span class="badge warn">Revisar ubicación</span>' : ''}
+            </div>
+            ${stats}
+            <div class="save-path" title="${esc(p.savesDir)}">${icon('folder')}<span>${esc(p.savesDir || '-')}</span></div>
+            ${misplaced ? `<p class="save-note" style="color:var(--warn)">${icon('alert')} <span>Las partidas están en una subcarpeta que VODKA no lee, por eso el juego no las carga. Pulsa «Reparar ubicación»: se guarda una copia y se colocan donde el juego las busca.</span></p>` : ''}
+            ${p.saveNote ? `<p class="save-note">${icon('info')} <span>${esc(p.saveNote)}</span></p>` : ''}
           </div>
-          ${stats}
-          <div class="save-path" title="${esc(p.savesDir)}">${icon('folder')}<span>${esc(p.savesDir || '-')}</span></div>
-          ${misplaced ? `<p class="save-note" style="color:var(--warn)">${icon('alert')} <span>Las partidas están en una subcarpeta que VODKA no lee, por eso el juego no las carga. Pulsa «Reparar ubicación»: se guarda una copia y se colocan donde el juego las busca.</span></p>` : ''}
-          ${p.saveNote ? `<p class="save-note">${icon('info')} <span>${esc(p.saveNote)}</span></p>` : ''}
         </div>
         <div class="save-actions">
-          <button class="btn primary sm" data-action="saves-import-open" data-id="${esc(p.portId)}" ${noInstall || locked ? 'disabled' : ''} title="${locked ? 'Cierra el juego antes de importar partidas' : hintInstall}">${icon('download')} Importar partida…</button>
-          <div class="save-actions-row">
-            ${misplaced ? `<button class="btn sm" data-action="saves-repair" data-id="${esc(p.portId)}" ${locked ? 'disabled' : ''} title="${locked ? 'Cierra el juego antes de reparar partidas' : 'Recolocar las partidas en la carpeta que lee VODKA (guarda una copia antes)'}">${icon('refresh')} Reparar ubicación</button>` : ''}
-            <button class="btn sm" data-action="saves-backup" data-id="${esc(p.portId)}" ${canBackup && !locked ? '' : 'disabled'} title="${locked ? 'Cierra el juego antes de copiar partidas' : 'Guardar una copia de seguridad de las partidas de este port'}">${icon('shield')} Copia</button>
-            <button class="btn sm" data-action="saves-backups-open" data-id="${esc(p.portId)}" ${p.backupsCount > 0 ? '' : 'disabled'} title="Ver y restaurar copias de seguridad">${icon('clock')} Copias (${p.backupsCount})</button>
-            <button class="icon-btn" data-action="saves-open-folder" data-id="${esc(p.portId)}" ${noInstall} title="Abrir la carpeta de partidas">${icon('folder')}</button>
-            <button class="icon-btn danger" data-action="saves-clear" data-id="${esc(p.portId)}" ${canBackup && !locked ? '' : 'disabled'} title="${locked ? 'Cierra el juego antes de borrar partidas' : 'Borrar las partidas de este port (se guarda copia antes)'}">${icon('trash')}</button>
-          </div>
+          <button type="button" class="btn primary sm" data-action="saves-import-open" data-id="${esc(p.portId)}" ${noInstall || locked ? 'disabled' : ''} title="${locked ? 'Cierra el juego antes de importar partidas' : hintInstall}">${icon('download')} Importar partida…</button>
+          ${misplaced ? `<button type="button" class="btn sm" data-action="saves-repair" data-id="${esc(p.portId)}" ${locked ? 'disabled' : ''} title="${locked ? 'Cierra el juego antes de reparar partidas' : 'Recolocar las partidas en la carpeta que lee VODKA (guarda una copia antes)'}">${icon('refresh')} Reparar ubicación</button>` : ''}
+          <button type="button" class="btn sm" data-action="saves-backup" data-id="${esc(p.portId)}" ${canBackup && !locked ? '' : 'disabled'} title="${locked ? 'Cierra el juego antes de copiar partidas' : 'Guardar una copia de seguridad de las partidas de este port'}">${icon('shield')} Crear copia</button>
+          <button type="button" class="btn sm" data-action="saves-backups-open" data-id="${esc(p.portId)}" ${p.backupsCount > 0 ? '' : 'disabled'} title="Ver y restaurar copias de seguridad">${icon('clock')} Copias (${p.backupsCount})</button>
+          <button type="button" class="btn sm ghost" data-action="saves-open-folder" data-id="${esc(p.portId)}" ${noInstall} title="Abrir la carpeta de partidas">${icon('folder')} Abrir carpeta</button>
+          <span class="sv-actions-spacer"></span>
+          <button type="button" class="btn sm ghost sv-danger" data-action="saves-clear" data-id="${esc(p.portId)}" ${canBackup && !locked ? '' : 'disabled'} title="${locked ? 'Cierra el juego antes de borrar partidas' : 'Borrar las partidas de este port (se guarda copia antes)'}">${icon('trash')} Borrar partidas</button>
         </div>
       </div>`;
   }).join('');
 
-  return `${head}
+  const backupPorts = ports.filter((p) => Number(p.backupsCount) > 0);
+  const backupRows = backupPorts.map((p) => {
+    const count = Number(p.backupsCount) || 0;
+    const canBackup = p.files > 0 && p.installed && !locked;
+    return `
+      <div class="sv-backup-card">
+        ${savePortIcon(p, 'sm')}
+        <div class="sv-backup-main">
+          <div class="save-head">
+            <span class="save-name">${esc(p.name)}</span>
+            <span class="badge warn">${count} copia${count === 1 ? '' : 's'}</span>
+            ${p.installed ? '' : '<span class="badge warn">No instalado</span>'}
+          </div>
+          <div class="sv-backup-meta">${p.files > 0 ? `${p.slots} ranura${p.slots === 1 ? '' : 's'} · ${p.files} archivos · ${fmtBytes(p.bytes)}` : 'Sin partidas actualmente'}</div>
+        </div>
+        <div class="sv-backup-actions">
+          <button type="button" class="btn sm" data-action="saves-backups-open" data-id="${esc(p.portId)}">${icon('clock')} Ver copias</button>
+          <button type="button" class="btn sm" data-action="saves-backup" data-id="${esc(p.portId)}" ${canBackup ? '' : 'disabled'} title="${!p.installed ? 'Instala o ubica el port primero' : (p.files > 0 ? 'Guardar una copia de seguridad de las partidas de este port' : 'Este port no tiene partidas que copiar todavía.')}">${icon('shield')} Crear copia</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  const sourcesList = sources.length
+    ? `<div class="card saves-sources-card">
+        <div class="save-source-list">
+          ${sources.map((src) => `
+            <div class="save-source-item">
+              ${saveSourceBadge(src.kind)}
+              <div class="grow">
+                <div class="save-source-label">${esc(src.label)}</div>
+                <div class="save-source-meta">${esc(src.detail || '')}${src.detail ? ' · ' : ''}${src.slots} ranura${src.slots === 1 ? '' : 's'} · ${src.files} archivos · ${fmtBytes(src.bytes)}${src.newest ? ` · ${esc(fmtDate(src.newest))}` : ''}</div>
+              </div>
+            </div>`).join('')}
+        </div>
+      </div>`
+    : `<div class="callout">
+        ${icon('info')}
+        <div><strong>Todavía no se han encontrado partidas.</strong> Cuando juegues con VODKA (o con cualquier otro port) aparecerán aquí. También puedes pulsar «Importar partida…» en un port y elegir a mano una carpeta o una copia de seguridad.</div>
+      </div>`;
+
+  return `<div class="saves-page">
+    ${head}
+    <div class="sv-stats">
+      <span class="sv-stat">${icon('save')} <strong>${withSaves}</strong> <span>${withSaves === 1 ? 'port con partidas' : 'ports con partidas'}</span></span>
+      <span class="sv-stat">${icon('shield')} <strong>${totalBackups}</strong> <span>${totalBackups === 1 ? 'copia guardada' : 'copias guardadas'}</span></span>
+      <span class="sv-stat">${icon('searchCheck')} <strong>${sources.length}</strong> <span>${sources.length === 1 ? 'origen detectado' : 'orígenes detectados'}</span></span>
+    </div>
     ${errorBanner}
     ${lockedBanner}
-    ${sourcesHtml}
-    <div class="block-head" style="margin-top:22px"><h2>Partidas por port</h2><span class="count">${ports.filter((p) => p.files > 0).length} de ${ports.length} ports con partidas</span></div>
-    <div class="save-list">${cards}</div>`;
+    <nav class="view-tabs" aria-label="Secciones de Partidas">${tabsHtml}</nav>
+
+    <section ${panelAttrs('ports')}>
+      <div class="sv-toolbar">
+        <span class="sv-toolbar-label">Mostrar</span>
+        <button type="button" class="sv-chip${filter === 'saves' ? ' active' : ''}" data-action="saves-filter" data-filter="saves" aria-pressed="${filter === 'saves' ? 'true' : 'false'}">Con partidas <span>${withSaves}</span></button>
+        <button type="button" class="sv-chip${filter === 'installed' ? ' active' : ''}" data-action="saves-filter" data-filter="installed" aria-pressed="${filter === 'installed' ? 'true' : 'false'}">Instalados <span>${installedCount}</span></button>
+        <button type="button" class="sv-chip${filter === 'all' ? ' active' : ''}" data-action="saves-filter" data-filter="all" aria-pressed="${filter === 'all' ? 'true' : 'false'}">Todos <span>${ports.length}</span></button>
+        <span class="sv-toolbar-count" id="saves-count">${visibleCount} de ${ports.length} ports</span>
+      </div>
+      <div class="empty-soft sv-empty" id="saves-filter-empty"${visibleCount > 0 ? ' hidden' : ''}>${icon('info')}<div><strong>No hay ports que coincidan con este filtro.</strong><span>Prueba con «Instalados» o «Todos».</span></div></div>
+      <div class="save-list">${cards}</div>
+    </section>
+
+    <section ${panelAttrs('backups')}>
+      <div class="sv-panel-head">
+        <div>
+          <h2>Copias de seguridad</h2>
+          <p>Paddock guarda una copia antes de importar, restaurar o borrar partidas. También puedes crear una cuando quieras.</p>
+        </div>
+      </div>
+      ${backupRows ? `<div class="sv-backup-list">${backupRows}</div>` : `<div class="empty-state">${icon('shield')}<strong>No hay copias todavía.</strong><span>Puedes crear una desde cualquier port o se crean solas antes de importar, restaurar o borrar partidas.</span></div>`}
+    </section>
+
+    <section ${panelAttrs('sources')}>
+      <div class="sv-panel-head">
+        <div>
+          <h2>Orígenes detectados</h2>
+          <p>Paddock ha encontrado partidas aquí. Al pulsar «Importar partida…» en cualquier port puedes elegir cualquiera de estos orígenes.</p>
+        </div>
+        ${sources.length ? `<span class="badge">${sources.length}</span>` : ''}
+      </div>
+      ${sourcesList}
+    </section>
+  </div>`;
 }
 
 function importSourcesFor(target) {
@@ -5343,6 +5571,12 @@ async function handleAction(action, el, event) {
       render();
       break;
     }
+    case 'saves-tab':
+      selectSavesTab(el.dataset.tab || 'ports');
+      break;
+    case 'saves-filter':
+      selectSavesFilter(el.dataset.filter || 'saves');
+      break;
     case 'saves-refresh': {
       const ok = await loadSavesOverview(true);
       if (ok) toast('Partidas actualizadas.', 'info', 1600);
@@ -5411,6 +5645,12 @@ async function handleAction(action, el, event) {
       });
       break;
     }
+    case 'pc-tab':
+      selectPcTab(el.dataset.tab || 'overview');
+      break;
+    case 'pc-sim':
+      selectPcSim(el.dataset.sim || 'fps');
+      break;
     case 'refresh-hardware': {
       if (UI.busy.has('hw')) break;
       UI.busy.add('hw');

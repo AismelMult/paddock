@@ -219,14 +219,20 @@ async function main() {
         if (ready) break;
         await sleep(300);
       }
+      await evaluate('selectPcTab("overview")');
+      await sleep(200);
       await shot('11-pc');
-      await evaluate('document.getElementById("main").scrollTop = 760');
+      await evaluate('selectPcTab("ranking")');
       await shot('12-pc-rank');
-      await evaluate('(() => { const m = document.getElementById("main"); const c = document.querySelector(".fg-card"); if (m && c) { const r = c.getBoundingClientRect(); const mr = m.getBoundingClientRect(); m.scrollTop += r.top - mr.top - 58; } })()');
-      await sleep(450);
+      await evaluate('selectPcTab("sim"); selectPcSim("fps")');
+      await shot('12c-pc-sim-fps');
+      await evaluate('selectPcSim("fg")');
       await shot('12b-pc-fg-controls');
-      await evaluate('document.getElementById("main").scrollTop = 99999');
-      await shot('13-pc-fps');
+      await evaluate('selectPcTab("help")');
+      await shot('13b-pc-help');
+      await evaluate('document.getElementById("main").scrollTop = 520');
+      await shot('13c-pc-help-notes');
+      await evaluate('selectPcTab("overview")');
       await evaluate('document.getElementById("main").scrollTop = 0');
     }
     if (want('home-low')) {
@@ -252,9 +258,17 @@ async function main() {
         if (ready) break;
         await sleep(250);
       }
+      await evaluate('selectSavesTab("ports"); selectSavesFilter("saves")');
+      await sleep(200);
       await shot('16-saves');
-      await evaluate('document.getElementById("main").scrollTop = 640');
+      await evaluate('selectSavesFilter("all")');
+      await sleep(200);
       await shot('17-saves-ports');
+      await evaluate('selectSavesTab("backups")');
+      await shot('19-saves-backups');
+      await evaluate('selectSavesTab("sources")');
+      await shot('19b-saves-sources');
+      await evaluate('selectSavesTab("ports"); selectSavesFilter("saves")');
       await evaluate('document.getElementById("main").scrollTop = 0');
     }
     if (want('light')) {

@@ -6,6 +6,30 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.27.0] - 2026-12-18
+
+- **Mi PC rediseñado**: la vista más densa se organiza ahora en cuatro
+  pestañas claras con navegación superior: **Resumen** (componentes detectados
+  y tarjeta del mejor port con su configuración recomendada), **Ranking** (los
+  22 ports ordenados por nota, con sus 7 factores), **Simulador FPS** (dos
+  sub-pestañas: **FPS reales** y **Frame Generation**) y **Cómo se calcula**
+  (siete factores explicados con su peso y tres notas sobre datos ausentes,
+  instalación y Frame Generation). Los controles y resultados siguen
+  actualizándose en vivo.
+- **Partidas rediseñado**: la página deja de mezclar orígenes, destinos y
+  copias en una lista interminable. Ahora tiene tres pestañas: **Por port**
+  (filtros «Con partidas», «Instalados» y «Todos»; tarjetas con acciones
+  etiquetadas —Importar partida, Crear copia, Copias, Abrir carpeta y Borrar
+  partidas— y estado claro), **Copias** (índice de ports con copias de
+  seguridad para verlas o crear una nueva) y **Orígenes** (fuentes detectadas,
+  separadas del flujo principal). Se añaden contadores de ports con partidas,
+  copias guardadas y orígenes.
+- **Interfaz**: navegación por pestañas reutilizable (`.view-tabs`) coherente
+  con el rediseño de Ajustes, estilos oscuro/claro, animaciones suaves y
+  adaptación responsive. Todos los textos nuevos están traducidos al inglés.
+- **Pruebas**: el E2E comprueba las pestañas, filtros y sub-pestañas de ambas
+  vistas; 84 pruebas unitarias y E2E de idiomas en verde.
+
 ## [0.26.1] - 2026-12-18
 
 - **Icono de Paddock en la barra de tareas**: la ventana ya no fija un

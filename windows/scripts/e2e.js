@@ -568,10 +568,27 @@ async function main() {
     assert(insp.ok && insp.slots === 1 && insp.files === 3, `inspectSource encuentra la partida dentro de la carpeta del port (${insp.slots} ranura, ${insp.files} archivos)`);
     await evaluate('go("saves")');
     await waitFor('Boolean(UI.saves.data && UI.saves.data.ports && UI.saves.data.ports.length)', 'vista Partidas cargada', 12000);
+    await waitFor('Boolean(document.querySelector(".saves-page [data-action=\\"saves-tab\\"]"))', 'pestañas de Partidas renderizadas');
+    const savesUi = JSON.parse(await evaluate(`JSON.stringify({
+      tabs: [...document.querySelectorAll('[data-action="saves-tab"]')].map((b) => b.dataset.tab),
+      activeTab: (document.querySelector('[data-action="saves-tab"].active') || {}).dataset.tab || '',
+      visiblePanels: [...document.querySelectorAll('[data-saves-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.savesPanel),
+      filters: [...document.querySelectorAll('[data-action="saves-filter"]')].map((b) => b.dataset.filter),
+      visibleCards: [...document.querySelectorAll('.save-card')].filter((c) => !c.hidden).length,
+      withSaves: UI.saves.data.ports.filter((p) => p.files > 0).length,
+      stats: [...document.querySelectorAll('.sv-stat')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim()),
+    })`));
+    assert(JSON.stringify(savesUi.tabs) === JSON.stringify(['ports', 'backups', 'sources']) && savesUi.activeTab === 'ports' && savesUi.visiblePanels.join(',') === 'ports', `Partidas tiene 3 secciones (${savesUi.tabs.join(', ')}) y abre en Por port`);
+    assert(JSON.stringify(savesUi.filters) === JSON.stringify(['saves', 'installed', 'all']) && savesUi.visibleCards === savesUi.withSaves, `el filtro inicial muestra solo ports con partidas (${savesUi.visibleCards} de ${savesUi.withSaves})`);
+    assert(savesUi.stats.length === 3, `resumen de Partidas: ${savesUi.stats.join(' · ')}`);
     const ov1 = JSON.parse(await evaluate('JSON.stringify({ eco: UI.saves.data.ports.find(p => p.portId === "eco-test"), sources: UI.saves.data.sources.map(s => s.label), cards: document.querySelectorAll(".save-card").length })'));
     assert(ov1.eco.slots === 1 && ov1.eco.files === 3, 'Eco Test muestra su partida detectada (1 ranura, 3 archivos)');
     assert(ov1.sources.some((l) => /Eco Test/.test(l)), 'Eco Test aparece como origen de partida');
     assert(ov1.cards === portCount + 2, `la vista lista los ${ov1.cards} ports`);
+    await evaluate('document.querySelector(\'[data-action="saves-filter"][data-filter="all"]\').click()');
+    await sleep(200);
+    const allCards = await evaluate('[...document.querySelectorAll(".save-card")].filter((c) => !c.hidden).length');
+    assert(allCards === portCount + 2, `el filtro «Todos» muestra los ${allCards} ports`);
     await evaluate('document.querySelector(\'[data-action="saves-import-open"][data-id="largo-test"]\').click()');
     await waitFor('Boolean(document.querySelector(".import-modal"))', 'modal de importar partida');
     const pickEcoSource = `(() => { const btn = [...document.querySelectorAll('.import-source')].find((b) => /Eco Test/.test(b.textContent)); if (!btn) return false; btn.click(); return true; })()`;
@@ -608,6 +625,26 @@ async function main() {
     await evaluate('closeModal()');
     await sleep(300);
     await shot('30-saves');
+    // Pestañas Copias y Orígenes del rediseño de Partidas.
+    await waitFor('Boolean(document.querySelector(".saves-page [data-action=\\"saves-tab\\"]"))', 'pestañas de Partidas en la recarga');
+    await evaluate('document.querySelector(\'[data-action="saves-tab"][data-tab="backups"]\').click()');
+    await sleep(250);
+    const backupsTab = JSON.parse(await evaluate(`JSON.stringify({
+      visible: [...document.querySelectorAll('[data-saves-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.savesPanel),
+      cards: document.querySelectorAll('.sv-backup-card').length,
+      withBackups: UI.saves.data.ports.filter((p) => p.backupsCount > 0).length,
+    })`));
+    assert(backupsTab.visible.join(',') === 'backups' && backupsTab.cards === backupsTab.withBackups && backupsTab.cards >= 1, `la pestaña Copias lista los ports con copias (${backupsTab.cards})`);
+    await evaluate('document.querySelector(\'[data-action="saves-tab"][data-tab="sources"]\').click()');
+    await sleep(250);
+    const sourcesTab = JSON.parse(await evaluate(`JSON.stringify({
+      visible: [...document.querySelectorAll('[data-saves-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.savesPanel),
+      rows: document.querySelectorAll('[data-saves-panel="sources"] .save-source-item').length,
+      sources: UI.saves.data.sources.length,
+    })`));
+    assert(sourcesTab.visible.join(',') === 'sources' && sourcesTab.rows === sourcesTab.sources && sourcesTab.rows >= 1, `la pestaña Orígenes muestra las fuentes detectadas (${sourcesTab.rows})`);
+    await evaluate('document.querySelector(\'[data-action="saves-tab"][data-tab="ports"]\').click()');
+    await sleep(200);
 
     console.log('10) Ajustes: tema claro, y que persiste en config.json');
     await evaluate('go("settings")');
@@ -703,6 +740,13 @@ async function main() {
     assert(st.advisor.recommended.fg === false && st.advisor.bestEstimate && st.advisor.bestEstimate.fgFps === null, 'la estimación principal del mejor port va sin Frame Generation');
     await evaluate('go("pc")');
     await waitFor('Boolean(UI.pc.results && UI.pc.results.length && UI.pc.fgResults && UI.pc.fgResults.length)', 'estimaciones de FPS y simulador de FG calculados', 10000);
+    await waitFor('Boolean(document.querySelector(".pc-page [data-action=\\"pc-tab\\"]"))', 'pestañas de Mi PC renderizadas');
+    const pcUi = JSON.parse(await evaluate(`JSON.stringify({
+      tabs: [...document.querySelectorAll('[data-action="pc-tab"]')].map((b) => b.dataset.tab),
+      active: (document.querySelector('[data-action="pc-tab"].active') || {}).dataset.tab || '',
+      visible: [...document.querySelectorAll('[data-pc-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.pcPanel),
+    })`));
+    assert(JSON.stringify(pcUi.tabs) === JSON.stringify(['overview', 'ranking', 'sim', 'help']) && pcUi.active === 'overview' && pcUi.visible.join(',') === 'overview', `Mi PC tiene 4 secciones (${pcUi.tabs.join(', ')}) y abre en Resumen`);
     const pcChecks = JSON.parse(await evaluate(`JSON.stringify({
       fpsRows: document.querySelectorAll('#fps-results .fps-row').length,
       fgRows: document.querySelectorAll('#fg-results .fg-row').length,
@@ -734,6 +778,18 @@ async function main() {
     // Las opciones de los desplegables nativos deben tener fondo y texto del tema (no blanco sobre blanco).
     assert(/dark/.test(pcChecks.selectStyle.scheme) && pcChecks.selectStyle.bg && pcChecks.selectStyle.bg !== 'rgba(0, 0, 0, 0)' && pcChecks.selectStyle.bg !== pcChecks.selectStyle.color, `desplegables con el tema oscuro: ${JSON.stringify(pcChecks.selectStyle)}`);
     await shot('26-pc');
+
+    // Simulador: sub-pestañas FPS reales / Frame Generation.
+    await evaluate('document.querySelector(\'[data-action="pc-tab"][data-tab="sim"]\').click()');
+    await evaluate('document.querySelector(\'[data-action="pc-sim"][data-sim="fg"]\').click()');
+    await sleep(250);
+    const simFg = JSON.parse(await evaluate(`JSON.stringify({
+      tab: (document.querySelector('[data-action="pc-tab"].active') || {}).dataset.tab || '',
+      visible: [...document.querySelectorAll('[data-pc-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.pcPanel),
+      sim: [...document.querySelectorAll('[data-pc-sim-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.pcSimPanel),
+    })`));
+    assert(simFg.tab === 'sim' && simFg.visible.join(',') === 'sim' && simFg.sim.join(',') === 'fg', 'la pestaña Simulador FPS muestra la sub-pestaña Frame Generation');
+    await shot('26b-pc-fg');
 
     // Apartado específico de Frame Generation: activar/quitar, tecnología y multiplicador.
     const fgDefault = JSON.parse(await evaluate(`JSON.stringify({
@@ -773,6 +829,8 @@ async function main() {
     }
 
     // Cambiar opciones del estimador base y comprobar que se recalcula en vivo.
+    await evaluate('document.querySelector(\'[data-action="pc-sim"][data-sim="fps"]\').click()');
+    await sleep(200);
     const baseFps = Number(pcChecks.firstFps);
     const estNoRtNative = await evaluate('api("advisor:estimate", { console: "series-x", rt: false, upscaler: "native", quality: "quality", resolution: "1440p", fg: false })');
     const vodkaNative = estNoRtNative.results.find((r) => r.portId === 'vodka');
@@ -792,6 +850,24 @@ async function main() {
     assert(Number(perfRow) > Number(pcChecks.firstFps), `el preset «Máximo rendimiento» sube la estimación (${pcChecks.firstFps} → ${perfRow} fps)`);
     await evaluate('document.getElementById("main").scrollTop = 99999');
     await shot('27-pc-fps');
+    await evaluate('document.querySelector(\'[data-action="pc-tab"][data-tab="ranking"]\').click()');
+    await sleep(250);
+    const rankTab = JSON.parse(await evaluate(`JSON.stringify({
+      visible: [...document.querySelectorAll('[data-pc-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.pcPanel),
+      items: document.querySelectorAll('[data-pc-panel="ranking"] .rank-item').length,
+      title: (document.querySelector('[data-pc-panel="ranking"] h2') || {}).textContent || '',
+    })`));
+    assert(rankTab.visible.join(',') === 'ranking' && rankTab.items === nowCount && /Ranking/i.test(rankTab.title), `la pestaña Ranking muestra los ${rankTab.items} ports`);
+    await shot('12-pc-rank');
+    await evaluate('document.querySelector(\'[data-action="pc-tab"][data-tab="help"]\').click()');
+    await sleep(250);
+    const helpTab = JSON.parse(await evaluate(`JSON.stringify({
+      visible: [...document.querySelectorAll('[data-pc-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.pcPanel),
+      factors: document.querySelectorAll('.pc-help-factor').length,
+      notes: document.querySelectorAll('.pc-help-notes .callout').length,
+    })`));
+    assert(helpTab.visible.join(',') === 'help' && helpTab.factors === 7 && helpTab.notes === 3, `la pestaña Cómo se calcula explica los 7 factores y 3 notas (${helpTab.factors}/${helpTab.notes})`);
+    await shot('13b-pc-help');
     await evaluate('go("home")');
     await sleep(400);
     const banner = JSON.parse(await evaluate('JSON.stringify({ text: (document.querySelector(".best-banner") || {}).innerText || "", hasFps: /≈ \\d+ fps/.test((document.querySelector(".best-banner") || {}).innerText || ""), factors: document.querySelectorAll(".best-banner .rf-chip").length })'));

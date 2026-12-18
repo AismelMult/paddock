@@ -3448,6 +3448,8 @@ test('i18n: diccionario y plantillas de la interfaz en inglés', () => {
     ['Juego y consola', 'Game & console'], ['Apariencia e idioma', 'Appearance & language'],
     ['Se borra', 'Deleted'], ['Se conserva', 'Kept'],
     ['Informe de diagnóstico', 'Diagnostic report'], ['Repositorio en GitHub', 'GitHub repository'],
+    ['Por port', 'By port'], ['Crear copia', 'Create backup'], ['Ver copias', 'View backups'],
+    ['Resumen', 'Overview'], ['Cómo se calcula', "How it's calculated"],
   ]) {
     assert.equal(EN[es], en, `${es} → ${en}`);
   }

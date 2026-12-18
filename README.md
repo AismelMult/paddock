@@ -14,7 +14,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 
 ![Paddock — Inicio](docs/screenshots/home.png)
 
-**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.26.1-win-x64.zip`) · Linux (`paddock_hub-0.26.1-py3-none-any.whl`)
+**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.27.0-win-x64.zip`) · Linux (`paddock_hub-0.27.0-py3-none-any.whl`)
 
 > **Aviso legal.** Paddock no distribuye juegos, no descarga juegos, no incluye
 > claves ni evita protecciones. Los ports (runners) son proyectos de terceros con
@@ -49,10 +49,10 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
   - **Variables de entorno**: validación, sugerencias y sincronización con las opciones.
   - **Avanzado**: directorio de trabajo, monograma, ficha técnica y acciones.
 - **Actualizaciones**: al iniciar (opcional) o con «Buscar actualizaciones» consulta GitHub con caché/ETag, marca versiones nuevas en Inicio, Mis ports y Catálogo, muestra las notas de cada release traducidas automáticamente al español (con «Ver original») y permite actualizar uno o todos con un clic sin tocar partidas ni ajustes.
-- **Mi PC**: detecta GPU, VRAM, driver, CPU, RAM, pantalla, disco del juego y sistema. Ranking 0–100 explicado factor a factor (rendimiento 32 %, fidelidad gráfica 16 %, estabilidad 12 %, memoria 13 %, probadores 7 %, calidad PortWatch 15 %, compatibilidad GPU 5 %) y estimador de **FPS reales** con perfiles Series S/X, RT, resolución y reescalado, más un apartado para simular **Frame Generation**.
+- **Mi PC**: organizado en 4 pestañas: **Resumen** (hardware detectado y mejor port para tu PC), **Ranking** (los 22 ports ordenados por nota con sus 7 factores), **Simulador FPS** (FPS reales y Frame Generation en sub-pestañas) y **Cómo se calcula** (factores, pesos y notas). Detecta GPU, VRAM, driver, CPU, RAM, pantalla, disco del juego y sistema operativo.
 - **Progreso (PortWatch)**: tarjetas de los 22 ports con etapas superadas, tasa de fotogramas, fidelidad gráfica, memoria, probadores, fallos por hora, filtros por origen/GPU y enlaces a PortWatch.
 - **Mods**: biblioteca comunitaria firmada (Ed25519) e instalación de mods locales con filtro de seguridad y Windows Defender; activar/desactivar, dependencias, adopción de mods instalados fuera de Paddock y desinstalación transaccional.
-- **Partidas**: detecta las partidas de cada port y sus orígenes, importa desde otro port o carpeta, guarda copia automática antes de reemplazar, repara ubicaciones, gestiona copias de seguridad por port y borrado seguro.
+- **Partidas**: página con 3 pestañas: **Por port** (filtros Con partidas / Instalados / Todos y acciones claras: Importar partida, Crear copia, Copias, Abrir carpeta y Borrar partidas), **Copias** (índice de ports con copias de seguridad) y **Orígenes** (fuentes detectadas). Importa desde otro port o carpeta, guarda copia automática antes de reemplazar, repara ubicaciones y hace borrado seguro.
 - **Historial**: sesiones con duración, estado, código de salida y registro en vivo por port, con estadísticas.
 - **Ajustes**: Juego, perfil de consola por defecto, tema claro/oscuro con cuatro acentos, comportamiento al lanzar, actualizaciones, **exportar/importar configuración**, informe de diagnóstico sanitizado, `runners.json`, restablecer y Acerca de. Atajos de teclado `Ctrl+1…9` y `Ctrl+F`.
 
@@ -68,7 +68,7 @@ También incluye un **núcleo para Linux** (GUI GTK4/libadwaita y CLI en Python,
 
 | | |
 |---|---|
-| Versión | 0.26.1 |
+| Versión | 0.27.0 |
 | Aplicación | **Windows x64**: launcher nativo en Electron + Node (`windows/`, sin Python; ver [docs/windows.md](docs/windows.md)) · **Linux**: GUI GTK4/libadwaita y CLI en Python ≥ 3.11 |
 | Ports | Windows: 22 ports para GTA VI · Linux: 3 runners (2 con soporte Linux declarado, 1 experimental) |
 | Descarga | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` para Windows x64 y `.whl` para Linux |
@@ -88,7 +88,7 @@ cuatro archivos y el changelog coinciden con `__version__`.
 ### Descargar (Releases)
 
 En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
-binarios listos para usar, con sus SHA-256 en `Paddock-0.26.1-SHA256SUMS.txt`:
+binarios listos para usar, con sus SHA-256 en `Paddock-0.27.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
   `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.
@@ -210,24 +210,16 @@ de escritorio propia (Electron + Node) ya empaquetada en `Paddock-win\Paddock.ex
   ports» lo comprueba a mano. Las horas jugadas y sesiones por port se acumulan
   (migrando el historial existente), se ven en Inicio, en «Mis ports» y en
   directo durante la partida, y no se pierden al borrar el historial.
-- **Mi PC**: detecta GPU, VRAM, driver, CPU, RAM, pantalla, disco del juego y
-  sistema operativo. El **ranking para tu PC** usa una nota conjunta (0-100)
-  explicada factor a factor: rendimiento (32 %; FPS reales estimados sin Frame
-  Generation, 60 fps = 100), fidelidad gráfica (16 %), estabilidad (12 %; fallos
-  por hora), uso de memoria (13 %; eficiencia + encaje en tu VRAM), confianza
-  por probadores (7 %), calidad PortWatch (15 %) y compatibilidad con tu GPU
-  (5 %). Los factores sin dato no cuentan y se marcan «sin datos»; en ports sin
-  datos de PortWatch se usan valores neutros; estar instalado solo desempata. La
-  tarjeta del Nº 1 muestra el desglose completo con peso, valor y explicación, y
-  cada fila del ranking lleva sus 7 factores; el bloque «Cómo se calcula»
-  detalla todas las fórmulas. Incluye una **estimación de FPS reales** por port
-  que se recalcula en vivo al cambiar perfil Series S/X, RT sí/no, resolución
-  (1080p/1440p/4K) y reescalado DLSS/FSR/XeSS con su calidad, con presets
-  Recomendado, Máxima calidad, Máximo rendimiento y Sin RT. El **Frame
-  Generation** tiene su propio apartado: interruptor para activarlo o quitarlo,
-  tecnología (Automática, DLSS FG, FSR FG, XeSS FG) y multiplicador (2x, y
-  Multi Frame Generation 3x/4x en RTX 50), con FPS mostrados frente a reales,
-  barra dividida de fotogramas reales/generados y avisos de incompatibilidad.
+- **Mi PC**: vista en **4 pestañas**: **Resumen** (componentes detectados —GPU,
+  VRAM, driver, CPU, RAM, pantalla, disco del juego y sistema operativo— y
+  tarjeta del mejor port con su configuración recomendada), **Ranking** (los 22
+  ports ordenados por nota para tu PC), **Simulador FPS** (sub-pestañas de **FPS
+  reales** sin Frame Generation y **Frame Generation**, con presets y
+  recálculo en vivo) y **Cómo se calcula** (los 7 factores con su peso y
+  explicación: rendimiento 32 %, fidelidad gráfica 16 %, estabilidad 12 %,
+  memoria 13 %, confianza 7 %, calidad PortWatch 15 % y compatibilidad GPU
+  5 %, más notas sobre factores sin dato, instalación y Frame Generation). La
+  tarjeta del Nº 1 y cada fila del ranking muestran el desglose completo.
 - **Progreso (PortWatch)**: nueva vista con tarjetas al estilo de PortWatch Lab
   para los 22 ports: ranking y puntuación, barra de etapas (Exe en marcha,
   Primer frame, Menú principal, En el mundo y Jugable), tasa de fotogramas,
@@ -236,12 +228,14 @@ de escritorio propia (Electron + Node) ya empaquetada en `Paddock-win\Paddock.ex
   repositorio. Usa la instantánea de PortWatch Lab del 17 de diciembre de 2026
   y, para los ports que Lab aún no puntúa o están retirados, la referencia de
   PortWatch VI; Leila, XCL y CGBJ aparecen como «Sin datos en PortWatch».
-- **Partidas**: mete tu partida en cualquier port con un clic. Detecta las
-  partidas de cada port (perfil `7952987A`) y los orígenes (otros ports, el
-  lanzador oficial de VODKA, LarpCity/Victory/Darner y las copias de
-  `Documentos\VODKA-Backups`), importa desde otro port o desde cualquier
-  carpeta, y guarda una copia automática antes de reemplazar. Incluye copias
-  de seguridad por port (crear, restaurar, eliminar) y borrado seguro.
+- **Partidas**: vista en **3 pestañas**: **Por port** (filtros «Con partidas»,
+  «Instalados» y «Todos»; cada port muestra su estado, carpeta y acciones
+  etiquetadas: Importar partida, Reparar ubicación si hace falta, Crear copia,
+  Copias, Abrir carpeta y Borrar partidas), **Copias** (índice de ports con
+  copias de seguridad para verlas o crear una nueva) y **Orígenes** (fuentes
+  detectadas: otros ports, el lanzador oficial de VODKA, LarpCity/Victory/
+  Darner y las copias de `Documentos\VODKA-Backups`). La importación guarda una
+  copia automática antes de reemplazar y el borrado es seguro.
 - **Historial**: sesiones con duración, estado y código de salida, registro en
   vivo por port, estadísticas y borrado del historial.
 - **Ajustes**: vista en dos paneles con **7 secciones** y navegación lateral
