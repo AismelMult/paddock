@@ -14,7 +14,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 
 ![Paddock — Inicio](docs/screenshots/home.png)
 
-**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.29.0-win-x64.zip`) · Linux (`paddock_hub-0.29.0-py3-none-any.whl`)
+**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.30.0-win-x64.zip`) · Linux (`paddock_hub-0.30.0-py3-none-any.whl`)
 
 > **Aviso legal.** Paddock no distribuye juegos, no descarga juegos, no incluye
 > claves ni evita protecciones. Los ports (runners) son proyectos de terceros con
@@ -60,6 +60,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 - **Partidas**: página con 3 pestañas: **Por port** (filtros Con partidas / Instalados / Todos y acciones claras: Importar partida, Crear copia, Copias, Abrir carpeta y Borrar partidas), **Copias** (índice de ports con copias de seguridad) y **Orígenes** (fuentes detectadas). Importa desde otro port o carpeta, guarda copia automática antes de reemplazar, repara ubicaciones y hace borrado seguro.
 - **Historial**: 4 métricas (sesiones, tiempo total jugado, port favorito y última sesión), lista de sesiones con filtros por estado (Todas / Terminadas / Detenidas / En curso / Con error) y panel de registro en vivo por port con copiar, actualizar y abrir carpeta; las sesiones recientes de Inicio abren directamente su registro.
 - **Ajustes**: Juego, perfil de consola por defecto, tema claro/oscuro con cuatro acentos, comportamiento al lanzar, actualizaciones, **exportar/importar configuración**, informe de diagnóstico sanitizado, `runners.json`, restablecer y Acerca de. Atajos de teclado `Ctrl+1…9` y `Ctrl+F`.
+- **Arranque y memoria**: la ventana pinta al instante una pantalla de carga con la marca Paddock y recibe un estado optimista desde `config.json`; la detección real de juego/ports y la sincronización corren después en segundo plano sin bloquear el primer pintado. Las actualizaciones se comprueban a los 3,2 s y el hardware (PowerShell) a los 2,5 s. La GPU va en el proceso principal (3 procesos en total), sin WebGL, sin caché de shaders en disco ni servicios de fondo de Chromium, con el heap V8 acotado.
 
 **No hace (todavía)**
 
@@ -73,7 +74,7 @@ También incluye un **núcleo para Linux** (GUI GTK4/libadwaita y CLI en Python,
 
 | | |
 |---|---|
-| Versión | 0.29.0 |
+| Versión | 0.30.0 |
 | Aplicación | **Windows x64**: launcher nativo en Electron + Node (`windows/`, sin Python; ver [docs/windows.md](docs/windows.md)) · **Linux**: GUI GTK4/libadwaita y CLI en Python ≥ 3.11 |
 | Ports | Windows: 22 ports para GTA VI · Linux: 3 runners (2 con soporte Linux declarado, 1 experimental) |
 | Descarga | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` para Windows x64 y `.whl` para Linux |
@@ -93,7 +94,7 @@ cuatro archivos y el changelog coinciden con `__version__`.
 ### Descargar (Releases)
 
 En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
-binarios listos para usar, con sus SHA-256 en `Paddock-0.29.0-SHA256SUMS.txt`:
+binarios listos para usar, con sus SHA-256 en `Paddock-0.30.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
   `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.

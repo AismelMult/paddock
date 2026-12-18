@@ -1,6 +1,6 @@
 # Soporte para Windows
 
-Estado: **implementado (0.29.0).** Paddock funciona en Linux x86-64 (CLI + GUI
+Estado: **implementado (0.30.0).** Paddock funciona en Linux x86-64 (CLI + GUI
 GTK, Python) y **también** en Windows x64 mediante un launcher de escritorio
 nativo incluido en `windows/` (Electron + Node, sin Python ni GTK). Linux sigue
 siendo la plataforma principal del núcleo Python; la app de Windows es un
@@ -196,18 +196,29 @@ front-end completo que no lo sustituye.
 
 - La ventana se crea en cuanto se lee `config.json` (ya compacto y sin duplicar
   datos del catálogo: ~38 KB), visible desde el primer momento con el color de
-  fondo del tema (`show: true`), sin esperar a `ready-to-show`. El resto del
-  arranque (detección de juego/ports, reconciliación de sesiones, sincronización
-  con VODKA/`settings.ini`) termina justo después en segundo plano y los canales
-  IPC esperan a que esté listo; la interfaz termina de pintar unos milisegundos
-  después.
-- La reconciliación de sesiones pendientes ya no lanza PowerShell de forma
-  síncrona antes de abrir la ventana: si el PID guardado ya no existe (lo normal
-  tras reiniciar el PC) se marca la sesión como interrumpida al instante; solo
-  se consulta la identidad del proceso de forma asíncrona si el PID sigue vivo.
-- El análisis de hardware se guarda en `config.json` y solo se repite si no
-  existe, si tiene más de 7 días o al pulsar «Volver a analizar» en Mi PC. Así
-  el arranque normal no lanza PowerShell.
+  fondo del tema (`show: true`) y una **pantalla de carga** HTML/CSS inline con
+  la marca Paddock. Los scripts del renderer usan `defer` para que el splash
+  pueda pintarse antes.
+- El primer `app:getState` devuelve un **estado optimista** construido desde
+  `config.json` sin tocar el disco (carpeta/ejecutable guardados de cada port y
+  juego configurado). La detección real de juego/ports, la reconciliación de
+  sesiones y la sincronización con VODKA/`settings.ini` se ejecutan después en
+  segundo plano y difunden el estado real cuando terminan, sin bloquear el
+  primer pintado.
+- La comprobación de actualizaciones se retrasa a los 3,2 s y el análisis de
+  hardware (PowerShell/CIM, solo si la caché tiene más de 7 días) a los 2,5 s
+  para no competir por CPU y disco con el arranque de Windows. El hardware se
+  guarda en `config.json` y también se puede repetir con «Volver a analizar».
+- **Memoria y procesos**: Chromium arranca con `--in-process-gpu` (sin proceso
+  GPU dedicado, 3 procesos en total: principal, renderer y red),
+  `--disable-gpu-shader-disk-cache`, WebGL desactivado, sin servicios de fondo
+  (MediaRouter/Cast, sugerencias, autofill, traductor) y con
+  `--max-old-space-size=192 --max-semi-space-size=8` para acotar el heap V8.
+  En un arranque limpio baja de 4 a 3 procesos y alrededor de 90 MB de working
+  set; la memoria privada también queda contenida tras horas de uso.
+- La reconciliación de sesiones pendientes no lanza PowerShell de forma síncrona
+  antes de abrir la ventana: si el PID guardado ya no existe (lo normal tras
+  reiniciar el PC) se marca la sesión como interrumpida al instante.
 - Si el juego aún no tiene un ejecutable localizado, la búsqueda en todas las
   unidades (y la importación de `runners.json`) se hace unos milisegundos
   después de pintar la interfaz, en vez de bloquear el primer estado.

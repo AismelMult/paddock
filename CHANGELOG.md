@@ -6,6 +6,34 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.30.0] - 2026-12-18
+
+- **Arranque mucho más rápido tras encender el PC**:
+  - La ventana pinta al instante una **pantalla de carga** HTML/CSS inline con
+    la marca Paddock y los scripts del renderer usan `defer`. El primer estado
+    es **optimista** (se construye desde `config.json` sin tocar el disco); la
+    detección real de juego/ports, la reconciliación de sesiones y la
+    sincronización con VODKA/`settings.ini` se ejecutan después en segundo
+    plano y actualizan la interfaz sin bloquear el primer pintado.
+  - La comprobación de actualizaciones se retrasa a los 3,2 s y el análisis de
+    hardware (PowerShell/CIM, solo si la caché tiene más de 7 días) a los 2,5 s
+    para no competir por CPU y disco con el inicio de Windows.
+  - La GPU se ejecuta en el proceso principal (`in-process-gpu`), sin proceso
+    GPU dedicado que cargar en frío, sin caché de shaders en disco y con WebGL
+    desactivado (la interfaz no lo usa).
+- **Menos memoria**:
+  - Un proceso menos (principal, renderer y red): alrededor de 90 MB menos de
+    working set en un arranque limpio y memoria privada contenida tras horas de
+    uso.
+  - Sin servicios de fondo de Chromium que Paddock no usa (MediaRouter/Cast,
+    sugerencias, autofill, traductor) y heap V8 acotado
+    (`--max-old-space-size=192 --max-semi-space-size=8`).
+- **Empaquetado**: `PADDOCK_PACKAGE_TARGET` permite generar una copia de prueba
+  en otra carpeta sin sobrescribir una instancia abierta de Paddock.
+- **Pruebas**: 86 pruebas unitarias, E2E funcional y E2E de idiomas en verde;
+  arranque, vistas, Controles y medición de procesos/memoria comprobados en el
+  ejecutable empaquetado.
+
 ## [0.29.0] - 2026-12-18
 
 - **Controles de los ports (bindings.ini)**: nueva sección **Controles** en la

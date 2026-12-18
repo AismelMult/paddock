@@ -26,6 +26,16 @@ const mods = require('./mods');
 const updates = require('./updates');
 const { fileExists, dirExists, nowIso, formatDuration } = require('./util');
 
+// Arranque ligero y menos memoria: la GPU se ejecuta en el proceso principal
+// (un proceso menos), sin caché de shaders en disco, sin servicios de fondo de
+// Chromium que la app no usa (Cast, sugerencias, autofill, traductor) y con el
+// heap V8 acotado. Deben aplicarse antes de app.whenReady().
+app.commandLine.appendSwitch('in-process-gpu');
+app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+app.commandLine.appendSwitch('disable-background-networking');
+app.commandLine.appendSwitch('disable-features', 'MediaRouter,OptimizationHints,OptimizationHintsFetching,AutofillServerCommunication,InterestFeedContentSuggestions,HardwareMediaKeyHandling,Translate,BackForwardCache');
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=192 --max-semi-space-size=8');
+
 const APP_ROOT = app.isPackaged ? path.dirname(process.resourcesPath) : path.join(__dirname, '..');
 const HOME = configModule.paddockHome(APP_ROOT);
 const APP_INDEX_FILE = path.join(__dirname, '..', 'renderer', 'index.html');
@@ -87,6 +97,7 @@ let installing = new Set();
 const modsQueues = new Map();
 const modsBusyPorts = new Set();
 const updatesState = { cache: updates.defaultCache(), checking: false, promise: null };
+let startupDone = false;
 
 /** Idioma de la interfaz para los diálogos nativos ('en' por defecto, 'es' opcional). */
 function uiIsEs() {
@@ -190,11 +201,11 @@ function editorMetaFor(port) {
   };
 }
 
-function publicPort(port, detection) {
+function publicPort(port, detection, { skipFs = false } = {}) {
   const installed = Boolean(detection && detection.installed);
   const exePath = installed ? detection.exe : null;
   let guiPath = '';
-  if (port.guiExe && port.folder) {
+  if (!skipFs && port.guiExe && port.folder) {
     const candidate = path.isAbsolute(port.guiExe) ? port.guiExe : path.join(port.folder, port.guiExe);
     if (fileExists(candidate)) guiPath = candidate;
   }
@@ -308,13 +319,26 @@ function portwatchState() {
   return portwatchCache;
 }
 
-function getState() {
+/**
+ * Detección optimista para el primer pintado: usa la carpeta y el ejecutable
+ * guardados en config.json sin tocar el disco. El arranque en segundo plano
+ * comprueba después el estado real y actualiza la interfaz si hace falta.
+ */
+function quickDetectionFor(port) {
+  if (port && port.folder && port.exe) {
+    const full = path.isAbsolute(port.exe) ? port.exe : path.join(port.folder, port.exe);
+    return { installed: true, folder: port.folder, exe: full, rel: port.exe, changed: false };
+  }
+  return { installed: false, folder: (port && port.folder) || '', exe: null, rel: null, changed: false };
+}
+
+function getState({ quick = false } = {}) {
   const c = ctx();
   const detections = {};
-  for (const port of cfg.ports) detections[port.id] = detect.detectPort(port, c);
+  for (const port of cfg.ports) detections[port.id] = quick ? quickDetectionFor(port) : detect.detectPort(port, c);
   const updateEntries = (updatesState.cache && updatesState.cache.entries) || {};
   const ports = cfg.ports.map((p) => {
-    const pub = publicPort(p, detections[p.id]);
+    const pub = publicPort(p, detections[p.id], { skipFs: quick });
     const entry = catalogEntryForPort(p);
     pub.update = updates.publicUpdate(p, entry, updateEntries[p.id] || null, { installed: pub.installed });
     return pub;
@@ -347,11 +371,11 @@ function getState() {
     settings: { ...cfg.settings },
     game: {
       ...cfg.game,
-      exists: fileExists(cfg.game.exe),
-      folderExists: dirExists(cfg.game.folder),
+      exists: quick ? Boolean(cfg.game.exe) : fileExists(cfg.game.exe),
+      folderExists: quick ? Boolean(cfg.game.folder) : dirExists(cfg.game.folder),
       exeName: cfg.game.exe ? path.basename(cfg.game.exe) : '',
       console: cfg.settings.console,
-      runnersPath: detect.runnersJsonPath(cfg.game.folder) || '',
+      runnersPath: quick ? '' : (detect.runnersJsonPath(cfg.game.folder) || ''),
     },
     activePortId: cfg.activePortId,
     ports,
@@ -1141,13 +1165,14 @@ function exportReport() {
 // ---------------------------------------------------------------------------
 
 function registerIpc() {
-  const handle = (channel, fn) => {
+  const handle = (channel, fn, { waitStartup = true } = {}) => {
     ipcMain.handle(channel, async (event, payload) => {
       try {
         const senderUrl = event && event.senderFrame ? event.senderFrame.url : '';
         if (!isAppUrl(senderUrl)) throw new Error('Origen no autorizado.');
-        // Nada de la app se ejecuta hasta que termina el arranque en segundo plano.
-        await startupReady;
+        // Nada de la app se ejecuta hasta que termina el arranque en segundo plano,
+        // salvo el primer estado optimista que pinta la ventana al instante.
+        if (waitStartup) await startupReady;
         return await fn(payload);
       } catch (err) {
         return { __error: (err && err.message) || String(err) };
@@ -1155,7 +1180,10 @@ function registerIpc() {
     });
   };
 
-  handle('app:getState', () => getState());
+  handle('app:getState', () => {
+    if (!startupDone) setTimeout(startBootstrap, 60);
+    return getState({ quick: !startupDone });
+  }, { waitStartup: false });
 
   handle('launch:preview', (payload) => {
     const { portId, console: consoleId, port: portOverride } = payload || {};
@@ -1864,6 +1892,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      webgl: false,
     },
   };
   if (bounds && Number.isFinite(bounds.x) && Number.isFinite(bounds.y)) {
@@ -1952,6 +1981,42 @@ function createWindow() {
 // con VODKA/settings.ini terminan justo después sin retrasar la ventana.
 let startupReady = Promise.resolve();
 let startupResolve = null;
+let bootstrapStarted = false;
+
+/**
+ * Arranque en segundo plano. Se lanza después de servir el primer estado
+ * optimista a la ventana: así la interfaz aparece al instante aunque el disco
+ * esté frío tras encender el PC. Al terminar se difunde el estado real.
+ */
+function startBootstrap() {
+  if (bootstrapStarted) return;
+  bootstrapStarted = true;
+  setImmediate(async () => {
+    try {
+      await completeBootstrap();
+      trace('bootstrap.done');
+    } catch (err) {
+      trace('bootstrap.error', (err && err.message) || String(err));
+    } finally {
+      startupDone = true;
+      if (startupResolve) startupResolve();
+    }
+    setTimeout(() => pushState(), 0);
+    scheduleDeferredGameScan();
+    // El hardware se guarda en la configuración: solo se analiza en segundo
+    // plano la primera vez (o si el análisis tiene más de 7 días). Se retrasa
+    // para no competir por CPU/disco con el arranque del sistema.
+    if (!hardwareIsFresh()) {
+      setTimeout(() => { refreshHardware().catch(() => {}); }, 2500);
+    }
+    // Al iniciar se buscan versiones nuevas de los ports instalados en segundo
+    // plano, sin retrasar la ventana. Se puede desactivar en Ajustes o con
+    // PADDOCK_NO_UPDATE_CHECK=1.
+    if (cfg.settings.autoCheckUpdates !== false && process.env.PADDOCK_NO_UPDATE_CHECK !== '1') {
+      setTimeout(() => { checkUpdates().catch(() => {}); }, 3200);
+    }
+  });
+}
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -1976,31 +2041,10 @@ if (!gotLock) {
     registerIpc();
     startupReady = new Promise((resolve) => { startupResolve = resolve; });
     createWindow();
-    // El resto del arranque corre tras mostrar la ventana. Los canales IPC
-    // esperan a `startupReady`, así que la interfaz nunca ve un estado a medias.
-    setImmediate(async () => {
-      try {
-        await completeBootstrap();
-        trace('bootstrap.done');
-      } catch (err) {
-        trace('bootstrap.error', (err && err.message) || String(err));
-      } finally {
-        startupResolve();
-      }
-      scheduleDeferredGameScan();
-      // El hardware se guarda en la configuración: solo se analiza en segundo plano
-      // la primera vez (o si el análisis tiene más de 7 días). Así las siguientes
-      // aperturas no lanzan PowerShell ni compiten por CPU/disco al arrancar.
-      if (!hardwareIsFresh()) {
-        setTimeout(() => { refreshHardware().catch(() => {}); }, 900);
-      }
-      // Al iniciar se buscan versiones nuevas de los ports instalados en segundo
-      // plano, sin retrasar la ventana. Se puede desactivar en Ajustes o con
-      // PADDOCK_NO_UPDATE_CHECK=1.
-      if (cfg.settings.autoCheckUpdates !== false && process.env.PADDOCK_NO_UPDATE_CHECK !== '1') {
-        setTimeout(() => { checkUpdates().catch(() => {}); }, 1400);
-      }
-    });
+    // El arranque en segundo plano se lanza en cuanto la interfaz pide su
+    // primer estado (para que reciba el estado optimista y pinte); este
+    // temporizador es solo una red de seguridad si el renderer no lo pide.
+    setTimeout(startBootstrap, 1500);
   });
 
   app.on('before-quit', () => {

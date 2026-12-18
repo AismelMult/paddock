@@ -6,6 +6,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paddock</title>
   <link rel="stylesheet" href="styles.css">
+  <style>
+    /* Pantalla de arranque: se pinta antes de esperar el estado inicial. */
+    .boot-splash {
+      min-height: calc(100vh - 96px); display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 9px;
+      color: #e2e8f0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      animation: bootFade .22s ease-out;
+    }
+    .boot-logo { width: 64px; height: 64px; border-radius: 18px; overflow: hidden; box-shadow: 0 14px 34px rgba(0, 0, 0, .45); }
+    .boot-logo img { display: block; width: 100%; height: 100%; }
+    .boot-name { margin-top: 6px; font-size: 22px; font-weight: 800; letter-spacing: .22em; padding-left: .22em; }
+    .boot-sub { font-size: 10px; font-weight: 700; letter-spacing: .14em; color: #8fa3c7; }
+    .boot-bar { width: 132px; height: 3px; margin-top: 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+    .boot-bar i { display: block; height: 100%; width: 42%; border-radius: inherit; background: linear-gradient(90deg, #ff2d87, #ff8a3d); animation: bootSlide 1.05s ease-in-out infinite; }
+    @keyframes bootSlide { 0% { transform: translateX(-110%); } 100% { transform: translateX(340%); } }
+    @keyframes bootFade { from { opacity: 0; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .boot-bar i { animation: none; width: 60%; } }
+  </style>
+  <script defer src="i18n-data.js"></script>
+  <script defer src="i18n.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
   <div class="titlebar-drag" aria-hidden="true"></div>
@@ -53,16 +74,19 @@
     </aside>
 
     <main class="main" id="main">
-      <div id="view" class="view"></div>
+      <div id="view" class="view">
+        <div class="boot-splash" aria-hidden="true">
+          <div class="boot-logo"><img src="../assets/icon.svg" width="64" height="64" alt=""></div>
+          <div class="boot-name">PADDOCK</div>
+          <div class="boot-sub">GTA VI · PORT LAUNCHER</div>
+          <div class="boot-bar"><i></i></div>
+        </div>
+      </div>
     </main>
   </div>
 
   <div id="modal-root"></div>
   <div id="install-dock" class="install-dock" role="status" aria-live="polite" hidden></div>
   <div id="toast-root" aria-live="polite"></div>
-
-  <script src="i18n-data.js"></script>
-  <script src="i18n.js"></script>
-  <script src="app.js"></script>
 </body>
 </html>

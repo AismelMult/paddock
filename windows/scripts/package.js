@@ -16,7 +16,11 @@ const APP_DIR = path.join(__dirname, '..');
 const OUT_DIR = path.join(APP_DIR, 'out');
 // OJO: en Windows el sistema de archivos no distingue mayúsculas/minúsculas, así
 // que NO puede llamarse «Paddock» a secas: chocaría con el paquete Python paddock/.
-const TARGET_DIR = path.join(APP_DIR, '..', 'Paddock-win');
+// PADDOCK_PACKAGE_TARGET permite generar una copia de prueba en otra carpeta
+// (p. ej. mientras la app abierta bloquea Paddock-win).
+const TARGET_DIR = process.env.PADDOCK_PACKAGE_TARGET
+  ? path.resolve(process.env.PADDOCK_PACKAGE_TARGET)
+  : path.join(APP_DIR, '..', 'Paddock-win');
 
 function findSignTool() {
   if (process.env.PADDOCK_SIGNTOOL) {
