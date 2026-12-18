@@ -1,6 +1,6 @@
 # Soporte para Windows
 
-Estado: **implementado (0.27.0).** Paddock funciona en Linux x86-64 (CLI + GUI
+Estado: **implementado (0.28.0).** Paddock funciona en Linux x86-64 (CLI + GUI
 GTK, Python) y **también** en Windows x64 mediante un launcher de escritorio
 nativo incluido en `windows/` (Electron + Node, sin Python ni GTK). Linux sigue
 siendo la plataforma principal del núcleo Python; la app de Windows es un
@@ -19,9 +19,10 @@ front-end completo que no lo sustituye.
 - **Iconos propios**: todos los ports del catálogo tienen su icono de 256×256
   en `windows/assets/ports/` (los 8 clásicos y los 14 nuevos); si una imagen no
   carga se muestra el monograma de reserva.
-- **Progreso (PortWatch)**: instantánea de PortWatch Lab y PortWatch VI con el
-  avance por etapas, FPS, fidelidad gráfica, memoria, probadores y fallos por
-  hora de los 22 ports.
+- **Progreso (PortWatch)**: resumen con indicadores y líder actual, navegación
+  lateral por origen (Todos, PortWatch Lab, PortWatch VI y Sin datos), filtro de
+  GPU y tarjetas compactas de los 22 ports con avance por etapas, FPS, fidelidad
+  gráfica, memoria, probadores y fallos por hora.
 - **Mis ports**: añadir cualquier port (propio, otro fork o una build propia)
   con nombre, descripción, carpeta, ejecutable, argumentos, perfil de consola,
   variables de entorno y notas. Los ports del catálogo se pueden editar,
@@ -91,7 +92,7 @@ front-end completo que no lo sustituye.
   con FPS mostrados frente a reales, barra dividida de fotogramas reales y
   generados, coste del FG (~7%) y avisos de incompatibilidad. Las cifras son
   orientativas, no benchmarks.
-- **Editor de cada port (5 pestañas con vista previa en vivo)**:
+- **Configuración de cada port (5 secciones laterales con vista previa en vivo)**:
   - *General*: estado (instalado, carpeta, ejecutable, posición en el ranking),
     nombre, descripción corta y larga, web/repositorio y notas del port.
   - *Lanzamiento*: carpeta y ejecutable con explorador, plantilla de argumentos
@@ -112,7 +113,7 @@ front-end completo que no lo sustituye.
     cambiarlas en caliente dentro del juego; lo que cambies con F10 se
     sincroniza con la configuración de Paddock al terminar la partida o al abrir
     la app. Darner 6 `DARNER_*`; Mandy 2; CGBJ y ReVIctory
-    muestran sus presets con la explicación variable a variable. La pestaña
+    muestran sus presets con la explicación variable a variable. La sección
     incluye buscador por nombre/variable/descripción, filtro «Solo modificados
     (N)» y «Restablecer todos».
   - *Variables de entorno*: todas las variables del port (sincronizadas con las
@@ -120,8 +121,10 @@ front-end completo que no lo sustituye.
   - *Avanzado*: directorio de trabajo opcional (`workDir`, admite marcadores como
     `{gameDir}`), monograma, ficha técnica y acciones (abrir carpeta/lanzador,
     restablecer, ocultar o eliminar).
-  El pie del editor muestra siempre la orden exacta que se ejecutará y los
-  avisos si falta el ejecutable, el juego o algún dato.
+  El editor se abre como un modal con navegación lateral fija (secciones con
+  descripción y contadores de opciones, variables y cambios) y bloques en
+  tarjetas. El pie del editor muestra siempre la orden exacta que se ejecutará y
+  los avisos si falta el ejecutable, el juego o algún dato.
 - **Detección**: busca el juego (`game\game_scarlett_master.exe`) en las
   carpetas habituales de todas las unidades y los ports instalados en sus rutas
   típicas y en `ports\`.
@@ -132,9 +135,12 @@ front-end completo que no lo sustituye.
   lanzar.
 - **Consola Series S / Series X**: por argumento (`--console series-s|x`), por
   variable de entorno (p. ej. `XCL_DEVICE_TYPE`) o sin usar.
-- **Seguimiento**: historial de sesiones (duración, estado, código de salida),
-  registro en vivo por port, detección de sesiones que siguen en marcha tras
-  cerrar el launcher y parada del árbol de procesos con `taskkill /T /F`.
+- **Historial**: 4 métricas (sesiones, tiempo total, port favorito y última
+  sesión), lista de sesiones con filtros por estado (Todas, Terminadas,
+  Detenidas, En curso, Con error) y registro en vivo por port con los datos de
+  la sesión seleccionada; las sesiones recientes de Inicio abren su registro.
+  Incluye detección de sesiones que siguen en marcha tras cerrar el launcher y
+  parada del árbol de procesos con `taskkill /T /F`.
 - **Partidas** (`windows/src/saves.js`): localiza la carpeta de partidas de
   cada port (`<datos>\7952987A\saves`, respetando `LARP_DATA_DIR` y la carpeta
   `saveDir` personalizada), cuenta ranuras `SARC`, archivos, tamaño y fecha, y

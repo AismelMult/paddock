@@ -123,6 +123,15 @@ async function main() {
       fs.writeFileSync(file, Buffer.from(res.data, 'base64'));
       console.log(`captura: ${file}`);
     };
+    const scrollToEl = async (selector, offset = 0) => evaluate(`(() => {
+      const m = document.getElementById('main');
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!m || !el) return false;
+      const r = el.getBoundingClientRect();
+      const mr = m.getBoundingClientRect();
+      m.scrollTop += r.top - mr.top + ${offset};
+      return true;
+    })()`);
     const waitReady = async () => {
       for (let i = 0; i < 60; i += 1) {
         const ready = await evaluate('Boolean(window.paddock && typeof S !== "undefined" && S && document.querySelector(".hero"))');
@@ -167,6 +176,28 @@ async function main() {
       await evaluate('go("catalog")');
       await shot('03-catalog');
     }
+    if (want('mods')) {
+      await evaluate('go("mods")');
+      for (let i = 0; i < 80; i += 1) {
+        const ready = await evaluate('Boolean(UI.mods.data && UI.mods.data.selected)');
+        if (ready) break;
+        await sleep(250);
+      }
+      await sleep(400);
+      await evaluate('UI.mods.tab = "installed"; UI.keepScroll = true; render()');
+      await shot('20-mods');
+      await evaluate('document.querySelector(\'[data-action="mods-tab"][data-tab="library"]\').click()');
+      for (let i = 0; i < 80; i += 1) {
+        const ready = await evaluate('Boolean(!UI.mods.libLoading && (UI.mods.library || UI.mods.libError))');
+        if (ready) break;
+        await sleep(250);
+      }
+      await sleep(400);
+      await shot('20b-mods-library');
+      await evaluate('document.querySelector(\'[data-action="mods-tab"][data-tab="security"]\').click()');
+      await shot('20c-mods-security');
+      await evaluate('document.querySelector(\'[data-action="mods-tab"][data-tab="installed"]\').click()');
+    }
     if (want('editor')) {
       await evaluate('go("home")');
       await sleep(200);
@@ -203,7 +234,11 @@ async function main() {
     }
     if (want('history')) {
       await evaluate('go("history")');
+      await sleep(350);
       await shot('06-history');
+      await evaluate('document.querySelector(\'[data-action="history-filter"][data-filter="stopped"]\') && document.querySelector(\'[data-action="history-filter"][data-filter="stopped"]\').click()');
+      await shot('06b-history-filter');
+      await evaluate('document.querySelector(\'[data-action="history-filter"][data-filter="all"]\') && document.querySelector(\'[data-action="history-filter"][data-filter="all"]\').click()');
     }
     if (want('settings')) {
       await evaluate('go("settings")');
@@ -238,18 +273,26 @@ async function main() {
     if (want('home-low')) {
       await evaluate('go("home")');
       await sleep(300);
-      await evaluate('document.getElementById("main").scrollTop = 640');
+      await scrollToEl('.home-ports-block', -14);
       await shot('14-home-cards');
-      await evaluate('document.getElementById("main").scrollTop = 99999');
+      await scrollToEl('.home-bottom', -14);
       await shot('15-home-preview');
+      await evaluate('document.querySelector(\'[data-action="home-toggle-playtime"]\') && document.querySelector(\'[data-action="home-toggle-playtime"]\').click()');
+      await shot('15b-home-playtime-all');
+      await evaluate('document.querySelector(\'[data-action="home-toggle-playtime"]\') && document.querySelector(\'[data-action="home-toggle-playtime"]\').click()');
       await evaluate('document.getElementById("main").scrollTop = 0');
     }
     if (want('portwatch')) {
-      await evaluate('go("portwatch")');
+      await evaluate('UI.portwatch = { source: "all", vendor: "all" }; go("portwatch")');
+      await sleep(250);
       await shot('18-portwatch');
-      await evaluate('document.getElementById("main").scrollTop = 620');
+      await scrollToEl('.pwx-card', -12);
       await shot('18b-portwatch-cards');
+      await evaluate('document.querySelector(\'[data-action="pw-filter"][data-group="source"][data-value="vi"]\').click()');
+      await sleep(200);
       await evaluate('document.getElementById("main").scrollTop = 0');
+      await shot('18c-portwatch-vi');
+      await evaluate('UI.portwatch = { source: "all", vendor: "all" }; document.getElementById("main").scrollTop = 0; render()');
     }
     if (want('saves')) {
       await evaluate('go("saves")');

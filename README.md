@@ -14,7 +14,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 
 ![Paddock — Inicio](docs/screenshots/home.png)
 
-**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.27.0-win-x64.zip`) · Linux (`paddock_hub-0.27.0-py3-none-any.whl`)
+**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.28.0-win-x64.zip`) · Linux (`paddock_hub-0.28.0-py3-none-any.whl`)
 
 > **Aviso legal.** Paddock no distribuye juegos, no descarga juegos, no incluye
 > claves ni evita protecciones. Los ports (runners) son proyectos de terceros con
@@ -36,13 +36,15 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 | ![Mi PC](docs/screenshots/mi-pc.png) | ![Progreso](docs/screenshots/progreso.png) |
 | **Ajustes** | **Partidas** |
 | ![Ajustes](docs/screenshots/ajustes.png) | ![Partidas](docs/screenshots/partidas.png) |
+| **Mods** | **Historial** |
+| ![Mods](docs/screenshots/mods.png) | ![Historial](docs/screenshots/historial.png) |
 
 ## Qué hace la aplicación
 
-- **Inicio**: panel de control con perfil de consola Series S / Series X, botón **JUGAR**, banner **«Mejor port para tu PC»** (FPS reales estimados sin Frame Generation y factores que explican la nota), avisos de actualizaciones y tus ports instalados con horas jugadas; debajo, la orden exacta de lanzamiento y el resumen de la sesión.
+- **Inicio**: panel de control con perfil de consola Series S / Series X, botón **JUGAR**, banner **«Mejor port para tu PC»** (FPS reales estimados sin Frame Generation y factores que explican la nota), avisos de actualizaciones y tus ports instalados con horas jugadas; debajo, la vista previa del lanzamiento y el resumen de actividad (horas por port, con «Ver todos» para desplegar los que aún no tienen horas, y últimas partidas que abren su registro en el Historial).
 - **Mis ports**: gestión con pestañas **Instalados / Sin instalar / Todos**: añadir, editar, elegir activo (**Usar**), abrir carpeta o lanzador propio, **Jugar**, **Actualizar**, **Desinstalar** (borra la carpeta del port descargado por Paddock y guarda antes una copia de las partidas que viva dentro; nunca borra carpetas externas) y ocultar/restablecer.
 - **Catálogo**: directorio de 22 ports conocidos para GTA VI con icono propio, buscador instantáneo, filtros, orden por nota para tu PC, ficha completa y **Descargar/Ficha**. Los ports con descarga oficial se instalan con SHA-256 obligatorio, inspección del ZIP, cabeceras PE y análisis con Windows Defender; los manuales explican cómo compilarlos.
-- **Editor de cada port (5 pestañas con vista previa en vivo)**:
+- **Configuración de cada port (5 secciones laterales con vista previa en vivo)**:
   - **General**: ficha, notas y estado.
   - **Lanzamiento**: carpeta, ejecutable, argumentos con marcadores (`{gameExe}`, `{gameDir}`, `{gameRoot}`, `{portDir}`, `{portsDir}`, `{console}`) y perfil de consola.
   - **Opciones del port**: controles reales con explicación para las 64 opciones LARP/VODKA (11 grupos, buscador y filtro «Solo modificados»), 6 de Darner, 2 de Mandy y presets de CGBJ/ReVIctory. Las que admite `settings.ini` se escriben ahí para cambiarlas en caliente con **F10** dentro del juego y lo que cambies con F10 vuelve a Paddock.
@@ -50,10 +52,10 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
   - **Avanzado**: directorio de trabajo, monograma, ficha técnica y acciones.
 - **Actualizaciones**: al iniciar (opcional) o con «Buscar actualizaciones» consulta GitHub con caché/ETag, marca versiones nuevas en Inicio, Mis ports y Catálogo, muestra las notas de cada release traducidas automáticamente al español (con «Ver original») y permite actualizar uno o todos con un clic sin tocar partidas ni ajustes.
 - **Mi PC**: organizado en 4 pestañas: **Resumen** (hardware detectado y mejor port para tu PC), **Ranking** (los 22 ports ordenados por nota con sus 7 factores), **Simulador FPS** (FPS reales y Frame Generation en sub-pestañas) y **Cómo se calcula** (factores, pesos y notas). Detecta GPU, VRAM, driver, CPU, RAM, pantalla, disco del juego y sistema operativo.
-- **Progreso (PortWatch)**: tarjetas de los 22 ports con etapas superadas, tasa de fotogramas, fidelidad gráfica, memoria, probadores, fallos por hora, filtros por origen/GPU y enlaces a PortWatch.
-- **Mods**: biblioteca comunitaria firmada (Ed25519) e instalación de mods locales con filtro de seguridad y Windows Defender; activar/desactivar, dependencias, adopción de mods instalados fuera de Paddock y desinstalación transaccional.
+- **Progreso (PortWatch)**: resumen con indicadores y líder actual, navegación lateral por origen (Todos / PortWatch Lab / PortWatch VI / Sin datos), filtros de GPU, tarjetas compactas de los 22 ports con etapas superadas, tasa de fotogramas, fidelidad gráfica, memoria, probadores, fallos por hora y enlaces a PortWatch, y acceso directo al ranking de Mi PC.
+- **Mods**: 3 pestañas: **Instalados** (selector de ports instalados, mods activos y detectados, y acciones), **Biblioteca comunitaria** (catálogo firmado Ed25519 con búsqueda, categorías y filtro de compatibilidad) y **Seguridad** (filtro, estado de la biblioteca y Windows Defender). Instalación local o comunitaria, activar/desactivar, dependencias, adopción de mods instalados fuera de Paddock y desinstalación transaccional.
 - **Partidas**: página con 3 pestañas: **Por port** (filtros Con partidas / Instalados / Todos y acciones claras: Importar partida, Crear copia, Copias, Abrir carpeta y Borrar partidas), **Copias** (índice de ports con copias de seguridad) y **Orígenes** (fuentes detectadas). Importa desde otro port o carpeta, guarda copia automática antes de reemplazar, repara ubicaciones y hace borrado seguro.
-- **Historial**: sesiones con duración, estado, código de salida y registro en vivo por port, con estadísticas.
+- **Historial**: 4 métricas (sesiones, tiempo total jugado, port favorito y última sesión), lista de sesiones con filtros por estado (Todas / Terminadas / Detenidas / En curso / Con error) y panel de registro en vivo por port con copiar, actualizar y abrir carpeta; las sesiones recientes de Inicio abren directamente su registro.
 - **Ajustes**: Juego, perfil de consola por defecto, tema claro/oscuro con cuatro acentos, comportamiento al lanzar, actualizaciones, **exportar/importar configuración**, informe de diagnóstico sanitizado, `runners.json`, restablecer y Acerca de. Atajos de teclado `Ctrl+1…9` y `Ctrl+F`.
 
 **No hace (todavía)**
@@ -68,7 +70,7 @@ También incluye un **núcleo para Linux** (GUI GTK4/libadwaita y CLI en Python,
 
 | | |
 |---|---|
-| Versión | 0.27.0 |
+| Versión | 0.28.0 |
 | Aplicación | **Windows x64**: launcher nativo en Electron + Node (`windows/`, sin Python; ver [docs/windows.md](docs/windows.md)) · **Linux**: GUI GTK4/libadwaita y CLI en Python ≥ 3.11 |
 | Ports | Windows: 22 ports para GTA VI · Linux: 3 runners (2 con soporte Linux declarado, 1 experimental) |
 | Descarga | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` para Windows x64 y `.whl` para Linux |
@@ -88,7 +90,7 @@ cuatro archivos y el changelog coinciden con `__version__`.
 ### Descargar (Releases)
 
 En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
-binarios listos para usar, con sus SHA-256 en `Paddock-0.27.0-SHA256SUMS.txt`:
+binarios listos para usar, con sus SHA-256 en `Paddock-0.28.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
   `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.

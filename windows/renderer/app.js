@@ -42,6 +42,8 @@ const UI = {
   pendingStateRender: false,
   pc: { options: null, results: null, fg: null, fgResults: null, seq: 0, error: null, tab: 'overview', sim: 'fps' },
   portwatch: { source: 'all', vendor: 'all' },
+  history: { filter: 'all' },
+  home: { playtimeAll: false },
   settings: { section: 'game' },
   ports: { tab: null },
   catalog: { query: '', filter: 'all' },
@@ -910,9 +912,14 @@ function renderBestBanner() {
 
 function renderPreviewPanel() {
   return `
-    <section class="card">
-      <div class="card-title">${icon('terminal')} Así se lanzará</div>
-      <p class="preview-hint">Esta es la orden exacta que ejecutará Paddock. Se actualiza al cambiar de port, de perfil o de configuración.</p>
+    <section class="card home-pv-card">
+      <div class="home-card-head">
+        <span class="home-card-ico">${icon('terminal')}</span>
+        <div class="home-card-headtext">
+          <div class="card-title">Así se lanzará</div>
+          <p class="preview-hint">Esta es la orden exacta que ejecutará Paddock. Se actualiza al cambiar de port, de perfil o de configuración.</p>
+        </div>
+      </div>
       <div class="preview-box">
         <div class="preview-top">
           <span class="preview-label">Línea de comandos</span>
@@ -959,21 +966,38 @@ function renderUpdatesNotice() {
 
 function renderPlaytimeList() {
   const ports = S.ports.slice().sort((a, b) => {
-    const d = playtimeOf(b.id).seconds - playtimeOf(a.id).seconds;
+    const da = playtimeOf(a.id);
+    const db = playtimeOf(b.id);
+    const d = (db.seconds + db.sessions * 60) - (da.seconds + da.sessions * 60);
     return d || a.name.localeCompare(b.name);
   });
   if (!ports.length) return '';
-  return `
-    <div class="playtime-list">
-      <div class="playtime-list-head">${icon('clock')} Horas jugadas por port</div>
-      ${ports.map((p) => {
+  const showAll = Boolean(UI.home && UI.home.playtimeAll);
+  const isPlayed = (p) => {
     const pt = playtimeOf(p.id);
-    return `<div class="playtime-row ${pt.seconds > 0 ? '' : 'zero'}">
-          <span class="playtime-name">${esc(p.name)}</span>
-          <span class="playtime-sessions">${pt.sessions ? `${pt.sessions} ${pt.sessions === 1 ? 'sesión' : 'sesiones'}` : 'sin partidas'}</span>
-          <span class="playtime-val">${esc(fmtPlaytime(pt.seconds))}${playtimeLiveHtml(p.id)}</span>
-        </div>`;
-  }).join('')}
+    return pt.seconds > 0 || pt.sessions > 0 || Boolean(S.activeRun && S.activeRun.portId === p.id);
+  };
+  const played = ports.filter(isPlayed);
+  const hiddenCount = ports.length - played.length;
+  const rows = ports.map((p) => {
+    const pt = playtimeOf(p.id);
+    const live = Boolean(S.activeRun && S.activeRun.portId === p.id);
+    const hide = !showAll && !isPlayed(p);
+    return `<div class="playtime-row ${pt.seconds > 0 || live ? '' : 'zero'}" ${hide ? 'hidden' : ''}>
+      <span class="playtime-name">${esc(p.name)}</span>
+      <span class="playtime-sessions">${pt.sessions ? `${pt.sessions} ${pt.sessions === 1 ? 'sesión' : 'sesiones'}` : 'sin partidas'}</span>
+      <span class="playtime-val">${esc(fmtPlaytime(pt.seconds))}${playtimeLiveHtml(p.id)}</span>
+    </div>`;
+  }).join('');
+  return `
+    <div class="playtime-block">
+      <div class="playtime-head">
+        <span class="playtime-title">${icon('clock')} Horas jugadas por port</span>
+        <span class="playtime-count">${ports.length} ports</span>
+        ${hiddenCount ? `<button type="button" class="link-btn playtime-toggle" data-action="home-toggle-playtime">${showAll ? 'Solo con horas' : `Ver todos (${ports.length})`}</button>` : ''}
+      </div>
+      ${(!played.length && !showAll) ? '<div class="playtime-empty">Todavía no has jugado a ningún port.</div>' : ''}
+      <div class="playtime-list ${showAll || !hiddenCount ? 'is-expanded' : ''}">${rows}</div>
     </div>`;
 }
 
@@ -981,23 +1005,35 @@ function renderSummaryCard() {
   const st = S.stats;
   const recent = S.history.slice(0, 3);
   return `
-    <div style="display:flex;flex-direction:column;gap:16px">
-      <section class="card">
-        <div class="card-title">${icon('star')} Resumen</div>
-        <div class="stat-grid">
+    <div class="home-side">
+      <section class="card home-sum-card">
+        <div class="home-card-head">
+          <span class="home-card-ico">${icon('star')}</span>
+          <div class="home-card-headtext"><div class="card-title">Resumen</div><p class="preview-hint">Tu actividad con los ports.</p></div>
+        </div>
+        <div class="stat-grid home-stat-grid">
           <div class="stat"><div class="stat-value">${st.totalRuns}</div><div class="stat-label">Partidas lanzadas</div></div>
           <div class="stat"><div class="stat-value">${esc(st.totalLabel || '0 s')}</div><div class="stat-label">Tiempo jugado</div></div>
-          <div class="stat" style="grid-column:1/-1"><div class="stat-value" style="font-size:16px">${esc(st.favoritePortName || '—')}</div><div class="stat-label">Port más usado</div></div>
+          <div class="stat stat-wide"><div class="stat-value">${esc(st.favoritePortName || '—')}</div><div class="stat-label">Port más usado</div></div>
         </div>
         ${renderPlaytimeList()}
       </section>
-      <section class="card">
-        <div class="card-title">${icon('clock')} Últimas partidas</div>
+      <section class="card home-recent-card">
+        <div class="home-card-head">
+          <span class="home-card-ico">${icon('clock')}</span>
+          <div class="home-card-headtext"><div class="card-title">Últimas partidas</div></div>
+          ${recent.length ? `<button type="button" class="link-btn home-recent-all" data-action="go-history">Ver historial ${icon('arrowRight')}</button>` : ''}
+        </div>
         ${recent.length ? `<div class="mini-sessions">${recent.map((h) => {
-          const info = statusInfo(h.status);
-          const dur = h.status === 'running' ? '<span data-since-live="1">en curso</span>' : fmtDuration(h.durationSec || 0);
-          return `<div class="mini-session"><span class="dot ${info.dot}"></span><span class="ms-port">${esc(h.portName)}</span><span class="ms-meta">${esc(fmtDate(h.startedAt))} · ${info.cls === 'ok' ? dur : info.label}</span></div>`;
-        }).join('')}</div>` : '<p class="preview-hint" style="margin-top:8px">Todavía no has lanzado ninguna partida. ¡Elige un port y pulsa JUGAR!</p>'}
+    const info = statusInfo(h.status);
+    const dur = h.status === 'running' ? `<span data-since-live="1" data-since="${esc(h.startedAt)}">en curso</span>` : fmtDuration(h.durationSec || 0);
+    return `<button type="button" class="mini-session" data-action="open-session" data-id="${esc(h.id)}" title="Ver esta sesión en el historial">
+            <span class="dot ${info.dot}"></span>
+            <span class="ms-port">${esc(h.portName)}</span>
+            <span class="ms-meta">${esc(fmtDate(h.startedAt))} · ${h.status === 'running' ? dur : (info.cls === 'ok' ? dur : esc(info.label))}</span>
+            <span class="ms-go">${icon('arrowRight')}</span>
+          </button>`;
+  }).join('')}</div>` : '<div class="home-empty-note">Todavía no has lanzado ninguna partida. ¡Elige un port y pulsa JUGAR!</div>'}
       </section>
     </div>`;
 }
@@ -1021,10 +1057,13 @@ function renderHome() {
 
     ${renderUpdatesNotice()}
 
-    <div class="block">
-      <div class="block-head">
-        <h2>Tus ports instalados</h2>
-        <span class="count">${installed.length ? `${installed.length} listo${installed.length === 1 ? '' : 's'} para jugar · pulsa uno para elegirlo` : 'Todavía no hay ninguno instalado'}</span>
+    <div class="block home-ports-block">
+      <div class="block-head home-block-head">
+        <div class="home-block-title">
+          <h2>Tus ports instalados</h2>
+          <span class="home-count-pill">${installed.length ? `${installed.length} ${installed.length === 1 ? 'listo' : 'listos'} para jugar` : 'Todavía no hay ninguno instalado'}</span>
+        </div>
+        <span class="home-block-hint">${installed.length ? 'Pulsa una tarjeta para elegir el port activo' : 'Explora el catálogo o añade un port que ya tengas'}</span>
         <span class="spacer"></span>
         <button class="btn ghost sm" data-action="go-catalog">${icon('box')} Explorar catálogo (${catalogCount})</button>
         <button class="btn ghost sm" data-action="detect-ports">${icon('refresh')} Buscar instalados</button>
@@ -1048,7 +1087,7 @@ function renderHome() {
        </div>`}
     </div>
 
-    <div class="two-col">
+    <div class="home-bottom">
       ${renderPreviewPanel()}
       ${renderSummaryCard()}
     </div>`;
@@ -1117,7 +1156,7 @@ function paintPreview(res, els) {
     const envs = (res.envOverrides || []).filter((e) => e.label !== 'paddock');
     if (envs.length) {
       els.env.hidden = false;
-      els.env.innerHTML = `<div class="env-label">Variables de entorno</div>${envs.map((e) => `<div>${esc(e.name)}=${esc(e.value)}</div>`).join('')}`;
+      els.env.innerHTML = `<div class="env-label">${esc(t('Variables de entorno'))}</div>${envs.map((e) => `<div>${esc(e.name)}=${esc(e.value)}</div>`).join('')}`;
     } else {
       els.env.hidden = true;
       els.env.innerHTML = '';
@@ -1805,38 +1844,38 @@ function renderPortwatchCard(entry) {
   else if (vi) body = `${pwSingleBarHtml(entry)}${entry.note ? `<p class="pw-note">${icon('info')}<span>${esc(entry.note)}</span></p>` : ''}${pwTracksHtml(entry)}`;
   else body = `<div class="pw-nodata">${icon('info')}<span>${esc(entry.note || 'PortWatch no tiene datos de este port.')}</span></div>`;
   const sourceText = lab ? 'PortWatch Lab · RT activado' : vi ? 'PortWatch VI' : 'Sin datos en PortWatch';
+  const top = entry.rank != null && entry.rank <= 3;
   return `
-    <article class="pw-card ${esc(entry.source)}${entry.rank != null && entry.rank <= 3 ? ' is-top' : ''}" data-port="${esc(entry.portId)}">
-      <div class="pw-rank">${entry.rank != null ? entry.rank : ''}</div>
-      <div class="pw-main">
-        <div class="pw-head">
-          <div class="pw-who">
+    <article class="pwx-card ${esc(entry.source)}${top ? ' is-top' : ''}" data-port="${esc(entry.portId)}">
+      <div class="pwx-rank">${entry.rank != null ? entry.rank : ''}</div>
+      <div class="pwx-main">
+        <div class="pwx-head">
+          <div class="pwx-who">
             ${portIconHtml(c)}
-            <div class="pw-who-text">
-              <h3 class="pw-name">${esc(entry.name)}</h3>
-              <div class="pw-repo">${esc(repoText || 'PortWatch')}</div>
+            <div class="pwx-who-text">
+              <h3 class="pwx-name">${esc(entry.name)}</h3>
+              <div class="pwx-repo">${esc(repoText || 'PortWatch')}</div>
             </div>
           </div>
-          <div class="pw-score-box">
-            <div class="pw-score">${esc(scoreText)}${entry.score != null ? '<span>%</span>' : ''}</div>
-            <div class="pw-score-label">${esc(scoreLabel)}</div>
+          <div class="pwx-head-tags">${pwTagsHtml(entry)}</div>
+          <div class="pwx-score-box">
+            <div class="pwx-score">${esc(scoreText)}${entry.score != null ? '<span>%</span>' : ''}</div>
+            <div class="pwx-score-label">${esc(scoreLabel)}</div>
           </div>
         </div>
-        <div class="pw-meta">
-          <div class="pw-tags">${pwTagsHtml(entry)}</div>
-          <div class="pw-chips">
+        <div class="pwx-meta">
+          <div class="pwx-chips">
             ${entry.secondaryScore ? `<span class="pw-chip" title="Puntuación de ${esc(entry.secondaryScore.kind)}">${esc(entry.secondaryScore.kind)} ${esc(pwFmt(entry.secondaryScore.score))} %</span>` : ''}
             ${entry.testers != null ? `<span class="pw-chip" title="Probadores que han enviado informes">${icon('users')}${esc(Number(entry.testers).toLocaleString(uiLocale()))}</span>` : ''}
             ${crash != null ? `<span class="pw-chip crash ${crashCls}" title="Fallos por hora">${icon('bolt')}${esc(pwCrash(crash))}/h</span>` : ''}
+            <span class="pwx-source"><span class="dot ${lab ? 'live' : ''}"></span>${esc(sourceText)}</span>
+          </div>
+          <div class="pwx-links">
+            ${entry.repo ? `<button class="link-btn" data-action="open-repo" data-url="${esc(entry.repo)}">${icon('external')} Repositorio</button>` : ''}
+            ${entry.url ? `<button class="btn sm" data-action="open-repo" data-url="${esc(entry.url)}">${icon('external')} Ver ficha en PortWatch</button>` : ''}
           </div>
         </div>
-        ${body}
-        <div class="pw-foot">
-          <span class="pw-source"><span class="dot ${lab ? 'live' : ''}"></span>${esc(sourceText)}</span>
-          <span class="pw-foot-spacer"></span>
-          ${entry.url ? `<button class="btn sm" data-action="open-repo" data-url="${esc(entry.url)}">${icon('external')} Ver ficha en PortWatch</button>` : ''}
-          ${entry.repo ? `<button class="link-btn" data-action="open-repo" data-url="${esc(entry.repo)}">${icon('external')} Repositorio</button>` : ''}
-        </div>
+        <div class="pwx-body">${body}</div>
       </div>
     </article>`;
 }
@@ -1852,46 +1891,81 @@ function renderPortwatch() {
   const countByVendor = (v) => (v === 'all' ? entries.length : entries.filter((e) => pwVendorList(e).includes(v)).length);
   const visible = entries.filter((e) => (st.source === 'all' || e.source === st.source) && (st.vendor === 'all' || pwVendorList(e).includes(st.vendor)));
   const groups = [
-    { key: 'lab', title: 'PortWatch Lab', note: 'Clasificación principal por avance: etapas superadas y notas de rendimiento, fidelidad y memoria.' },
-    { key: 'vi', title: 'PortWatch VI', note: 'Ports que Lab aún no puntúa o que están retirados o archivados; datos del seguimiento de PortWatch VI.' },
-    { key: 'none', title: 'Sin datos en PortWatch', note: 'Estos ports todavía no aparecen en los rankings de PortWatch.' },
+    { key: 'lab', icon: 'gauge', title: 'PortWatch Lab', note: 'Clasificación principal por avance: etapas superadas y notas de rendimiento, fidelidad y memoria.' },
+    { key: 'vi', icon: 'searchCheck', title: 'PortWatch VI', note: 'Ports que Lab aún no puntúa o que están retirados o archivados; datos del seguimiento de PortWatch VI.' },
+    { key: 'none', icon: 'info', title: 'Sin datos en PortWatch', note: 'Estos ports todavía no aparecen en los rankings de PortWatch.' },
   ].filter((g) => st.source === 'all' || g.key === st.source);
   let sections = '';
   for (const g of groups) {
     const list = visible.filter((e) => e.source === g.key);
     if (!list.length) continue;
     sections += `
-      <section class="pw-section">
-        <div class="pw-section-head">
-          <h2 class="pw-section-title">${esc(g.title)}</h2>
-          <span class="pw-section-count">${list.length}</span>
-          <span class="pw-section-note">${esc(g.note)}</span>
+      <section class="pwx-section">
+        <div class="pwx-section-head">
+          <div class="pwx-section-title-wrap">
+            <span class="pwx-section-ico">${icon(g.icon)}</span>
+            <h2 class="pwx-section-title">${esc(g.title)}</h2>
+            <span class="pwx-section-count">${list.length}</span>
+          </div>
+          <p class="pwx-section-note">${esc(g.note)}</p>
         </div>
-        <div class="pw-list">${list.map(renderPortwatchCard).join('')}</div>
+        <div class="pwx-list">${list.map(renderPortwatchCard).join('')}</div>
       </section>`;
   }
   if (!visible.length) {
-    sections = `<div class="empty-state"><strong>No hay ports con esos filtros.</strong><span>Prueba con «Todos» para ver los ${entries.length} ports.</span></div>`;
+    sections = `<div class="empty-state pwx-empty">${icon('search')}<strong>No hay ports con esos filtros.</strong><span>Prueba con «Todos» para ver los ${entries.length} ports.</span><button class="btn sm" data-action="pw-reset-filters">${icon('refresh')} Quitar filtros</button></div>`;
   }
-  const filters = `
-    <div class="pw-toolbar">
-      <div class="pw-filters">
-        <div class="pw-filter-group">
-          <span class="pw-filter-label">Origen</span>
-          ${sources.map((v) => `<button class="pw-pill ${st.source === v ? 'active' : ''}" data-action="pw-filter" data-group="source" data-value="${v}">${esc(sourceLabels[v])}<span class="pw-pill-count">${countBySource(v)}</span></button>`).join('')}
-        </div>
-        <div class="pw-filter-group">
-          <span class="pw-filter-label">GPU</span>
-          ${vendors.map((v) => `<button class="pw-pill ${st.vendor === v ? 'active' : ''}" data-action="pw-filter" data-group="vendor" data-value="${v}">${v === 'all' ? 'Todas' : esc(PW_VENDOR_LABEL[v])}<span class="pw-pill-count">${countByVendor(v)}</span></button>`).join('')}
-        </div>
+  const top = entries.filter((e) => e.score != null).slice().sort((a, b) => b.score - a.score)[0];
+  const stats = [
+    { icon: 'grid', value: entries.length, label: 'Ports analizados', sub: 'Ranking de PortWatch' },
+    { icon: 'gauge', value: countBySource('lab'), label: 'PortWatch Lab', sub: 'Clasificación por avance' },
+    { icon: 'searchCheck', value: countBySource('vi'), label: 'PortWatch VI', sub: 'Seguimiento y retirados' },
+    { icon: 'info', value: countBySource('none'), label: 'Sin datos', sub: 'Aún sin analizar' },
+    ...(top ? [{ icon: 'trophy', value: top.name, label: 'Líder actual', sub: `${pwFmt(top.score)} % · ${PW_REACHED[top.reached] || 'Jugable'}`, top: true }] : []),
+  ];
+  const statsHtml = `<div class="pwx-stats">${stats.map((s) => `
+    <div class="pwx-stat ${s.top ? 'is-top' : ''}">
+      <span class="pwx-stat-ico">${icon(s.icon)}</span>
+      <div class="pwx-stat-body">
+        <div class="pwx-stat-value ${s.top ? 'is-name' : ''}">${esc(String(s.value))}</div>
+        <div class="pwx-stat-label">${esc(s.label)}</div>
+        <div class="pwx-stat-sub">${esc(s.sub)}</div>
       </div>
-      <div class="pw-updated">
-        <button class="btn sm" data-action="go-pc">${icon('cpu')} Ver mi ranking para este PC</button>
-        <span class="pw-updated-text"><span class="dot live"></span>Instantánea del ${esc(pw.label || '17 dic 2026')}</span>
-      </div>
-    </div>`;
+    </div>`).join('')}</div>`;
+  const navItems = [
+    { key: 'all', icon: 'grid', title: 'Todos los ports', note: 'Ranking completo' },
+    { key: 'lab', icon: 'gauge', title: 'PortWatch Lab', note: 'Avance por etapas' },
+    { key: 'vi', icon: 'searchCheck', title: 'PortWatch VI', note: 'Seguimiento y retirados' },
+    { key: 'none', icon: 'info', title: 'Sin datos', note: 'Todavía sin analizar' },
+  ];
+  const side = `<aside class="pwx-side">
+    <nav class="pwx-nav" aria-label="Origen de los datos">
+      <div class="pwx-nav-label">Origen</div>
+      ${navItems.map((n) => `<button type="button" class="pwx-nav-item ${st.source === n.key ? 'active' : ''}" data-action="pw-filter" data-group="source" data-value="${n.key}" aria-pressed="${st.source === n.key}">
+        <span class="pwx-nav-ico">${icon(n.icon)}</span>
+        <span class="pwx-nav-text"><strong>${esc(n.title)}</strong><span>${esc(n.note)}</span></span>
+        <span class="pwx-nav-count">${countBySource(n.key)}</span>
+      </button>`).join('')}
+    </nav>
+    <div class="pwx-side-card">
+      <div class="pwx-side-card-ico">${icon('cpu')}</div>
+      <strong>¿Cuál te conviene?</strong>
+      <span>El ranking de Mi PC cruza estos datos con tus FPS estimados.</span>
+      <button class="btn sm" data-action="go-pc">${icon('cpu')} Ver mi ranking</button>
+    </div>
+  </aside>`;
+  const toolbar = `<div class="pwx-toolbar card">
+    <div class="pwx-gpu">
+      <span class="pwx-filter-label">GPU</span>
+      ${vendors.map((v) => `<button type="button" class="pw-pill ${st.vendor === v ? 'active' : ''}" data-action="pw-filter" data-group="vendor" data-value="${v}">${v === 'all' ? 'Todas' : esc(PW_VENDOR_LABEL[v])}<span class="pw-pill-count">${countByVendor(v)}</span></button>`).join('')}
+    </div>
+    <div class="pwx-toolbar-right">
+      <span class="pwx-result-count">${visible.length} de ${entries.length} ports</span>
+      <span class="pw-updated-text"><span class="dot live"></span>Instantánea del ${esc(pw.label || '17 dic 2026')}</span>
+    </div>
+  </div>`;
   const about = `
-    <div class="callout pw-about" style="margin-top:20px;margin-bottom:0">
+    <div class="callout pwx-about">
       ${icon('info')}
       <div><strong>Datos de PortWatch.</strong> ${esc(pw.rules || '')} <strong>PortWatch Lab</strong> puntúa el avance por etapas (0-30 para llegar a «Jugable») y el resto valora tasa de fotogramas, fidelidad gráfica y uso de memoria. <strong>PortWatch VI</strong> aporta la referencia de los ports que Lab aún no puntúa o están retirados. Instantánea del ${esc(pw.label || '')}; los datos en vivo están en
         <button class="link-btn" data-action="open-repo" data-url="${esc((pw.links && pw.links.lab) || 'https://portwatch-vi.xyz/')}">portwatch-vi.xyz</button> y
@@ -1899,17 +1973,23 @@ function renderPortwatch() {
       </div>
     </div>`;
   return `
-    <div class="pw-view">
-      <div class="page-head">
+    <div class="pw-view pwx-view">
+      <div class="page-head pwx-page-head">
         <div>
           <div class="page-kicker">PortWatch · avance de la comunidad</div>
           <h1 class="page-title">Progreso de los ports</h1>
           <p class="page-sub">Cómo de lejos llega cada port y cómo rinde según los probadores de PortWatch: etapas superadas (desde «Exe en marcha» hasta «Jugable»), tasa de fotogramas, fidelidad gráfica y uso de memoria. Los indicadores se miden sin Frame Generation, con trazado de rayos activado y a 1440p reescalado a 4K. Esta es la <strong>clasificación de PortWatch</strong> con su propia fórmula; la recomendación para tu PC (que combina estos datos con tus FPS estimados) está en <button class="link-btn" data-action="go-pc">Mi PC</button>.</p>
         </div>
       </div>
-      ${filters}
-      ${sections}
-      ${about}
+      ${statsHtml}
+      <div class="pwx-shell">
+        ${side}
+        <div class="pwx-content">
+          ${toolbar}
+          ${sections}
+          ${about}
+        </div>
+      </div>
     </div>`;
 }
 
@@ -3336,73 +3416,146 @@ function renderBackupsModal() {
 /* --------------------------------------------------------------------------
    Vista: Historial
    -------------------------------------------------------------------------- */
+const HISTORY_FILTERS = [
+  { id: 'all', label: 'Todas' },
+  { id: 'finished', label: 'Terminadas' },
+  { id: 'stopped', label: 'Detenidas' },
+  { id: 'running', label: 'En curso' },
+  { id: 'error', label: 'Con error' },
+];
+const HISTORY_FILTER_MATCH = {
+  all: () => true,
+  finished: (h) => h.status === 'finished',
+  stopped: (h) => h.status === 'stopped' || h.status === 'interrupted',
+  running: (h) => h.status === 'running',
+  error: (h) => h.status === 'error',
+};
+
 function renderHistory() {
   const st = S.stats;
   const history = S.history;
-  const selectedId = UI.selectedRunId || (S.activeRun && S.activeRun.runId) || (history[0] && history[0].id) || null;
+  if (!UI.history || !HISTORY_FILTER_MATCH[UI.history.filter]) UI.history = { filter: 'all' };
+  const filter = UI.history.filter;
+  const counts = {};
+  for (const f of HISTORY_FILTERS) counts[f.id] = history.filter(HISTORY_FILTER_MATCH[f.id]).length;
+  const stillExists = (id) => Boolean(id) && history.some((h) => h.id === id);
+  const selectedId = stillExists(UI.selectedRunId)
+    ? UI.selectedRunId
+    : ((S.activeRun && S.activeRun.runId) || (history[0] && history[0].id) || null);
   UI.selectedRunId = selectedId;
   const selected = history.find((h) => h.id === selectedId) || null;
   const selectedPort = selected ? portById(selected.portId) : null;
+  const selectedInfo = selected ? statusInfo(selected.status) : null;
   const logPort = selected
     ? (selectedPort || { id: selected.portId, name: selected.portName || selected.portId || 'Port' })
     : portById(S.activePortId);
   const logPortId = logPort ? logPort.id : '';
+  const filtered = history.filter(HISTORY_FILTER_MATCH[filter]);
 
-  const rows = history.map((h) => {
+  const rows = filtered.map((h) => {
     const info = statusInfo(h.status);
+    const port = portById(h.portId);
+    const iconHtml = port
+      ? portIconHtml(port, 'sm')
+      : `<div class="mono-badge sm">${esc((h.portName || '?').slice(0, 1).toUpperCase())}</div>`;
     const dur = h.status === 'running'
       ? `<span data-since="${esc(h.startedAt)}">00:00:00</span>`
       : fmtDuration(h.durationSec || 0);
+    const badgeCls = info.cls === 'ok' ? 'ok' : info.cls === 'err' ? 'err' : info.cls === 'warn' ? 'warn' : '';
     return `
-      <button class="session-row ${h.id === selectedId ? 'selected' : ''}" data-action="select-session" data-id="${esc(h.id)}">
-        <span class="dot ${esc(info.dot)}"></span>
+      <button type="button" class="session-row ${h.id === selectedId ? 'selected' : ''}" data-action="select-session" data-id="${esc(h.id)}" aria-pressed="${h.id === selectedId}">
+        ${iconHtml}
         <div class="session-main">
-          <div class="session-port">${esc(h.portName)} <span class="badge ${info.cls === 'ok' ? 'ok' : info.cls === 'err' ? 'err' : info.cls === 'warn' ? 'warn' : ''}">${esc(info.label)}</span></div>
+          <div class="session-port">${esc(h.portName)} <span class="badge ${badgeCls}">${esc(info.label)}</span></div>
           <div class="session-meta">
-            <span>${esc(fmtDate(h.startedAt))}</span>
+            <span>${icon('clock')} ${esc(fmtDate(h.startedAt))}</span>
             ${h.exitCode != null ? `<span>código de salida: ${esc(h.exitCode)}</span>` : ''}
           </div>
         </div>
-        <div class="session-side"><span class="session-duration">${dur}</span><span class="faint" style="font-size:11px">Ver registro</span></div>
+        <div class="session-side">
+          <span class="session-duration">${dur}</span>
+          <span class="session-view">Ver registro</span>
+        </div>
       </button>`;
   }).join('');
 
+  const emptyFiltered = history.length && !filtered.length
+    ? `<div class="hist-filter-empty">${icon('search')}<strong>No hay sesiones con este filtro.</strong><span>Prueba con «Todas» para ver el historial completo.</span><button type="button" class="btn sm" data-action="history-filter" data-filter="all">Ver todas</button></div>`
+    : '';
+
+  const logMeta = selected ? `
+    <div class="hist-log-meta">
+      <span class="badge ${selectedInfo.cls === 'ok' ? 'ok' : selectedInfo.cls === 'err' ? 'err' : selectedInfo.cls === 'warn' ? 'warn' : ''}"><span class="dot ${esc(selectedInfo.dot)}"></span>${esc(selectedInfo.label)}</span>
+      <span class="hist-log-meta-item">${icon('clock')} ${esc(fmtDate(selected.startedAt))}</span>
+      <span class="hist-log-meta-item">${selected.status === 'running' ? `<span data-since="${esc(selected.startedAt)}">00:00:00</span>` : esc(fmtDuration(selected.durationSec || 0))}</span>
+      ${selected.exitCode != null ? `<span class="hist-log-meta-item">código de salida: ${esc(selected.exitCode)}</span>` : ''}
+    </div>` : '';
+
   return `
-    <div class="page-head">
-      <div>
-        <div class="page-kicker">Sesiones de juego</div>
-        <h1 class="page-title">Historial</h1>
-        <p class="page-sub">Cada vez que pulsas Jugar se guarda la sesión: port, duración, estado y su registro. El registro se actualiza en vivo mientras juegas.</p>
-      </div>
-      <div class="head-actions">
-        ${history.length ? `<button class="btn danger" data-action="clear-history">${icon('trash')} Borrar historial</button>` : ''}
-      </div>
-    </div>
-
-    <div class="stats-row">
-      <div class="stat-card"><div class="stat-value">${st.totalRuns}</div><div class="stat-label">Sesiones</div></div>
-      <div class="stat-card"><div class="stat-value">${esc(st.totalLabel || '0 s')}</div><div class="stat-label">Tiempo total jugado</div></div>
-      <div class="stat-card"><div class="stat-value" style="font-size:18px">${esc(st.favoritePortName || '—')}</div><div class="stat-label">Port favorito</div></div>
-      <div class="stat-card"><div class="stat-value" style="font-size:18px">${st.lastSession ? esc(fmtDate(st.lastSession.startedAt)) : '—'}</div><div class="stat-label">Última sesión</div></div>
-    </div>
-
-    <div class="history-layout">
-      <section>
-        ${history.length ? `<div class="session-list">${rows}</div>` : `
-          <div class="empty-state">${icon('clock')}<strong>Aún no hay sesiones</strong><span>Cuando lances un port desde Inicio o Mis ports aparecerá aquí con su duración y su registro.</span></div>`}
-      </section>
-      <section class="log-panel">
-        <div class="log-head">
-          <div class="grow" style="min-width:0">
-            <div class="log-head-title">${icon('terminal')} Registro de ${esc(logPort ? logPort.name : '—')}</div>
-            <div class="path" id="log-path">${logPortId ? `${esc(S.app.logsDir)}\\${esc(logPortId)}\\launch.log` : 'Sin port seleccionado'}</div>
-          </div>
-          <button class="icon-btn" title="Copiar registro" data-action="copy-log">${icon('copy')}</button>
-          <button class="icon-btn" title="Actualizar ahora" data-action="refresh-log">${icon('refresh')}</button>
-          <button class="icon-btn" title="Abrir carpeta de registros" data-action="open-log-folder">${icon('folder')}</button>
+    <div class="hist-page">
+      <div class="page-head">
+        <div>
+          <div class="page-kicker">Sesiones de juego</div>
+          <h1 class="page-title">Historial</h1>
+          <p class="page-sub">Cada vez que pulsas Jugar se guarda la sesión: port, duración, estado y su registro. El registro se actualiza en vivo mientras juegas.</p>
         </div>
-        <pre class="log-view" id="log-view"><span class="log-empty">${logPortId ? 'Cargando registro…' : 'Lanza un port para ver aquí su registro.'}</span></pre>
-      </section>
+        <div class="head-actions">
+          ${history.length ? `<button class="btn danger" data-action="clear-history">${icon('trash')} Borrar historial</button>` : ''}
+        </div>
+      </div>
+
+      <div class="hist-stats">
+        <div class="hist-stat">
+          <span class="hist-stat-ico">${icon('clock')}</span>
+          <div class="hist-stat-body"><div class="hist-stat-value">${st.totalRuns}</div><div class="hist-stat-label">Sesiones</div></div>
+        </div>
+        <div class="hist-stat">
+          <span class="hist-stat-ico">${icon('gauge')}</span>
+          <div class="hist-stat-body"><div class="hist-stat-value">${esc(st.totalLabel || '0 s')}</div><div class="hist-stat-label">Tiempo total jugado</div></div>
+        </div>
+        <div class="hist-stat">
+          <span class="hist-stat-ico">${icon('star')}</span>
+          <div class="hist-stat-body"><div class="hist-stat-value is-name">${esc(st.favoritePortName || '—')}</div><div class="hist-stat-label">Port favorito</div></div>
+        </div>
+        <div class="hist-stat">
+          <span class="hist-stat-ico">${icon('refresh')}</span>
+          <div class="hist-stat-body"><div class="hist-stat-value is-date">${st.lastSession ? esc(fmtDate(st.lastSession.startedAt)) : '—'}</div><div class="hist-stat-label">Última sesión</div></div>
+        </div>
+      </div>
+
+      <div class="hist-layout">
+        <section class="card hist-list-card">
+          <div class="hist-list-head">
+            <div class="hist-list-title">
+              <span class="hist-list-ico">${icon('clock')}</span>
+              <div><h2>Sesiones</h2><p>${history.length ? `${history.length} sesiones guardadas` : 'Sin sesiones todavía'}</p></div>
+            </div>
+            ${history.length ? `<span class="hist-count-pill">${filtered.length} de ${history.length}</span>` : ''}
+          </div>
+          ${history.length ? `<div class="hist-filters" role="tablist" aria-label="Filtrar sesiones">
+            ${HISTORY_FILTERS.map((f) => `<button type="button" class="hist-filter ${filter === f.id ? 'active' : ''}" data-action="history-filter" data-filter="${f.id}" role="tab" aria-selected="${filter === f.id}">${esc(f.label)}<span>${counts[f.id] || 0}</span></button>`).join('')}
+          </div>` : ''}
+          ${filtered.length
+    ? `<div class="session-list">${rows}</div>`
+    : (emptyFiltered || `<div class="empty-state">${icon('clock')}<strong>Aún no hay sesiones</strong><span>Cuando lances un port desde Inicio o Mis ports aparecerá aquí con su duración y su registro.</span></div>`)}
+        </section>
+        <section class="log-panel card hist-log-card">
+          <div class="log-head">
+            <div class="hist-log-ico">${icon('terminal')}</div>
+            <div class="grow" style="min-width:0">
+              <div class="log-head-title">Registro de ${esc(logPort ? logPort.name : '—')}</div>
+              <div class="path" id="log-path">${logPortId ? `${esc(S.app.logsDir)}\\${esc(logPortId)}\\launch.log` : 'Sin port seleccionado'}</div>
+            </div>
+            <div class="log-actions">
+              <button class="icon-btn" title="Copiar registro" data-action="copy-log">${icon('copy')}</button>
+              <button class="icon-btn" title="Actualizar ahora" data-action="refresh-log">${icon('refresh')}</button>
+              <button class="icon-btn" title="Abrir carpeta de registros" data-action="open-log-folder">${icon('folder')}</button>
+            </div>
+          </div>
+          ${logMeta}
+          <pre class="log-view" id="log-view"><span class="log-empty">${esc(logPortId ? t('Cargando registro…') : t('Lanza un port para ver aquí su registro.'))}</span></pre>
+        </section>
+      </div>
     </div>`;
 }
 
@@ -3427,9 +3580,9 @@ async function refreshLog() {
     UI.logText = '';
     UI.logPath = '';
     const pathEl = document.getElementById('log-path');
-    if (pathEl) pathEl.textContent = 'Sin port seleccionado';
+    if (pathEl) pathEl.textContent = t('Sin port seleccionado');
     if (el) {
-      el.innerHTML = '<span class="log-empty">Lanza un port para ver aquí su registro.</span>';
+      el.innerHTML = `<span class="log-empty">${esc(t('Lanza un port para ver aquí su registro.'))}</span>`;
       el.dataset.loaded = '1';
     }
     return false;
@@ -3453,7 +3606,7 @@ async function refreshLog() {
       target.textContent = text;
       target.dataset.loaded = '1';
     } else {
-      target.innerHTML = '<span class="log-empty">Todavía no hay registro para este port. Se creará en cuanto lo lances.</span>';
+      target.innerHTML = `<span class="log-empty">${esc(t('Todavía no hay registro para este port. Se creará en cuanto lo lances.'))}</span>`;
       target.dataset.loaded = '1';
     }
     if (wasNearBottom) target.scrollTop = target.scrollHeight;
@@ -3784,11 +3937,11 @@ function renderSettings() {
    Editor de port (modal con pestañas, opciones propias y vista previa en vivo)
    -------------------------------------------------------------------------- */
 const EDITOR_TABS = [
-  { id: 'general', label: 'General', icon: 'edit' },
-  { id: 'launch', label: 'Lanzamiento', icon: 'play' },
-  { id: 'options', label: 'Opciones del port', icon: 'settings' },
-  { id: 'env', label: 'Variables de entorno', icon: 'terminal' },
-  { id: 'advanced', label: 'Avanzado', icon: 'shield' },
+  { id: 'general', label: 'General', icon: 'edit', hint: 'Identidad, ficha y notas del port' },
+  { id: 'launch', label: 'Lanzamiento', icon: 'play', hint: 'Carpeta, ejecutable, argumentos y perfil' },
+  { id: 'options', label: 'Opciones del port', icon: 'settings', hint: 'Ajustes propios y presets recomendados' },
+  { id: 'env', label: 'Variables de entorno', icon: 'terminal', hint: 'Variables que se pasan solo a este port' },
+  { id: 'advanced', label: 'Avanzado', icon: 'shield', hint: 'Ejecución, ficha técnica y acciones' },
 ];
 
 /* --------------------------------------------------------------------------
@@ -4193,9 +4346,31 @@ function renderModsLibrary(sel) {
     <div class="mods-grid" id="mods-library-list">${list.length ? list.map(modLibraryCardHtml).join('') : `<div class="empty-soft mods-lib-empty">${icon('info')}<div><strong>No hay mods con esos filtros.</strong><span>Prueba con otra búsqueda, otra categoría o desactiva «Solo compatibles».</span></div></div>`}</div>`;
 }
 
+function renderModsSecurity(sel, idx, scan, active = false) {
+  const security = `<section class="mods-security">
+    <div class="mods-security-icon">${icon('shield')}</div>
+    <div class="grow">
+      <div class="mods-security-title">Filtro de seguridad activo <span class="badge ok">${icon('check')} Protegido</span></div>
+      <div class="mods-security-list">
+        <span>${icon('check')} Catálogo curado y <strong>firmado</strong> por la comunidad</span>
+        <span>${icon('check')} <strong>SHA-256 y tamaño</strong> verificados en cada descarga</span>
+        <span>${icon('check')} <strong>Windows Defender</strong> analiza antes de instalar</span>
+        <span>${icon('check')} Sin instalar ni ejecutar <strong>.exe</strong>, scripts ni instaladores</span>
+      </div>
+    </div>
+  </section>`;
+  return `<div class="mods-security-panel" data-mods-panel="security" data-mods-tab="security" ${active ? '' : 'hidden'}>
+    ${security}
+    <section class="card mods-sec-card">
+      <div class="mods-sec-head">${icon('gauge')}<div><h2>Estado de la biblioteca y del análisis</h2><p>Comprobación en tiempo real de las fuentes firmadas y del antivirus antes de instalar.</p></div></div>
+      ${modsIndexStatusHtml(idx, scan)}
+    </section>
+  </div>`;
+}
+
 function renderMods() {
   const st = UI.mods;
-  const head = `<div class="page-head">
+  const head = `<div class="page-head mods-page-head">
     <div>
       <div class="page-kicker">Personalización</div>
       <h1 class="page-title">Mods</h1>
@@ -4216,56 +4391,59 @@ function renderMods() {
   const sel = data.selected;
   const idx = data.index || {};
   const scan = data.scan || {};
-  const installedAll = ports.reduce((n, p) => n + (Number(p.modsCount) || 0), 0);
-  const security = `<section class="mods-security">
-    <div class="mods-security-icon">${icon('shield')}</div>
-    <div class="grow">
-      <div class="mods-security-title">Filtro de seguridad activo <span class="badge ok">${icon('check')} Protegido</span></div>
-      <div class="mods-security-list">
-        <span>${icon('check')} Catálogo curado y <strong>firmado</strong> por la comunidad</span>
-        <span>${icon('check')} <strong>SHA-256 y tamaño</strong> verificados en cada descarga</span>
-        <span>${icon('check')} <strong>Windows Defender</strong> analiza antes de instalar</span>
-        <span>${icon('check')} Sin instalar ni ejecutar <strong>.exe</strong>, scripts ni instaladores</span>
-      </div>
-    </div>
-  </section>`;
-  const portTiles = ports.map((p) => {
-    const active = p.portId === st.portId;
-    const meta = !p.installed ? 'No instalado' : (p.modsCount ? `${p.modsCount} mod${p.modsCount === 1 ? '' : 's'} · ${p.enabledCount} activo${p.enabledCount === 1 ? '' : 's'}` : 'Sin mods todavía');
-    return `<button class="mods-port ${active ? 'active' : ''} ${p.installed ? '' : 'is-off'}" data-action="mods-select-port" data-id="${esc(p.portId)}" ${p.installed ? '' : 'disabled'}>
-      ${modPortIcon(p, 'sm')}
-      <span class="mods-port-info"><strong>${esc(p.name)}</strong><span>${esc(meta)}</span></span>
-      ${active ? `<span class="mods-port-check">${icon('check')}</span>` : ''}
-    </button>`;
-  }).join('');
-  if (!sel) {
-    return `${head}${security}
-      <div class="empty-state mods-empty" style="margin-top:18px">
+  const installedPorts = ports.filter((p) => p.installed);
+  if (!sel || !installedPorts.length) {
+    return `${head}
+      <div class="empty-state mods-empty">
         ${icon('box')}
         <strong>No tienes ningún port instalado todavía</strong>
         <span>Instala o ubica un port en «Mis ports» para poder añadirle mods.</span>
         <div class="mods-empty-actions"><button class="btn primary" data-action="go-catalog">${icon('grid')} Ir al catálogo</button></div>
       </div>`;
   }
+  const tab = ['installed', 'library', 'security'].includes(st.tab) ? st.tab : 'installed';
+  const totalInstalled = (sel.installed || []).length + (sel.detected || []).length;
+  const libCount = idx.available ? Number(idx.count) || 0 : 0;
+  const tabs = `<div class="view-tabs mods-view-tabs" role="tablist" aria-label="Secciones de Mods">
+    <button type="button" class="view-tab ${tab === 'installed' ? 'active' : ''}" data-action="mods-tab" data-tab="installed" role="tab" aria-selected="${tab === 'installed'}">
+      <span class="view-tab-ico">${icon('box')}</span>
+      <span class="view-tab-text"><strong>Instalados</strong><span>Mods de tus ports</span></span>
+      <span class="view-tab-count">${totalInstalled}</span>
+    </button>
+    <button type="button" class="view-tab ${tab === 'library' ? 'active' : ''}" data-action="mods-tab" data-tab="library" role="tab" aria-selected="${tab === 'library'}">
+      <span class="view-tab-ico">${icon('sparkles')}</span>
+      <span class="view-tab-text"><strong>Biblioteca comunitaria</strong><span>Catálogo firmado</span></span>
+      ${idx.available ? `<span class="view-tab-count">${libCount}</span>` : ''}
+    </button>
+    <button type="button" class="view-tab ${tab === 'security' ? 'active' : ''}" data-action="mods-tab" data-tab="security" role="tab" aria-selected="${tab === 'security'}">
+      <span class="view-tab-ico">${icon('shield')}</span>
+      <span class="view-tab-text"><strong>Seguridad</strong><span>Filtro y estado</span></span>
+    </button>
+  </div>`;
+  const portPicker = tab === 'security' ? '' : `
+    <div class="mods-port-bar">
+      <span class="mods-port-bar-label">Port seleccionado</span>
+      <div class="mods-ports mods-port-picker">
+        ${installedPorts.map((p) => {
+    const active = p.portId === sel.portId;
+    const meta = p.modsCount ? `${p.modsCount} mod${p.modsCount === 1 ? '' : 's'} · ${p.enabledCount} activo${p.enabledCount === 1 ? '' : 's'}` : 'Sin mods todavía';
+    return `<button type="button" class="mods-port ${active ? 'active' : ''}" data-action="mods-select-port" data-id="${esc(p.portId)}" aria-pressed="${active}">
+            ${modPortIcon(p, 'sm')}
+            <span class="mods-port-info"><strong>${esc(p.name)}</strong><span>${esc(meta)}</span></span>
+            ${active ? `<span class="mods-port-check">${icon('check')}</span>` : ''}
+          </button>`;
+  }).join('')}
+      </div>
+    </div>`;
   const selPort = ports.find((p) => p.portId === sel.portId) || { portId: sel.portId, name: sel.name, colors: ['#ff2d87', '#ff8a3d'], monogram: (sel.name || '?').slice(0, 1) };
   const lockedBanner = S.activeRun ? `<div class="mods-warn">${icon('alert')} <span>Hay una partida en ejecución (${esc(S.activeRun.portName || 'port')}): cierra el juego para instalar, activar o desactivar mods.</span></div>` : '';
   const warnings = (sel.warnings || []).map((w) => `<div class="mods-warn">${icon('alert')} <span>${esc(w)}</span></div>`).join('');
   const otherInstall = sel.otherInstall
     ? `<div class="mods-warn info"><span class="mods-warn-ico">${icon('info')}</span><span>También hay mods en otra instalación de VODKA (<code>${esc(sel.otherInstall.dir)}</code>): <strong>${esc(sel.otherInstall.mods.join(', '))}</strong>. No están cargados en este port; si quieres usarlos aquí, añádelos con «Añadir mod».</span></div>`
     : '';
-  const totalInstalled = (sel.installed || []).length + (sel.detected || []).length;
-  const tabs = `<div class="mods-tabs">
-    <button class="mods-tab ${st.tab === 'installed' ? 'active' : ''}" data-action="mods-tab" data-tab="installed">${icon('box')} Instalados <span class="badge">${totalInstalled}</span></button>
-    <button class="mods-tab ${st.tab === 'library' ? 'active' : ''}" data-action="mods-tab" data-tab="library">${icon('sparkles')} Biblioteca comunitaria ${idx.available ? `<span class="badge">${Number(idx.count) || 0}</span>` : ''}</button>
-  </div>`;
-  const body = st.tab === 'library' ? renderModsLibrary(sel) : renderModsInstalled(sel);
   const portBadge = sel.generic ? '<span class="badge warn">Mods locales</span>' : `<span class="badge info">${esc(sel.buildName || sel.buildId || 'Port')}</span>`;
-  return `${head}
-    ${security}
-    ${modsIndexStatusHtml(idx, scan)}
-    ${modsBusyHtml()}
-    <div class="mods-ports">${portTiles}</div>
-    <section class="card mods-panel">
+  const installedPanel = `
+    <section class="card mods-panel mods-panel-redesign" data-mods-panel="installed" ${tab !== 'installed' ? 'hidden' : ''}>
       <div class="mods-panel-head">
         ${modPortIcon(selPort, 'lg')}
         <div class="grow">
@@ -4278,9 +4456,20 @@ function renderMods() {
         </div>
       </div>
       ${lockedBanner}${warnings}${otherInstall}
-      ${tabs}
-      <div class="mods-panel-body">${body}</div>
-    </section>
+      <div class="mods-panel-body mods-installed-body">${renderModsInstalled(sel)}</div>
+    </section>`;
+  const libraryPanel = `
+    <section class="card mods-panel mods-panel-redesign mods-lib-panel" data-mods-panel="library" data-mods-tab="library" ${tab !== 'library' ? 'hidden' : ''}>
+      <div class="mods-panel-body">${renderModsLibrary(sel)}</div>
+    </section>`;
+  const securityPanel = renderModsSecurity(sel, idx, scan, tab === 'security');
+  return `${head}
+    ${tabs}
+    ${modsBusyHtml()}
+    ${portPicker}
+    ${installedPanel}
+    ${libraryPanel}
+    ${securityPanel}
     <p class="mods-footnote">${icon('info')} <span>Los mods nuevos o desactivados se aplican al <strong>próximo lanzamiento</strong> del port. Si el juego no arranca tras instalar un mod, desactívalo desde aquí y vuelve a intentarlo. La biblioteca comunitaria y los análisis antivirus reducen riesgos, pero ningún filtro es infalible: instala solo mods de fuentes de confianza.</span></p>`;
 }
 
@@ -4696,20 +4885,42 @@ function renderEditorModal() {
     ? 'Rellena cómo se llama, cómo se lanza y, si quieres, sus opciones. Todo se puede cambiar después.'
     : 'Ajusta todo lo que ofrece este port: lanzamiento, opciones propias, variables de entorno y más.';
   const envCount = Object.keys(ed.env).length;
-  const tabs = EDITOR_TABS.map((t) => `
-    <button type="button" class="ed-tab ${ed.activeTab === t.id ? 'active' : ''}" data-ed-action="tab" data-tab="${t.id}" role="tab" aria-selected="${ed.activeTab === t.id}">
-      ${icon(t.icon)}<span>${esc(t.label)}</span>${t.id === 'env' && envCount ? `<span class="ed-tab-count">${envCount}</span>` : ''}
-    </button>`).join('');
+  const modifiedCount = ed.options.filter((o) => optionModified(o, ed.env)).length;
+  const active = EDITOR_TABS.find((t) => t.id === ed.activeTab) || EDITOR_TABS[0];
+  const nav = EDITOR_TABS.map((t) => {
+    const isActive = ed.activeTab === t.id;
+    const count = t.id === 'env' ? envCount : (t.id === 'options' ? ed.options.length : 0);
+    return `
+      <button type="button" class="ed-tab ed-nav-item ${isActive ? 'active' : ''}" data-ed-action="tab" data-tab="${t.id}" role="tab" aria-selected="${isActive}">
+        <span class="ed-nav-ico">${icon(t.icon)}</span>
+        <span class="ed-nav-text"><strong>${esc(t.label)}</strong><span>${esc(t.hint)}</span></span>
+        ${t.id === 'env'
+    ? `<span class="ed-nav-count" data-ed-env-count ${count ? '' : 'hidden'}>${count || 0}</span>`
+    : (t.id === 'options' && count ? `<span class="ed-nav-count" data-ed-opt-count ${modifiedCount ? 'hidden' : ''}>${count}</span>` : '')}
+        ${t.id === 'options' ? `<span class="ed-nav-mod" data-ed-opt-mod ${modifiedCount ? '' : 'hidden'}>${modifiedCount || ''}</span>` : ''}
+      </button>`;
+  }).join('');
   const headerIcon = port ? portIconHtml(port, 'sm') : `<div class="mono-badge sm" style="--c1:var(--a1);--c2:var(--a2)">+</div>`;
   openModal(`
     <div class="modal editor-modal" role="dialog" aria-modal="true">
-      <div class="modal-head">
+      <div class="modal-head ed-head">
         ${headerIcon}
         <div class="grow"><h3>${esc(title)}</h3><p>${esc(sub)}</p></div>
         <button type="button" class="icon-btn" data-modal-action="close" title="Cerrar (Esc)">${icon('x')}</button>
       </div>
-      <div class="ed-tabs" role="tablist">${tabs}</div>
-      <div class="ed-body" id="ed-body">${renderEditorTab()}</div>
+      <div class="ed-shell">
+        <aside class="ed-nav" role="tablist" aria-label="Secciones de la configuración">
+          ${nav}
+          <div class="ed-nav-foot">${icon('info')}<span>Los cambios se aplican al guardar.</span></div>
+        </aside>
+        <div class="ed-content">
+          <div class="ed-pane-head">
+            <span class="ed-pane-ico" id="ed-pane-ico">${icon(active.icon)}</span>
+            <div class="ed-pane-title"><h4 id="ed-pane-title">${esc(active.label)}</h4><p id="ed-pane-desc">${esc(active.hint)}</p></div>
+          </div>
+          <div class="ed-body" id="ed-body">${renderEditorTab()}</div>
+        </div>
+      </div>
       <div class="ed-foot">
         <div class="ed-preview-strip">
           <div class="ed-pv-top">
@@ -4738,26 +4949,32 @@ function refreshEditorBody({ keepScroll = true } = {}) {
   const scroll = keepScroll ? body.scrollTop : 0;
   body.innerHTML = renderEditorTab();
   body.scrollTop = scroll;
-  document.querySelectorAll('.ed-tab').forEach((el) => {
+  document.querySelectorAll('.ed-nav-item').forEach((el) => {
     const active = el.dataset.tab === UI.editor.activeTab;
     el.classList.toggle('active', active);
     el.setAttribute('aria-selected', String(active));
   });
-  const envTab = document.querySelector('.ed-tab[data-tab="env"]');
-  if (envTab) {
-    let count = envTab.querySelector('.ed-tab-count');
+  const envCountEl = document.querySelector('[data-ed-env-count]');
+  if (envCountEl) {
     const n = Object.keys(UI.editor.env).length;
-    if (n) {
-      if (!count) {
-        count = document.createElement('span');
-        count.className = 'ed-tab-count';
-        envTab.appendChild(count);
-      }
-      count.textContent = String(n);
-    } else if (count) {
-      count.remove();
-    }
+    envCountEl.textContent = String(n);
+    envCountEl.hidden = n === 0;
   }
+  const modCountEl = document.querySelector('[data-ed-opt-mod]');
+  const changedOpts = UI.editor.options.filter((o) => optionModified(o, UI.editor.env)).length;
+  if (modCountEl) {
+    modCountEl.textContent = String(changedOpts);
+    modCountEl.hidden = changedOpts === 0;
+  }
+  const optCountEl = document.querySelector('[data-ed-opt-count]');
+  if (optCountEl) optCountEl.hidden = changedOpts > 0 || !UI.editor.options.length;
+  const tab = EDITOR_TABS.find((t) => t.id === UI.editor.activeTab) || EDITOR_TABS[0];
+  const paneTitle = document.getElementById('ed-pane-title');
+  if (paneTitle) paneTitle.textContent = t(tab.label);
+  const paneDesc = document.getElementById('ed-pane-desc');
+  if (paneDesc) paneDesc.textContent = t(tab.hint);
+  const paneIco = document.getElementById('ed-pane-ico');
+  if (paneIco) paneIco.innerHTML = icon(tab.icon);
   applyOptionsFilter();
 }
 
@@ -4837,7 +5054,7 @@ function renderEditorGeneral() {
   return `
     ${statusHtml}
     <div class="ed-section">
-      <div class="ed-section-head"><h4>Identidad</h4><p>El nombre y los textos con los que aparecerá en el launcher.</p></div>
+      <div class="ed-section-head"><h4>${icon('edit')} Identidad</h4><p>El nombre y los textos con los que aparecerá en el launcher.</p></div>
       <div class="editor-grid">
         <div class="field">
           <label class="field-label" for="ed-name">Nombre del port</label>
@@ -4854,7 +5071,7 @@ function renderEditorGeneral() {
       </div>
     </div>
     <div class="ed-section">
-      <div class="ed-section-head"><h4>Ficha y notas</h4><p>Enlace al proyecto y apuntes que quieras tener a mano sobre este port.</p></div>
+      <div class="ed-section-head"><h4>${icon('file')} Ficha y notas</h4><p>Enlace al proyecto y apuntes que quieras tener a mano sobre este port.</p></div>
       <div class="editor-grid">
         <div class="field">
           <label class="field-label" for="ed-repo">Web o repositorio <span class="opt">opcional</span></label>
@@ -4885,7 +5102,7 @@ function renderEditorLaunch() {
   const placeholders = S.placeholders || [];
   return `
     <div class="ed-section">
-      <div class="ed-section-head"><h4>Ejecutable y carpeta</h4><p>Dónde está instalado el port y qué archivo se ejecuta al pulsar Jugar.</p></div>
+      <div class="ed-section-head"><h4>${icon('folder')} Ejecutable y carpeta</h4><p>Dónde está instalado el port y qué archivo se ejecuta al pulsar Jugar.</p></div>
       <div class="editor-grid">
         <div class="field span-2">
           <label class="field-label" for="ed-folder">Carpeta del port <span class="opt">donde está instalado</span></label>
@@ -4906,7 +5123,7 @@ function renderEditorLaunch() {
     </div>
 
     <div class="ed-section">
-      <div class="ed-section-head"><h4>Argumentos de lanzamiento</h4><p>Es la plantilla que se pasa al ejecutable. Usa comillas dobles para los argumentos con espacios.</p></div>
+      <div class="ed-section-head"><h4>${icon('terminal')} Argumentos de lanzamiento</h4><p>Es la plantilla que se pasa al ejecutable. Usa comillas dobles para los argumentos con espacios.</p></div>
       <div class="field">
         <textarea class="textarea mono" id="ed-args" data-ed-field="args" rows="2" spellcheck="false" placeholder='run "{gameExe}" --execute --console {console}'>${esc(f.args)}</textarea>
         <div class="token-row">
@@ -4926,7 +5143,7 @@ function renderEditorLaunch() {
     </div>
 
     <div class="ed-section">
-      <div class="ed-section-head"><h4>Perfil de consola (Series S / Series X)</h4><p>Así le dice Paddock a este port si estás usando el perfil Series S o Series X. El perfil activo se cambia en Inicio o desde Mi PC.</p></div>
+      <div class="ed-section-head"><h4>${icon('gamepad')} Perfil de consola (Series S / Series X)</h4><p>Así le dice Paddock a este port si estás usando el perfil Series S o Series X. El perfil activo se cambia en Inicio o desde Mi PC.</p></div>
       <div class="console-modes">
         ${modes.map((m) => `
           <button type="button" class="console-mode ${f.consoleMode === m.id ? 'active' : ''}" data-ed-action="console-mode" data-mode="${m.id}">
@@ -5127,7 +5344,7 @@ function renderEditorEnv() {
     <div class="ed-note">${icon('info')}<div>Las variables de entorno se pasan <strong>solo a este port</strong> cuando lo lanzas, además de las del sistema. Admiten marcadores (<code>{portDir}</code>, <code>{gameExe}</code>…) y variables de Windows (<code>%APPDATA%</code>).</div></div>
     <div class="ed-section">
       <div class="ed-section-head">
-        <h4>Variables del port <span class="badge">${entries.length}</span></h4>
+        <h4>${icon('terminal')} Variables del port <span class="badge">${entries.length}</span></h4>
         <p>Cada fila es <code>NOMBRE</code> = <code>valor</code>. Las opciones de la pestaña «Opciones del port» y los presets se reflejan aquí automáticamente (y al revés).</p>
       </div>
       <div class="env-rows" id="ed-env-rows">
@@ -5153,7 +5370,7 @@ function renderEditorAdvanced() {
   const port = ed.portId ? portById(ed.portId) : null;
   return `
     <div class="ed-section">
-      <div class="ed-section-head"><h4>Ejecución</h4><p>Ajustes poco frecuentes del lanzamiento.</p></div>
+      <div class="ed-section-head"><h4>${icon('monitor')} Ejecución</h4><p>Ajustes poco frecuentes del lanzamiento.</p></div>
       <div class="editor-grid">
         <div class="field span-2">
           <label class="field-label" for="ed-workdir">Directorio de trabajo <span class="opt">opcional · por defecto, la carpeta del port</span></label>
@@ -5178,7 +5395,7 @@ function renderEditorAdvanced() {
       </div>
     </div>
     <div class="ed-section">
-      <div class="ed-section-head"><h4>Ficha técnica</h4><p>Datos internos del port (solo lectura).</p></div>
+      <div class="ed-section-head"><h4>${icon('file')} Ficha técnica</h4><p>Datos internos del port (solo lectura).</p></div>
       <div class="kv-grid">
         <div><span>Identificador</span><code>${esc(ed.portId || '(se genera al guardar)')}</code></div>
         <div><span>Origen</span><code>${ed.source === 'builtin' ? 'Catálogo de Paddock' : ed.source === 'imported' ? 'Importado de runners.json' : 'Personalizado'}</code></div>
@@ -5190,7 +5407,7 @@ function renderEditorAdvanced() {
     </div>
     ${!ed.isNew && port ? `
       <div class="ed-section danger-zone">
-        <div class="ed-section-head"><h4>Acciones sobre este port</h4><p>Ninguna de estas acciones borra archivos de tu disco.</p></div>
+        <div class="ed-section-head"><h4>${icon('alert')} Acciones sobre este port</h4><p>Ninguna de estas acciones borra archivos de tu disco.</p></div>
         <div class="field-row" style="flex-wrap:wrap">
           ${port.installed ? `<button type="button" class="btn sm" data-ed-action="close-and" data-action="open-folder" data-id="${esc(port.id)}">${icon('folder')} Abrir su carpeta</button>` : ''}
           ${port.guiPath ? `<button type="button" class="btn sm" data-ed-action="close-and" data-action="open-gui" data-id="${esc(port.id)}">${icon('external')} Abrir su lanzador propio</button>` : ''}
@@ -5451,7 +5668,9 @@ async function handleAction(action, el, event) {
       await selectModsPort(id);
       break;
     case 'mods-tab': {
-      UI.mods.tab = el.dataset.tab === 'library' ? 'library' : 'installed';
+      const tab = el.dataset.tab;
+      UI.mods.tab = ['installed', 'library', 'security'].includes(tab) ? tab : 'installed';
+      if (UI.mods.tab === 'library' && !UI.mods.library && !UI.mods.libLoading && !UI.mods.libError) loadModsLibrary(true);
       UI.keepScroll = true;
       render();
       break;
@@ -5536,6 +5755,19 @@ async function handleAction(action, el, event) {
     case 'go-catalog':
       go('catalog');
       break;
+    case 'go-history':
+      go('history');
+      break;
+    case 'open-session':
+      UI.selectedRunId = id;
+      UI.history.filter = 'all';
+      go('history');
+      break;
+    case 'home-toggle-playtime':
+      UI.home.playtimeAll = !UI.home.playtimeAll;
+      UI.keepScroll = true;
+      render();
+      break;
     case 'go-ports':
       go('ports');
       break;
@@ -5571,6 +5803,11 @@ async function handleAction(action, el, event) {
       render();
       break;
     }
+    case 'pw-reset-filters':
+      UI.portwatch = { source: 'all', vendor: 'all' };
+      UI.keepScroll = true;
+      render();
+      break;
     case 'saves-tab':
       selectSavesTab(el.dataset.tab || 'ports');
       break;
@@ -5911,6 +6148,13 @@ async function handleAction(action, el, event) {
       UI.keepScroll = true;
       render();
       break;
+    case 'history-filter': {
+      const f = el.dataset.filter || 'all';
+      UI.history.filter = HISTORY_FILTER_MATCH[f] ? f : 'all';
+      UI.keepScroll = true;
+      render();
+      break;
+    }
     case 'clear-history':
       openConfirm({
         title: '¿Borrar el historial?',

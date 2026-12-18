@@ -395,12 +395,44 @@ async function main() {
     await shot('22-history');
     const sessions = await evaluate('document.querySelectorAll(".session-row").length');
     assert(sessions >= 2, `${sessions} sesiones listadas en el historial`);
+    const histUi = JSON.parse(await evaluate(`JSON.stringify({
+      stats: document.querySelectorAll('.hist-stat').length,
+      filters: [...document.querySelectorAll('.hist-filter')].map((b) => b.dataset.filter),
+      active: (document.querySelector('.hist-filter.active') || {}).dataset.filter || '',
+      logCard: Boolean(document.querySelector('.hist-log-card .log-view')),
+      meta: Boolean(document.querySelector('.hist-log-meta')),
+    })`));
+    assert(histUi.stats === 4 && JSON.stringify(histUi.filters) === JSON.stringify(['all', 'finished', 'stopped', 'running', 'error']) && histUi.active === 'all' && histUi.logCard && histUi.meta, 'Historial muestra 4 métricas, 5 filtros y el panel de registro con su sesión');
+    await evaluate('document.querySelector(\'[data-action="history-filter"][data-filter="stopped"]\').click()');
+    await sleep(250);
+    const histStoppedUi = JSON.parse(await evaluate(`JSON.stringify({
+      filter: UI.history.filter,
+      active: (document.querySelector('.hist-filter.active') || {}).dataset.filter || '',
+      rows: [...document.querySelectorAll('.session-row')].map((r) => r.textContent),
+      total: S.history.length,
+    })`));
+    assert(histStoppedUi.filter === 'stopped' && histStoppedUi.active === 'stopped' && histStoppedUi.rows.length === 1 && histStoppedUi.rows.length < histStoppedUi.total && /Largo Test/.test(histStoppedUi.rows[0]), `el filtro «Detenidas» deja solo la sesión detenida (${histStoppedUi.rows.length} de ${histStoppedUi.total})`);
+    await evaluate('document.querySelector(\'[data-action="history-filter"][data-filter="finished"]\').click()');
+    await sleep(250);
+    const histFinishedUi = JSON.parse(await evaluate(`JSON.stringify({ rows: [...document.querySelectorAll('.session-row')].map((r) => r.textContent), filter: UI.history.filter })`));
+    assert(histFinishedUi.filter === 'finished' && histFinishedUi.rows.length === 1 && /Eco Test/.test(histFinishedUi.rows[0]), 'el filtro «Terminadas» deja solo la sesión terminada');
+    await evaluate('document.querySelector(\'[data-action="history-filter"][data-filter="all"]\').click()');
+    await sleep(200);
 
     console.log('8) Editar Eco Test desde el editor (cambiar argumentos y variable de entorno)');
     await evaluate('go("ports"); openPortEditor("eco-test")');
     await waitFor('Boolean(document.getElementById("ed-name"))', 'editor eco abierto');
+    const edNavUi = JSON.parse(await evaluate(`JSON.stringify({
+      nav: [...document.querySelectorAll('.editor-modal .ed-nav-item')].map((b) => b.dataset.tab),
+      active: (document.querySelector('.editor-modal .ed-nav-item.active') || {}).dataset.tab || '',
+      paneTitle: (document.getElementById('ed-pane-title') || {}).textContent || '',
+      shell: Boolean(document.querySelector('.editor-modal .ed-shell .ed-content #ed-body')),
+    })`));
+    assert(JSON.stringify(edNavUi.nav) === JSON.stringify(['general', 'launch', 'options', 'env', 'advanced']) && edNavUi.active === 'general' && /General/.test(edNavUi.paneTitle) && edNavUi.shell, 'el editor de ports tiene 5 secciones laterales y abre en General');
     await evaluate('document.querySelector(\'[data-ed-action="tab"][data-tab="env"]\').click()');
     await waitFor('Boolean(document.getElementById("ed-env-rows"))', 'pestaña de variables de Eco');
+    const envPane = JSON.parse(await evaluate(`JSON.stringify({ active: (document.querySelector('.editor-modal .ed-nav-item.active') || {}).dataset.tab || '', title: (document.getElementById('ed-pane-title') || {}).textContent || '' })`));
+    assert(envPane.active === 'env' && /Variables de entorno/.test(envPane.title), 'la navegación lateral del editor cambia a Variables de entorno');
     await evaluate(`(() => {
       document.querySelector('[data-ed-action="add-env"]').click();
       const rows = [...document.querySelectorAll('#ed-env-rows .env-row')];
@@ -911,6 +943,9 @@ async function main() {
     await sleep(350);
     const homePlay = JSON.parse(await evaluate(`JSON.stringify({
       rows: document.querySelectorAll('.playtime-list .playtime-row').length,
+      visibleRows: [...document.querySelectorAll('.playtime-list .playtime-row')].filter((r) => !r.hidden).length,
+      toggle: (document.querySelector('[data-action="home-toggle-playtime"]') || {}).textContent || '',
+      hasBottom: Boolean(document.querySelector('.home-bottom .home-pv-card') && document.querySelector('.home-bottom .home-side')),
       largoRow: (() => { const rows = [...document.querySelectorAll('.playtime-list .playtime-row')]; const r = rows.find((x) => x.querySelector('.playtime-name').textContent === 'Largo Test'); return r ? r.textContent.replace(/\\s+/g, ' ').trim() : ''; })(),
       cardTag: (document.querySelector('.port-card[data-port-id="eco-test"] .playtime-tag') || {}).textContent || '',
       banner: (document.querySelector('.updates-banner') || {}).innerText || '',
@@ -918,11 +953,27 @@ async function main() {
       cardUpdateBtn: Boolean(document.querySelector('.port-card[data-port-id="vodka"] [data-action="update-port"]')),
     })`));
     assert(homePlay.rows === portCount + 2, `el resumen de Inicio lista las horas de los ${homePlay.rows} ports`);
+    assert(homePlay.hasBottom && homePlay.visibleRows < homePlay.rows && /Ver todos/.test(homePlay.toggle), `Inicio muestra primero los ports con horas (${homePlay.visibleRows} de ${homePlay.rows}) y permite desplegar el resto`);
     assert(/Largo Test/.test(homePlay.largoRow) && /jugadas|min|s/.test(homePlay.largoRow), `horas jugadas de Largo Test visibles: ${homePlay.largoRow}`);
     assert(homePlay.cardTag.trim().length > 0, `la tarjeta de Eco Test muestra su tiempo jugado: ${homePlay.cardTag.trim()}`);
     assert(/VODKA/.test(homePlay.banner) && /9\.9\.9/.test(homePlay.banner), `Inicio avisa de la nueva versión de VODKA: ${homePlay.banner.replace(/\\s+/g, ' ').slice(0, 140)}`);
     assert(homePlay.cardBadge && homePlay.cardUpdateBtn, 'la tarjeta de VODKA marca la versión nueva y ofrece Actualizar');
+    await evaluate('document.querySelector(\'[data-action="home-toggle-playtime"]\').click()');
+    await sleep(200);
+    const homeExpandedUi = JSON.parse(await evaluate(`JSON.stringify({ visibleRows: [...document.querySelectorAll('.playtime-list .playtime-row')].filter((r) => !r.hidden).length, total: document.querySelectorAll('.playtime-list .playtime-row').length, label: (document.querySelector('[data-action="home-toggle-playtime"]') || {}).textContent || '' })`));
+    assert(homeExpandedUi.visibleRows === homeExpandedUi.total && /Solo con horas/.test(homeExpandedUi.label), `«Ver todos» despliega las horas de los ${homeExpandedUi.total} ports`);
+    await evaluate('document.querySelector(\'[data-action="home-toggle-playtime"]\').click()');
+    await sleep(200);
     await shot('30-home-updates');
+    const recentSession = JSON.parse(await evaluate('JSON.stringify(S.history[0] ? { id: S.history[0].id, portId: S.history[0].portId } : null)'));
+    if (recentSession) {
+      await evaluate(`document.querySelector('.mini-session[data-id="${recentSession.id}"]').click()`);
+      await waitFor(`UI.view === "history" && UI.selectedRunId === ${JSON.stringify(recentSession.id)}`, 'sesión reciente abierta en Historial', 4000);
+      const recentOpened = JSON.parse(await evaluate(`JSON.stringify({ view: UI.view, selected: Boolean(document.querySelector('.session-row.selected')), filter: UI.history.filter })`));
+      assert(recentOpened.view === 'history' && recentOpened.selected && recentOpened.filter === 'all', 'pulsar una sesión reciente en Inicio abre Historial con esa sesión seleccionada');
+      await evaluate('go("home")');
+      await sleep(250);
+    }
 
     await evaluate('go("ports")');
     await waitFor('Boolean(document.querySelector("#updates-bar.has-updates"))', 'barra de actualizaciones disponible en Mis ports', 8000);
@@ -1081,6 +1132,93 @@ async function main() {
     await evaluate('go("ports")');
     await sleep(300);
     assert(!(await evaluate('Boolean(document.querySelector(\'.port-row [data-action="uninstall-port"][data-id="justcity"]\'))')), 'tras desinstalar, Mis ports ya no ofrece Desinstalar para ese port');
+
+    console.log('14) Progreso (PortWatch): resumen, navegación lateral y filtros de GPU');
+    await evaluate('UI.portwatch = { source: "all", vendor: "all" }; go("portwatch")');
+    await sleep(350);
+    const pwUi = JSON.parse(await evaluate(`JSON.stringify({
+      stats: document.querySelectorAll('.pwx-stat').length,
+      nav: [...document.querySelectorAll('.pwx-nav-item')].map((b) => b.dataset.value),
+      activeNav: (document.querySelector('.pwx-nav-item.active') || {}).dataset.value || '',
+      cards: document.querySelectorAll('.pwx-card').length,
+      expected: S.portwatch.entries.length,
+      statsTop: Boolean(document.querySelector('.pwx-stat.is-top')),
+      overflowX: document.getElementById('main').scrollWidth > document.getElementById('main').clientWidth + 2,
+    })`));
+    assert(pwUi.stats === 5 && pwUi.statsTop && JSON.stringify(pwUi.nav) === JSON.stringify(['all', 'lab', 'vi', 'none']) && pwUi.activeNav === 'all' && pwUi.cards === pwUi.expected && pwUi.cards >= 20 && !pwUi.overflowX, `Progreso muestra ${pwUi.stats} indicadores, ${pwUi.nav.length} orígenes y los ${pwUi.cards} ports sin desbordar`);
+    await evaluate('document.querySelector(\'[data-action="pw-filter"][data-group="source"][data-value="vi"]\').click()');
+    await sleep(250);
+    const pwViUi = JSON.parse(await evaluate(`JSON.stringify({
+      activeNav: (document.querySelector('.pwx-nav-item.active') || {}).dataset.value || '',
+      cards: document.querySelectorAll('.pwx-card').length,
+      expected: S.portwatch.entries.filter((e) => e.source === 'vi').length,
+      sections: [...document.querySelectorAll('.pwx-section-title')].map((e) => e.textContent.trim()),
+    })`));
+    assert(pwViUi.activeNav === 'vi' && pwViUi.cards === pwViUi.expected && JSON.stringify(pwViUi.sections) === JSON.stringify(['PortWatch VI']), `el origen «PortWatch VI» deja los ${pwViUi.cards} ports de esa fuente`);
+    await evaluate('document.querySelector(\'[data-action="pw-filter"][data-group="vendor"][data-value="nvidia"]\').click()');
+    await sleep(250);
+    const pwGpuUi = JSON.parse(await evaluate(`JSON.stringify({
+      activeGpu: (document.querySelector('.pwx-gpu .pw-pill.active') || {}).dataset.value || '',
+      cards: document.querySelectorAll('.pwx-card').length,
+      expected: S.portwatch.entries.filter((e) => e.source === 'vi' && pwVendorList(e).includes('nvidia')).length,
+      result: (document.querySelector('.pwx-result-count') || {}).textContent || '',
+    })`));
+    assert(pwGpuUi.activeGpu === 'nvidia' && pwGpuUi.cards === pwGpuUi.expected && pwGpuUi.result.includes(`${pwGpuUi.cards} de ${pwUi.expected}`), `el filtro de GPU se combina con el origen (${pwGpuUi.cards} de ${pwUi.expected})`);
+    await evaluate('UI.portwatch = { source: "all", vendor: "all" }; go("home")');
+
+    console.log('15) Mods: pestañas, selector de ports instalados y seguridad');
+    await evaluate(`(() => {
+      const mkPort = (portId, name, installed, modsCount, enabledCount) => ({ portId, name, catalogId: portId, installed, modsCount, enabledCount, detectedCount: 0, icon: '', monogram: name.slice(0, 1), colors: ['#f97316', '#fb923c'] });
+      const mod = { id: 'test-mod', name: 'Mod de prueba', author: 'Autor', summary: 'Un mod de prueba para la interfaz.', categories: ['gameplay'], kind: 'mod', version: '1.0', size: 2048, installable: true, fit: { fit: 'works' }, requires: [], installed: null, updateAvailable: false };
+      UI.mods.data = {
+        ports: [mkPort('vodka', 'VODKA', true, 1, 1), mkPort('leila', 'Leila', true, 0, 0), mkPort('larp', 'LARP', false, 0, 0)],
+        selectedPortId: 'vodka',
+        selected: { portId: 'vodka', name: 'VODKA', installed: true, modsDir: 'D:/Paddock/ports/vodka/mods', buildId: 'vodka', buildName: 'VODKA', generic: false, nativeLoader: true, warnings: [], otherInstall: null,
+          installed: [{ key: 'p:test', id: 'test-mod', source: 'local', name: 'Mod de prueba', author: 'Autor', version: '1.0', kind: 'mod', enabled: true, requires: [], files: 2, bytes: 2048, scan: { defender: 'clean' } }],
+          detected: [] },
+        index: { available: true, count: 1, fetchedAt: '2026-12-17T10:00:00.000Z', stale: false, error: '' },
+        scan: { defender: true, defenderLabel: 'Windows Defender disponible' },
+      };
+      UI.mods.portId = 'vodka'; UI.mods.tab = 'installed'; UI.mods.query = ''; UI.mods.category = 'all';
+      UI.mods.library = { ok: true, total: 1, fetchedAt: '2026-12-17T10:00:00.000Z', mods: [mod] };
+      UI.mods.libraryFor = 'vodka'; UI.mods.libLoading = false; UI.mods.libError = null; UI.mods.busy = null;
+      UI.view = 'mods'; UI.keepScroll = false; render();
+    })()`);
+    await sleep(250);
+    const modsUi = JSON.parse(await evaluate(`JSON.stringify({
+      tabs: [...document.querySelectorAll('.mods-view-tabs [data-action="mods-tab"]')].map((b) => b.dataset.tab),
+      active: (document.querySelector('.mods-view-tabs .view-tab.active') || {}).dataset.tab || '',
+      visible: [...document.querySelectorAll('[data-mods-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.modsPanel),
+      picker: [...document.querySelectorAll('.mods-port-picker .mods-port')].map((b) => b.dataset.id),
+      installedCount: document.querySelectorAll('[data-mods-panel="installed"] .mod-item:not(.detected-item)').length,
+      hasAdd: Boolean(document.querySelector('[data-mods-panel="installed"] [data-action="mods-add-local"]')),
+      hasFootnote: Boolean(document.querySelector('.mods-footnote')),
+    })`));
+    assert(JSON.stringify(modsUi.tabs) === JSON.stringify(['installed', 'library', 'security']), `Mods tiene 3 secciones ordenadas (${modsUi.tabs.join(', ')})`);
+    assert(modsUi.active === 'installed' && modsUi.visible.join(',') === 'installed' && modsUi.installedCount === 1 && modsUi.hasAdd && modsUi.hasFootnote, 'Mods abre en Instalados con los mods del port y sus acciones');
+    assert(JSON.stringify(modsUi.picker) === JSON.stringify(['vodka', 'leila']), `el selector de port solo muestra los instalados (${modsUi.picker.join(', ')})`);
+    await evaluate('document.querySelector(\'[data-action="mods-tab"][data-tab="security"]\').click()');
+    await sleep(200);
+    const modsSecUi = JSON.parse(await evaluate(`JSON.stringify({
+      active: (document.querySelector('.mods-view-tabs .view-tab.active') || {}).dataset.tab || '',
+      visible: [...document.querySelectorAll('[data-mods-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.modsPanel),
+      points: document.querySelectorAll('[data-mods-panel="security"] .mods-security-list span').length,
+      status: (document.querySelector('[data-mods-panel="security"] .mods-status-row') || {}).innerText || '',
+      picker: Boolean(document.querySelector('.mods-port-bar')),
+      notes: document.querySelectorAll('.mods-footnote').length,
+    })`));
+    assert(modsSecUi.active === 'security' && modsSecUi.visible.join(',') === 'security' && modsSecUi.points === 4 && /Defender/.test(modsSecUi.status) && !modsSecUi.picker && modsSecUi.notes === 1, 'Seguridad reúne el filtro, el estado de la biblioteca y el antivirus');
+    await evaluate('document.querySelector(\'[data-action="mods-tab"][data-tab="library"]\').click()');
+    await sleep(250);
+    const modsLibUi = JSON.parse(await evaluate(`JSON.stringify({
+      active: (document.querySelector('.mods-view-tabs .view-tab.active') || {}).dataset.tab || '',
+      visible: [...document.querySelectorAll('[data-mods-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.modsPanel),
+      cards: document.querySelectorAll('#mods-library-list .mod-card').length,
+      picker: Boolean(document.querySelector('.mods-port-bar')),
+    })`));
+    assert(modsLibUi.active === 'library' && modsLibUi.visible.join(',') === 'library' && modsLibUi.cards === 1 && modsLibUi.picker, 'Biblioteca comunitaria muestra el catálogo del port seleccionado');
+    await evaluate('UI.mods.data = null; UI.mods.library = null; UI.mods.libraryFor = null; UI.mods.tab = "installed"; go("home")');
+    await sleep(200);
 
     consumeEvents();
     if (errors.length) {

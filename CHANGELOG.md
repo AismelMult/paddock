@@ -6,6 +6,41 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.28.0] - 2026-12-18
+
+- **Inicio (zona inferior) rediseñado**: los ports instalados ganan una cabecera
+  clara con contador y acciones; la vista previa del lanzamiento y el resumen
+  se alinean en dos columnas. El resumen muestra solo los ports con horas
+  jugadas y un botón **Ver todos** (con lista desplazable) para no llenar la
+  pantalla con 22 filas a cero, y las últimas partidas abren su registro en el
+  Historial con un clic. La etiqueta de variables de entorno de la vista previa
+  ya se traduce al inglés.
+- **Mods rediseñado**: 3 pestañas claras: **Instalados** (selector compacto
+  con solo los ports instalados, mods activos y detectados, y acciones),
+  **Biblioteca comunitaria** (búsqueda, categorías y filtro de compatibilidad)
+  y **Seguridad** (filtro, estado de la biblioteca y Windows Defender). El
+  aviso de seguridad deja de ocupar la parte superior y los 22 ports sin
+  instalar dejan de llenar la vista.
+- **Progreso (PortWatch) rediseñado**: resumen superior con 5 indicadores
+  (ports analizados, Lab, VI, sin datos y líder actual), navegación lateral
+  fija por origen con contadores, filtro de GPU, tarjetas más compactas con
+  todas las etapas y métricas, y tarjeta de acceso al ranking de Mi PC.
+- **Historial rediseñado**: 4 métricas con iconos, lista de sesiones con
+  filtros por estado (Todas, Terminadas, Detenidas, En curso, Con error),
+  estado vacío por filtro y panel de registro fijo con metadatos de la sesión
+  seleccionada y acciones etiquetadas.
+- **Configuración de ports rediseñada**: el editor pasa a tener navegación
+  lateral de 5 secciones (General, Lanzamiento, Opciones del port, Variables de
+  entorno y Avanzado) con descripciones, contadores de opciones y variables y
+  aviso de opciones modificadas; el cuerpo usa tarjetas y el pie mantiene la
+  vista previa en vivo de la orden y los botones de guardar y cancelar.
+- **Interfaz**: todos los textos nuevos están traducidos al inglés; estilos
+  oscuro y claro coherentes, animaciones suaves y adaptación responsive.
+  Capturas nuevas de Mods e Historial en español e inglés.
+- **Pruebas**: E2E ampliado para las pestañas, filtros y el resumen de Inicio,
+  el Historial, PortWatch, Mods y la navegación del editor; 84 pruebas
+  unitarias, E2E funcional y E2E de idiomas en verde.
+
 ## [0.27.0] - 2026-12-18
 
 - **Mi PC rediseñado**: la vista más densa se organiza ahora en cuatro
