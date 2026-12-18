@@ -3445,6 +3445,9 @@ test('i18n: diccionario y plantillas de la interfaz en inglés', () => {
     ['Desinstalar', 'Uninstall'], ['Guardar cambios', 'Save changes'], ['Partidas', 'Saves'],
     ['Jugabilidad', 'Gameplay'], ['Herramientas', 'Tools'], ['Cooperativo', 'Co-op'], ['Personajes', 'Characters'],
     ['Eliminar copia', 'Delete backup'], ['Copia de seguridad', 'Backup'],
+    ['Juego y consola', 'Game & console'], ['Apariencia e idioma', 'Appearance & language'],
+    ['Se borra', 'Deleted'], ['Se conserva', 'Kept'],
+    ['Informe de diagnóstico', 'Diagnostic report'], ['Repositorio en GitHub', 'GitHub repository'],
   ]) {
     assert.equal(EN[es], en, `${es} → ${en}`);
   }

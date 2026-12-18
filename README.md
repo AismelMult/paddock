@@ -14,7 +14,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 
 ![Paddock — Inicio](docs/screenshots/home.png)
 
-**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.25.0-win-x64.zip`) · Linux (`paddock_hub-0.25.0-py3-none-any.whl`)
+**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.26.0-win-x64.zip`) · Linux (`paddock_hub-0.26.0-py3-none-any.whl`)
 
 > **Aviso legal.** Paddock no distribuye juegos, no descarga juegos, no incluye
 > claves ni evita protecciones. Los ports (runners) son proyectos de terceros con
@@ -34,6 +34,8 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 | ![Catálogo](docs/screenshots/catalogo.png) | ![Opciones del port](docs/screenshots/editor-opciones.png) |
 | **Mi PC: ranking y FPS para tu equipo** | **Progreso (PortWatch)** |
 | ![Mi PC](docs/screenshots/mi-pc.png) | ![Progreso](docs/screenshots/progreso.png) |
+| **Ajustes** | **Partidas** |
+| ![Ajustes](docs/screenshots/ajustes.png) | ![Partidas](docs/screenshots/partidas.png) |
 
 ## Qué hace la aplicación
 
@@ -66,7 +68,7 @@ También incluye un **núcleo para Linux** (GUI GTK4/libadwaita y CLI en Python,
 
 | | |
 |---|---|
-| Versión | 0.25.0 |
+| Versión | 0.26.0 |
 | Aplicación | **Windows x64**: launcher nativo en Electron + Node (`windows/`, sin Python; ver [docs/windows.md](docs/windows.md)) · **Linux**: GUI GTK4/libadwaita y CLI en Python ≥ 3.11 |
 | Ports | Windows: 22 ports para GTA VI · Linux: 3 runners (2 con soporte Linux declarado, 1 experimental) |
 | Descarga | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` para Windows x64 y `.whl` para Linux |
@@ -86,7 +88,7 @@ cuatro archivos y el changelog coinciden con `__version__`.
 ### Descargar (Releases)
 
 En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
-binarios listos para usar, con sus SHA-256 en `Paddock-0.25.0-SHA256SUMS.txt`:
+binarios listos para usar, con sus SHA-256 en `Paddock-0.26.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
   `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.
@@ -242,15 +244,16 @@ de escritorio propia (Electron + Node) ya empaquetada en `Paddock-win\Paddock.ex
   de seguridad por port (crear, restaurar, eliminar) y borrado seguro.
 - **Historial**: sesiones con duración, estado y código de salida, registro en
   vivo por port, estadísticas y borrado del historial.
-- **Ajustes**: rediseñado en tarjetas claras: **Juego** (estado de detección,
-  carpeta/ejecutable, nombre, argumentos extra y botones para guardar, detectar
-  o ver el ejecutable), **Perfil de consola por defecto** (Series S / Series X
-  explicados), **Apariencia** (temas oscuro/claro con vista previa, cuatro
-  acentos e **idioma: English por defecto / Español**, que se guarda en
-  `config.json`), **Al lanzar el juego** (minimizar, confirmar, cerrar), 
-  **Actualizaciones** (buscar al iniciar + «Buscar ahora»), **Datos y
-  diagnóstico** (rutas explicadas, informe y `runners.json`), **Restablecer**
-  en tarjeta aparte y **Acerca de**.
+- **Ajustes**: vista en dos paneles con **7 secciones** y navegación lateral
+  (barra horizontal en pantallas estrechas): **Juego y consola** (ubicación del
+  juego, argumentos, detección y perfil de consola por defecto), **Apariencia e
+  idioma** (temas oscuro/claro con vista previa, cuatro acentos e idioma:
+  English por defecto / Español), **Al lanzar el juego** (minimizar, confirmar,
+  cerrar), **Actualizaciones** (buscar al iniciar, última comprobación y «Buscar
+  ahora»), **Datos y diagnóstico** (carpetas con botón «Abrir», informe de
+  diagnóstico, ports de `runners.json`, exportar e importar configuración),
+  **Acerca de** (versión, licencia y enlaces) y **Restablecer** (con separación
+  clara de lo que se borra y lo que se conserva). Los cambios se guardan solos.
 
 La app detecta el juego (`game\game_scarlett_master.exe`) y los ports instalados
 (en el equipo de ejemplo, `D:\Games\Grand Theft Auto VI` y `C:\VODKA`). Si VODKA

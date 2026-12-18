@@ -651,20 +651,35 @@ async function main() {
     await evaluate('document.querySelector(\'#modal-root [data-modal-action="confirm"]\').click()');
     await waitFor('UI.modal === null', 'el editor se cierra tras confirmar el descarte');
 
-    console.log('10a) Ajustes: interruptor de actualizaciones y conservación del scroll');
-    await evaluate('go("settings"); document.getElementById("main").scrollTop = 420');
+    console.log('10a) Ajustes: navegación por secciones, scroll e interruptor de actualizaciones');
+    await evaluate('go("settings")');
+    await waitFor('Boolean(document.querySelector(".settings-page .st-nav-item"))', 'vista Ajustes con navegación por secciones');
+    const navCheck = JSON.parse(await evaluate(`JSON.stringify({
+      sections: [...document.querySelectorAll('.st-nav-item')].map((b) => b.dataset.section),
+      active: (document.querySelector('.st-nav-item.active') || {}).dataset.section || '',
+      visible: [...document.querySelectorAll('[data-settings-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.settingsPanel),
+    })`));
+    assert(JSON.stringify(navCheck.sections) === JSON.stringify(['game', 'appearance', 'launch', 'updates', 'data', 'about', 'reset']), `Ajustes tiene 7 secciones ordenadas: ${navCheck.sections.join(', ')}`);
+    assert(navCheck.active === 'game' && navCheck.visible.join(',') === 'game', 'la sección Juego y consola está activa al entrar');
+    const scrollable = await evaluate('(() => { const m = document.getElementById("main"); m.scrollTop = 420; return m.scrollHeight > m.clientHeight; })()');
+    assert(scrollable === true, 'la sección Juego y consola se desplaza si no cabe entera');
+    await evaluate('document.querySelector(\'[data-action="settings-section"][data-section="updates"]\').click()');
     await sleep(250);
-    const scrollBefore = await evaluate('document.getElementById("main").scrollTop');
-    assert(scrollBefore > 200, `la vista Ajustes puede desplazarse (${scrollBefore})`);
+    const sectionAfter = JSON.parse(await evaluate(`JSON.stringify({
+      active: (document.querySelector('.st-nav-item.active') || {}).dataset.section || '',
+      visible: [...document.querySelectorAll('[data-settings-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.settingsPanel),
+      scroll: document.getElementById('main').scrollTop,
+    })`));
+    assert(sectionAfter.active === 'updates' && sectionAfter.visible.join(',') === 'updates' && sectionAfter.scroll === 0, `cambiar de sección muestra solo su panel y vuelve arriba: ${JSON.stringify(sectionAfter)}`);
     await evaluate('document.querySelector(\'[data-action="toggle-setting"][data-key="autoCheckUpdates"]\').click()');
     await waitFor('S.settings.autoCheckUpdates === false', 'interruptor «Buscar actualizaciones al iniciar» desactivado');
     await sleep(350);
-    const toggleCheck = JSON.parse(await evaluate('JSON.stringify({ scroll: document.getElementById("main").scrollTop, hasToggle: Boolean(document.querySelector(\'[data-action="toggle-setting"][data-key="autoCheckUpdates"]\')) })'));
+    const toggleCheck = JSON.parse(await evaluate('JSON.stringify({ section: UI.settings.section, visible: [...document.querySelectorAll("[data-settings-panel]")].filter((p) => !p.hidden).map((p) => p.dataset.settingsPanel).join(","), hasToggle: Boolean(document.querySelector(\'[data-action="toggle-setting"][data-key="autoCheckUpdates"]\')) })'));
     assert(toggleCheck.hasToggle, 'Ajustes ofrece el interruptor «Buscar actualizaciones al iniciar»');
-    assert(toggleCheck.scroll > 200, `el scroll no salta al principio al cambiar un ajuste (${scrollBefore} → ${toggleCheck.scroll})`);
+    assert(toggleCheck.section === 'updates' && toggleCheck.visible === 'updates', 'al cambiar un ajuste se mantiene abierta la sección Actualizaciones');
     await evaluate('document.querySelector(\'[data-action="toggle-setting"][data-key="autoCheckUpdates"]\').click()');
     await waitFor('S.settings.autoCheckUpdates === true', 'interruptor de actualizaciones reactivado');
-    await evaluate('document.getElementById("main").scrollTop = 0');
+    await evaluate('document.querySelector(\'[data-action="settings-section"][data-section="game"]\').click(); document.getElementById("main").scrollTop = 0');
 
     console.log('10b) Mi PC: hardware, ranking en directo y estimación de FPS');
     await waitFor('Boolean(S.advisor && S.advisor.ready && S.hardware)', 'hardware y ranking listos', 25000);

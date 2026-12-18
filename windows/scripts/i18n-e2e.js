@@ -124,12 +124,19 @@ async function main() {
 
     await evaluate('go("settings")');
     await sleep(400);
+    await evaluate('document.querySelector(\'[data-action="settings-section"][data-section="appearance"]\').click()');
+    await sleep(250);
     const settingsEn = JSON.parse(await evaluate(`JSON.stringify({
       titles: [...document.querySelectorAll('.st-head-text h3')].map((h) => h.textContent.trim()),
+      sections: [...document.querySelectorAll('.st-nav-item strong')].map((h) => h.textContent.trim()),
+      activeSection: (document.querySelector('.st-nav-item.active') || {}).dataset.section || '',
+      visiblePanel: [...document.querySelectorAll('[data-settings-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.settingsPanel).join(','),
       langButtons: [...document.querySelectorAll('[data-action="set-language"]')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim()),
       activeLang: (document.querySelector('[data-action="set-language"].active') || {}).dataset.language || '',
     })`));
-    assert(settingsEn.titles.includes('Appearance'), `Ajustes en inglés: ${settingsEn.titles.join(' · ')}`);
+    assert(settingsEn.titles.some((t) => /Appearance/.test(t)), `Ajustes en inglés: ${settingsEn.titles.join(' · ')}`);
+    assert(settingsEn.sections.includes('Game & console') && settingsEn.sections.includes('Appearance & language') && settingsEn.sections.includes('Reset'), `secciones de Ajustes en inglés: ${settingsEn.sections.join(' · ')}`);
+    assert(settingsEn.activeSection === 'appearance' && settingsEn.visiblePanel === 'appearance', 'la navegación de Ajustes cambia de sección');
     assert(settingsEn.langButtons.length === 2 && settingsEn.activeLang === 'en', `selector de idioma con inglés activo: ${settingsEn.langButtons.join(' | ')}`);
     assert(settingsEn.langButtons.some((t) => /English interface \(default\)/.test(t)), 'la opción English se describe en inglés');
 
@@ -148,12 +155,16 @@ async function main() {
     assert(readConfig().settings.language === 'es', 'el idioma español persiste en config.json');
     await evaluate('go("settings")');
     await sleep(400);
+    await evaluate('document.querySelector(\'[data-action="settings-section"][data-section="appearance"]\').click()');
+    await sleep(250);
     const settingsEs = JSON.parse(await evaluate(`JSON.stringify({
       titles: [...document.querySelectorAll('.st-head-text h3')].map((h) => h.textContent.trim()),
+      sections: [...document.querySelectorAll('.st-nav-item strong')].map((h) => h.textContent.trim()),
       langButtons: [...document.querySelectorAll('[data-action="set-language"]')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim()),
       activeLang: (document.querySelector('[data-action="set-language"].active') || {}).dataset.language || '',
     })`));
-    assert(settingsEs.titles.includes('Apariencia') && settingsEs.activeLang === 'es', `Ajustes en español: ${settingsEs.titles.join(' · ')}`);
+    assert(settingsEs.titles.some((t) => /Apariencia/.test(t)) && settingsEs.activeLang === 'es', `Ajustes en español: ${settingsEs.titles.join(' · ')}`);
+    assert(settingsEs.sections.includes('Juego y consola') && settingsEs.sections.includes('Apariencia e idioma'), `secciones de Ajustes en español: ${settingsEs.sections.join(' · ')}`);
     assert(settingsEs.langButtons.some((t) => /Interfaz en español/.test(t)), 'la opción Español se describe en español');
 
     console.log('3) Vuelta a inglés');

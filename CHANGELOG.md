@@ -6,6 +6,36 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.26.0] - 2026-12-18
+
+- **Ajustes rediseñados desde cero**: la configuración pasa de una cuadrícula
+  larga de tarjetas a una vista en dos paneles con **7 secciones claras** y
+  navegación lateral fija: **Juego y consola**, **Apariencia e idioma**, **Al
+  lanzar el juego**, **Actualizaciones**, **Datos y diagnóstico**, **Acerca de**
+  y **Restablecer**. En pantallas estrechas la navegación se convierte en una
+  barra horizontal de pestañas.
+- **Contenido reorganizado y más claro**:
+  - *Juego y consola* agrupa la ubicación del juego (nombre, argumentos, carpeta
+    y ejecutable con estado de detección) y el perfil de consola por defecto.
+  - *Apariencia e idioma* reúne tema, color de acento e idioma con tarjetas de
+    vista previa y códigos EN/ES; los cambios siguen guardándose al instante.
+  - *Al lanzar el juego* y *Actualizaciones* usan filas legibles con
+    interruptores y un estado de última comprobación junto a «Buscar ahora».
+  - *Datos y diagnóstico* presenta las carpetas con botón «Abrir» y las
+    herramientas como filas explicadas (informe de diagnóstico, ports de
+    `runners.json`, exportar e importar configuración).
+  - *Acerca de* muestra versión, licencia, carpeta de datos y enlaces al
+    repositorio y a la última release.
+  - *Restablecer* separa con claridad qué **se borra** y qué **se conserva**
+    antes de confirmar.
+- **Detalles de interfaz**: paneles con entrada animada, navegación con estado
+  activo y accesible (`aria-current`, `aria-label`), estilos oscuro y claro
+  coherentes, adaptación responsive y conservación de borradores del juego al
+  cambiar de sección o de tema. Textos nuevos traducidos al inglés.
+- **Pruebas actualizadas**: el E2E comprueba las 7 secciones, el cambio de
+  sección y el interruptor de actualizaciones; el E2E de idiomas verifica las
+  secciones en inglés y español. 84 pruebas unitarias en verde.
+
 ## [0.25.0] - 2026-12-18
 
 - **Interfaz en inglés por defecto (y español disponible)**: la aplicación de

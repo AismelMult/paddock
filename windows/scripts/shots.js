@@ -207,7 +207,10 @@ async function main() {
     }
     if (want('settings')) {
       await evaluate('go("settings")');
+      await sleep(200);
       await shot('07-settings');
+      await evaluate('selectSettingsSection("appearance")');
+      await shot('07b-settings-appearance');
     }
     if (want('pc')) {
       await evaluate('go("pc")');
@@ -259,7 +262,8 @@ async function main() {
       await sleep(500);
       await evaluate('go("home")');
       await shot('08-home-light');
-      await evaluate('go("settings")');
+      await evaluate('go("settings"); selectSettingsSection("appearance")');
+      await sleep(200);
       await shot('09-settings-light');
       await evaluate('api("settings:save", { theme: "dark", accent: "vice" })');
       await sleep(400);

@@ -14,7 +14,7 @@ Paddock is a desktop app that detects your hardware and your game, tells you whi
 
 ![Paddock — Home](docs/screenshots/en/home.png)
 
-**[Download the latest release](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.25.0-win-x64.zip`) · Linux (`paddock_hub-0.25.0-py3-none-any.whl`)
+**[Download the latest release](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.26.0-win-x64.zip`) · Linux (`paddock_hub-0.26.0-py3-none-any.whl`)
 
 > **Legal notice.** Paddock does not distribute or download games, nor does it
 > include keys or bypass protections. Ports (runners) are third-party projects
@@ -34,6 +34,8 @@ Screenshots of the English interface (the default). The app can be switched to S
 | ![Catalog](docs/screenshots/en/catalog.png) | ![Port options](docs/screenshots/en/editor-options.png) |
 | **My PC: ranking and FPS for your hardware** | **Progress (PortWatch)** |
 | ![My PC](docs/screenshots/en/my-pc.png) | ![Progress](docs/screenshots/en/progress.png) |
+| **Settings** | **Saves** |
+| ![Settings](docs/screenshots/en/settings.png) | ![Saves](docs/screenshots/en/saves.png) |
 
 ## What the app does
 
@@ -66,7 +68,7 @@ It also includes a **Linux core** (GTK4/libadwaita GUI and a Python CLI with the
 
 | | |
 |---|---|
-| Version | 0.25.0 |
+| Version | 0.26.0 |
 | Application | **Windows x64**: native launcher in Electron + Node (`windows/`, no Python needed; see [docs/windows.md](docs/windows.md)) · **Linux**: GTK4/libadwaita GUI and Python ≥ 3.11 CLI |
 | Ports | Windows: 22 GTA VI ports · Linux: 3 runners (2 with declared Linux support, 1 experimental) |
 | Download | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` for Windows x64 and `.whl` for Linux |
@@ -86,7 +88,7 @@ this README and `CHANGELOG.md`; every published version is tagged in git as
 
 Ready-to-use binaries are published on
 [Releases](https://github.com/AismelMult/paddock/releases/latest), with their
-SHA-256 hashes in `Paddock-0.25.0-SHA256SUMS.txt`:
+SHA-256 hashes in `Paddock-0.26.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<version>-win-x64.zip` → unzip and run
   `Paddock-win\Paddock.exe` (or `Paddock.bat`). Nothing else to install.
@@ -236,14 +238,15 @@ desktop app (Electron + Node), already packaged as `Paddock-win\Paddock.exe`
   deletion.
 - **History**: sessions with duration, status and exit code, live per-port log,
   statistics and history clearing.
-- **Settings**: redesigned into clear cards: **Game** (detection status,
-  folder/executable, name, extra arguments and buttons to save, detect or reveal
-  the executable), **Default console profile** (Series S / Series X explained),
-  **Appearance** (dark/light themes with preview, four accents and **language:
-  English by default / Español**, saved to `config.json`), **When
-  launching the game** (minimize, confirm, close), **Updates** (check on startup +
-  "Check now"), **Data and diagnostics** (explained paths, report, `runners.json`,
-  export and import full configuration), **Reset** in its own card and **About**.
+- **Settings**: two-pane view with **7 sections** and a sidebar navigation
+  (horizontal tab bar on narrow screens): **Game & console** (game location,
+  arguments, detection and default console profile), **Appearance & language**
+  (dark/light themes with preview, four accents and language: English by default
+  / Español), **When launching the game** (minimize, confirm, close), **Updates**
+  (check on startup, last check and "Check now"), **Data & diagnostics** (folders
+  with an "Open" button, diagnostic report, `runners.json` ports, export/import
+  configuration), **About** (version, license and links) and **Reset** (clearly
+  separating what is deleted from what is kept). Changes are saved automatically.
 
 The app detects the game (`game\game_scarlett_master.exe`) and installed ports
 (on the example machine, `D:\Games\Grand Theft Auto VI` and `C:\VODKA`). If VODKA

@@ -42,6 +42,7 @@ const UI = {
   pendingStateRender: false,
   pc: { options: null, results: null, fg: null, fgResults: null, seq: 0, error: null },
   portwatch: { source: 'all', vendor: 'all' },
+  settings: { section: 'game' },
   ports: { tab: null },
   catalog: { query: '', filter: 'all' },
   updateNotes: null,
@@ -3237,9 +3238,40 @@ async function refreshLog() {
 /* --------------------------------------------------------------------------
    Vista: Ajustes
    -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+   Vista: Ajustes (navegación por secciones y panel único)
+   -------------------------------------------------------------------------- */
+const SETTINGS_SECTIONS = [
+  { id: 'game', icon: 'gamepad', label: 'Juego y consola', hint: 'Ubicación del juego y perfil por defecto' },
+  { id: 'appearance', icon: 'palette', label: 'Apariencia e idioma', hint: 'Tema, color de acento e idioma' },
+  { id: 'launch', icon: 'play', label: 'Al lanzar el juego', hint: 'Qué hace Paddock al iniciar una partida' },
+  { id: 'updates', icon: 'refresh', label: 'Actualizaciones', hint: 'Comprobación de versiones nuevas' },
+  { id: 'data', icon: 'data', label: 'Datos y diagnóstico', hint: 'Carpetas, informes y copia de seguridad' },
+  { id: 'about', icon: 'info', label: 'Acerca de', hint: 'Versión, licencia y proyecto' },
+  { id: 'reset', icon: 'alert', label: 'Restablecer', hint: 'Volver a la configuración de fábrica', danger: true },
+];
+
+function selectSettingsSection(section) {
+  if (!SETTINGS_SECTIONS.some((item) => item.id === section)) return;
+  UI.settings.section = section;
+  const page = document.querySelector('.settings-page');
+  if (!page) return;
+  page.querySelectorAll('[data-action="settings-section"]').forEach((btn) => {
+    const active = btn.dataset.section === section;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-current', active ? 'true' : 'false');
+  });
+  page.querySelectorAll('[data-settings-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.settingsPanel !== section;
+  });
+  const main = document.getElementById('main');
+  if (main) main.scrollTop = 0;
+}
+
 function renderSettings() {
   const g = S.game;
   const s = S.settings;
+  const section = SETTINGS_SECTIONS.some((item) => item.id === UI.settings.section) ? UI.settings.section : 'game';
   const accents = [
     { id: 'vice', label: 'Vice', c1: '#ff2d87', c2: '#ff8a3d' },
     { id: 'ocean', label: 'Océano', c1: '#22d3ee', c2: '#3b82f6' },
@@ -3250,10 +3282,10 @@ function renderSettings() {
     <div class="st-toggle-row">
       <span class="st-toggle-ico">${icon(ico)}</span>
       <div class="st-toggle-text"><strong>${esc(title)}</strong><span>${esc(desc)}</span></div>
-      <button class="switch ${s[key] ? 'on' : ''}" role="switch" aria-checked="${s[key] ? 'true' : 'false'}" aria-label="${esc(title)}" data-action="toggle-setting" data-key="${esc(key)}"></button>
+      <button type="button" class="switch ${s[key] ? 'on' : ''}" role="switch" aria-checked="${s[key] ? 'true' : 'false'}" aria-label="${esc(title)}" data-action="toggle-setting" data-key="${esc(key)}"></button>
     </div>`;
   const consoles = (S.consoles || []).map((c) => `
-    <button class="st-console-opt ${s.console === c.id ? 'active' : ''}" data-action="set-console" data-console="${esc(c.id)}" aria-pressed="${s.console === c.id ? 'true' : 'false'}">
+    <button type="button" class="st-console-opt ${s.console === c.id ? 'active' : ''}" data-action="set-console" data-console="${esc(c.id)}" aria-pressed="${s.console === c.id ? 'true' : 'false'}">
       <span class="st-radio"></span>
       <span class="st-console-text">
         <strong>${esc(c.name)}</strong>
@@ -3263,174 +3295,259 @@ function renderSettings() {
     </button>`).join('');
   const updChecked = S.updates && S.updates.checkedAt;
   const updChecking = Boolean(S.updates && S.updates.checking);
+  const panelAttrs = (id) => `class="st-card${id === 'reset' ? ' st-danger-card' : ''}" id="st-sec-${id}" data-settings-panel="${id}"${section === id ? '' : ' hidden'}`;
+  const nav = SETTINGS_SECTIONS.map((item) => `${item.id === 'reset' ? '<div class="st-nav-sep" aria-hidden="true"></div>' : ''}
+      <button type="button" class="st-nav-item${item.danger ? ' danger' : ''}${section === item.id ? ' active' : ''}" data-action="settings-section" data-section="${item.id}" aria-current="${section === item.id ? 'true' : 'false'}">
+        <span class="st-nav-ico">${icon(item.icon)}</span>
+        <span class="st-nav-text"><strong>${esc(item.label)}</strong><span>${esc(item.hint)}</span></span>
+      </button>`).join('');
+
+  const openBtn = (which, title) => `<button type="button" class="btn sm ghost" data-action="open-path" data-which="${which}" title="${esc(title)}">${icon('folder')} Abrir</button>`;
+  const pathRow = (ico, label, path, which, title) => `
+    <div class="st-path">
+      <span class="st-path-ico">${icon(ico)}</span>
+      <div class="st-path-text"><strong>${esc(label)}</strong><span title="${esc(path)}">${esc(path)}</span></div>
+      ${openBtn(which, title)}
+    </div>`;
+  const toolRow = (ico, title, desc, action, button, extra = '') => `
+    <div class="st-tool">
+      <span class="st-tool-ico">${icon(ico)}</span>
+      <div class="st-tool-text"><strong>${esc(title)}</strong><span>${esc(desc)}</span></div>
+      <button type="button" class="btn sm" data-action="${action}"${extra}>${icon(ico)} ${esc(button)}</button>
+    </div>`;
 
   return `
     <div class="settings-page">
-      <div class="page-head">
+      <div class="page-head settings-head">
         <div>
           <div class="page-kicker">Configuración</div>
           <h1 class="page-title">Ajustes</h1>
-          <p class="page-sub">Todo lo que puedes cambiar en Paddock, ordenado por temas y explicado en lenguaje claro. Los cambios se guardan solos.</p>
+          <p class="page-sub">Elige una sección para cambiar cómo funciona Paddock. Los cambios se guardan solos.</p>
         </div>
       </div>
 
-      <div class="st-layout">
-        <section class="st-card st-span-2" id="st-game">
-          <div class="st-head">
-            <span class="st-ico">${icon('gamepad')}</span>
-            <div class="st-head-text"><h3>Juego</h3><p>Dónde está tu copia de ${esc(g.name)} y con qué ejecutable se lanza en todos los ports.</p></div>
-            <span class="badge ${g.exists ? 'ok' : 'warn'} st-status">${icon(g.exists ? 'check' : 'alert')} ${g.exists ? 'Juego detectado' : 'Falta configurar'}</span>
-          </div>
-          ${g.exists
+      <div class="st-shell">
+        <nav class="st-nav" aria-label="Secciones de ajustes">
+          ${nav}
+        </nav>
+
+        <div class="st-panes">
+          <section ${panelAttrs('game')} aria-labelledby="st-tab-game">
+            <div class="st-head">
+              <span class="st-ico">${icon('gamepad')}</span>
+              <div class="st-head-text"><h3 id="st-tab-game">Juego y consola</h3><p>Dónde está tu copia del juego y con qué perfil de consola se lanzan los ports.</p></div>
+              <span class="badge ${g.exists ? 'ok' : 'warn'} st-status">${icon(g.exists ? 'check' : 'alert')} ${g.exists ? 'Juego detectado' : 'Falta configurar'}</span>
+            </div>
+            <div class="st-block">
+              <div class="st-block-head">
+                <h4>Ubicación del juego</h4>
+                <p>Paddock usa estos datos en todos los ports. Si el ejecutable cambia de sitio, vuelve a detectarlo o elígelo a mano.</p>
+              </div>
+              ${g.exists
     ? `<div class="st-game-found"><span class="dot ok"></span><div><strong>${esc(g.exeName || (g.exe || '').split(/[\\/]/).pop())}</strong><span title="${esc(g.exe || '')}">${esc(g.folder || '')}</span></div></div>`
     : `<div class="st-game-missing">${icon('alert')}<span>No encontramos <code class="mono">game\\game_scarlett_master.exe</code>. Elige la carpeta que contiene la carpeta <code class="mono">game</code> o pulsa «Detectar automáticamente».</span></div>`}
-          <div class="st-form-grid">
-            <div class="field">
-              <label class="field-label" for="game-name">Nombre del juego</label>
-              <input class="input" id="game-name" data-game-field="name" value="${esc(g.name)}" placeholder="Grand Theft Auto VI">
-            </div>
-            <div class="field">
-              <label class="field-label" for="game-extra">Argumentos extra <span class="opt">opcional · para todos los ports</span></label>
-              <input class="input mono" id="game-extra" data-game-field="extraArgs" value="${esc(g.extraArgs || '')}" placeholder="p. ej. --foo bar">
-            </div>
-            <div class="field st-span-2">
-              <label class="field-label" for="game-folder">Carpeta del juego <span class="opt">la que contiene la carpeta game\\</span></label>
-              <div class="field-row">
-                <input class="input mono" id="game-folder" data-game-field="folder" value="${esc(g.folder || '')}" placeholder="D:\\Games\\Grand Theft Auto VI">
-                <button class="btn sm" data-action="browse-game-folder">${icon('folder')} Examinar…</button>
+              <div class="st-form-grid">
+                <div class="field">
+                  <label class="field-label" for="game-name">Nombre del juego</label>
+                  <input class="input" id="game-name" data-game-field="name" value="${esc(g.name)}" placeholder="Grand Theft Auto VI">
+                </div>
+                <div class="field">
+                  <label class="field-label" for="game-extra">Argumentos extra <span class="opt">opcional · para todos los ports</span></label>
+                  <input class="input mono" id="game-extra" data-game-field="extraArgs" value="${esc(g.extraArgs || '')}" placeholder="p. ej. --foo bar">
+                </div>
+                <div class="field st-span-2">
+                  <label class="field-label" for="game-folder">Carpeta del juego <span class="opt">la que contiene la carpeta game\\</span></label>
+                  <div class="field-row">
+                    <input class="input mono" id="game-folder" data-game-field="folder" value="${esc(g.folder || '')}" placeholder="D:\\Games\\Grand Theft Auto VI">
+                    <button type="button" class="btn sm" data-action="browse-game-folder">${icon('folder')} Examinar…</button>
+                  </div>
+                </div>
+                <div class="field st-span-2">
+                  <label class="field-label" for="game-exe">Ejecutable del juego <span class="opt">se detecta solo al elegir la carpeta</span></label>
+                  <div class="field-row">
+                    <input class="input mono" id="game-exe" data-game-field="exe" value="${esc(g.exe || '')}" placeholder="…\\game\\game_scarlett_master.exe">
+                    <button type="button" class="btn sm" data-action="browse-game-exe">${icon('file')} Examinar…</button>
+                  </div>
+                  <p class="field-hint">${g.exists ? `Detectado: <code class="mono">${esc(g.exe)}</code>` : 'Todavía no se ha detectado un ejecutable válido.'}${g.runnersPath ? ` · <code class="mono">runners.json</code> encontrado en <code class="mono">${esc(g.runnersPath)}</code>` : ''}</p>
+                </div>
+              </div>
+              <div class="st-actions">
+                <button type="button" class="btn primary" data-action="save-game">${icon('check')} Guardar cambios</button>
+                <button type="button" class="btn" data-action="auto-detect-game">${icon('refresh')} Detectar automáticamente</button>
+                ${g.exists ? `<button type="button" class="btn ghost" data-action="reveal-path" data-path="${esc(g.exe)}">${icon('folder')} Ver ejecutable</button>` : ''}
               </div>
             </div>
-            <div class="field st-span-2">
-              <label class="field-label" for="game-exe">Ejecutable del juego <span class="opt">se detecta solo al elegir la carpeta</span></label>
-              <div class="field-row">
-                <input class="input mono" id="game-exe" data-game-field="exe" value="${esc(g.exe || '')}" placeholder="…\\game\\game_scarlett_master.exe">
-                <button class="btn sm" data-action="browse-game-exe">${icon('file')} Examinar…</button>
+            <div class="st-block">
+              <div class="st-block-head">
+                <h4>Perfil de consola por defecto</h4>
+                <p>Con qué perfil se lanzan los ports. También puedes cambiarlo al vuelo desde Inicio.</p>
               </div>
-              <p class="field-hint">${g.exists ? `Detectado: <code class="mono">${esc(g.exe)}</code>` : 'Todavía no se ha detectado un ejecutable válido.'}${g.runnersPath ? ` · <code class="mono">runners.json</code> encontrado en <code class="mono">${esc(g.runnersPath)}</code>` : ''}</p>
+              <div class="st-console-options">${consoles}</div>
             </div>
-          </div>
-          <div class="st-actions">
-            <button class="btn primary" data-action="save-game">${icon('check')} Guardar cambios</button>
-            <button class="btn" data-action="auto-detect-game">${icon('refresh')} Detectar automáticamente</button>
-            ${g.exists ? `<button class="btn ghost" data-action="reveal-path" data-path="${esc(g.exe)}">${icon('folder')} Ver ejecutable</button>` : ''}
-          </div>
-        </section>
+          </section>
 
-        <section class="st-card" id="st-console">
-          <div class="st-head">
-            <span class="st-ico">${icon('gamepad')}</span>
-            <div class="st-head-text"><h3>Perfil de consola por defecto</h3><p>Con qué perfil se lanzan los ports. También puedes cambiarlo al vuelo desde Inicio.</p></div>
-          </div>
-          <div class="st-console-options">${consoles}</div>
-        </section>
-
-        <section class="st-card" id="st-look">
-          <div class="st-head">
-            <span class="st-ico">${icon('palette')}</span>
-            <div class="st-head-text"><h3>Apariencia</h3><p>Elige el tema (oscuro o claro) y el color de acento de los botones.</p></div>
-          </div>
-          <div class="field">
-            <div class="st-label">Tema</div>
-            <div class="st-theme-grid">
-              <button class="st-theme-opt ${s.theme === 'dark' ? 'active' : ''}" data-action="set-theme" data-theme="dark" aria-pressed="${s.theme === 'dark' ? 'true' : 'false'}">
-                <span class="st-theme-preview st-preview-dark"><i></i><i></i><i></i></span>
-                <span class="st-theme-text"><strong>${icon('moon')} Oscuro</strong><span>Más cómodo con poca luz</span></span>
-                <span class="st-check">${icon('check')}</span>
-              </button>
-              <button class="st-theme-opt ${s.theme === 'light' ? 'active' : ''}" data-action="set-theme" data-theme="light" aria-pressed="${s.theme === 'light' ? 'true' : 'false'}">
-                <span class="st-theme-preview st-preview-light"><i></i><i></i><i></i></span>
-                <span class="st-theme-text"><strong>${icon('sun')} Claro</strong><span>Más luminoso y limpio</span></span>
-                <span class="st-check">${icon('check')}</span>
-              </button>
+          <section ${panelAttrs('appearance')} aria-labelledby="st-tab-appearance">
+            <div class="st-head">
+              <span class="st-ico">${icon('palette')}</span>
+              <div class="st-head-text"><h3 id="st-tab-appearance">Apariencia e idioma</h3><p>Elige cómo se ve Paddock y en qué idioma quieres usarlo.</p></div>
             </div>
-          </div>
-          <div class="field">
-            <div class="st-label">Color de acento</div>
-            <div class="st-accent-grid">
-              ${accents.map((a) => `<button class="st-accent-opt ${s.accent === a.id ? 'active' : ''}" style="--c1:${a.c1};--c2:${a.c2}" data-action="set-accent" data-accent="${a.id}" aria-pressed="${s.accent === a.id ? 'true' : 'false'}"><span class="st-accent-swatch"></span><span class="st-accent-name">${esc(a.label)}</span><span class="st-check">${icon('check')}</span></button>`).join('')}
+            <div class="st-block">
+              <div class="st-block-head">
+                <h4>Tema de la interfaz</h4>
+                <p>Cambia entre la interfaz oscura y la clara.</p>
+              </div>
+              <div class="st-theme-grid">
+                <button type="button" class="st-theme-opt ${s.theme === 'dark' ? 'active' : ''}" data-action="set-theme" data-theme="dark" aria-pressed="${s.theme === 'dark' ? 'true' : 'false'}">
+                  <span class="st-theme-preview st-preview-dark"><i></i><i></i><i></i></span>
+                  <span class="st-theme-text"><strong>${icon('moon')} Oscuro</strong><span>Más cómodo con poca luz</span></span>
+                  <span class="st-check">${icon('check')}</span>
+                </button>
+                <button type="button" class="st-theme-opt ${s.theme === 'light' ? 'active' : ''}" data-action="set-theme" data-theme="light" aria-pressed="${s.theme === 'light' ? 'true' : 'false'}">
+                  <span class="st-theme-preview st-preview-light"><i></i><i></i><i></i></span>
+                  <span class="st-theme-text"><strong>${icon('sun')} Claro</strong><span>Más luminoso y limpio</span></span>
+                  <span class="st-check">${icon('check')}</span>
+                </button>
+              </div>
             </div>
-          </div>
-          <div class="field">
-            <div class="st-label">Idioma</div>
-            <div class="st-theme-grid">
-              <button class="st-theme-opt ${s.language !== 'es' ? 'active' : ''}" data-action="set-language" data-language="en" aria-pressed="${s.language !== 'es' ? 'true' : 'false'}">
-                <span class="st-theme-text"><strong translate="no">English</strong><span>Interfaz en inglés (por defecto)</span></span>
-                <span class="st-check">${icon('check')}</span>
-              </button>
-              <button class="st-theme-opt ${s.language === 'es' ? 'active' : ''}" data-action="set-language" data-language="es" aria-pressed="${s.language === 'es' ? 'true' : 'false'}">
-                <span class="st-theme-text"><strong translate="no">Español</strong><span>Interfaz en español</span></span>
-                <span class="st-check">${icon('check')}</span>
-              </button>
+            <div class="st-block">
+              <div class="st-block-head">
+                <h4>Color de acento</h4>
+                <p>Tiñe botones, indicadores y resaltados.</p>
+              </div>
+              <div class="st-accent-grid">
+                ${accents.map((a) => `<button type="button" class="st-accent-opt ${s.accent === a.id ? 'active' : ''}" style="--c1:${a.c1};--c2:${a.c2}" data-action="set-accent" data-accent="${a.id}" aria-pressed="${s.accent === a.id ? 'true' : 'false'}"><span class="st-accent-swatch"></span><span class="st-accent-name">${esc(a.label)}</span><span class="st-check">${icon('check')}</span></button>`).join('')}
+              </div>
             </div>
-          </div>
-        </section>
-
-        <section class="st-card" id="st-behavior">
-          <div class="st-head">
-            <span class="st-ico">${icon('play')}</span>
-            <div class="st-head-text"><h3>Al lanzar el juego</h3><p>Qué hace la ventana de Paddock cuando empieza una partida.</p></div>
-          </div>
-          <div class="st-toggle-list">
-            ${toggle('minimizeOnLaunch', 'Minimizar Paddock al lanzar', 'La ventana se minimiza cuando el juego arranca. El juego queda en primer plano y puedes volver a Paddock desde la barra de tareas.', 'monitor')}
-            ${toggle('confirmLaunch', 'Confirmar antes de lanzar', 'Muestra la orden exacta que se va a ejecutar y pide confirmación antes de iniciar la partida.', 'shield')}
-            ${toggle('closeOnLaunch', 'Cerrar Paddock al lanzar', 'Cierra esta ventana cuando el juego arranca (el juego sigue funcionando). Útil si no quieres nada abierto detrás.', 'x')}
-          </div>
-        </section>
-
-        <section class="st-card" id="st-updates">
-          <div class="st-head">
-            <span class="st-ico">${icon('refresh')}</span>
-            <div class="st-head-text"><h3>Actualizaciones</h3><p>Paddock consulta GitHub para ver si tus ports instalados tienen versiones nuevas. Nunca descarga nada sin que pulses «Actualizar».</p></div>
-          </div>
-          <div class="st-toggle-list">
-            ${toggle('autoCheckUpdates', 'Buscar actualizaciones al iniciar', 'Al abrir Paddock se consulta en segundo plano si hay versiones nuevas de tus ports instalados. Se puede desactivar si prefieres hacerlo a mano.', 'refresh')}
-          </div>
-          <div class="st-inline-row">
-            <span class="field-hint">${updChecked ? `Última comprobación: ${esc(fmtDate(S.updates.checkedAt))}.` : 'Todavía no se han comprobado las versiones.'}</span>
-            <button class="btn sm" data-action="check-updates" ${updChecking ? 'disabled' : ''}>${icon('refresh')} ${updChecking ? 'Comprobando…' : 'Buscar ahora'}</button>
-          </div>
-        </section>
-
-        <section class="st-card st-span-2" id="st-data">
-          <div class="st-head">
-            <span class="st-ico">${icon('data')}</span>
-            <div class="st-head-text"><h3>Datos y diagnóstico</h3><p>Dónde guarda Paddock la configuración, los registros y los ports descargados, y herramientas de soporte.</p></div>
-          </div>
-          <div class="st-paths">
-            <div class="st-path"><span class="st-path-ico">${icon('settings')}</span><div class="st-path-text"><strong>Configuración</strong><span title="${esc(S.app.configPath)}">${esc(S.app.configPath)}</span></div><button class="icon-btn" title="Abrir carpeta de datos" data-action="open-path" data-which="data">${icon('folder')}</button></div>
-            <div class="st-path"><span class="st-path-ico">${icon('file')}</span><div class="st-path-text"><strong>Registros</strong><span title="${esc(S.app.logsDir)}">${esc(S.app.logsDir)}</span></div><button class="icon-btn" title="Abrir carpeta de registros" data-action="open-path" data-which="logs">${icon('folder')}</button></div>
-            <div class="st-path"><span class="st-path-ico">${icon('box')}</span><div class="st-path-text"><strong>Ports descargados</strong><span title="${esc(S.app.portsDir)}">${esc(S.app.portsDir)}</span></div><button class="icon-btn" title="Abrir carpeta de ports" data-action="open-path" data-which="ports">${icon('folder')}</button></div>
-          </div>
-          <div class="st-actions">
-            <button class="btn" data-action="export-report">${icon('file')} Exportar informe de diagnóstico</button>
-            <button class="btn" data-action="import-runners">${icon('download')} Importar ports del juego (runners.json)</button>
-            <button class="btn" data-action="export-config">${icon('save')} Exportar configuración</button>
-            <button class="btn" data-action="import-config">${icon('file')} Importar configuración…</button>
-          </div>
-          <p class="field-hint">El informe de diagnóstico reúne hardware, ports e historial con tus rutas personales ocultas; puedes adjuntarlo si pides ayuda. Exportar configuración guarda tus ajustes, ports e historial en un JSON que puedes importar en este o en otro PC.</p>
-        </section>
-
-        <section class="st-card st-danger-card" id="st-reset">
-          <div class="st-head">
-            <span class="st-ico">${icon('alert')}</span>
-            <div class="st-head-text"><h3>Restablecer Paddock</h3><p>Vuelve a la configuración de fábrica.</p></div>
-          </div>
-          <p class="st-danger-text">Borra la configuración, los ports añadidos y el historial. <strong>No borra tus ports descargados, tus partidas ni los archivos del juego.</strong></p>
-          <div class="st-actions">
-            <button class="btn danger" data-action="reset-app">${icon('refresh')} Restablecer Paddock…</button>
-          </div>
-        </section>
-
-        <section class="st-card st-span-2 st-about-card" id="st-about">
-          <div class="st-about">
-            <div class="brand-mark st-about-logo"><img src="../assets/icon.svg" width="48" height="48" alt=""></div>
-            <div>
-              <div class="st-about-title">Paddock para Windows <span class="badge">v${esc(S.app.version)}</span></div>
-              <p class="st-about-sub">Tu lanzador de ports para GTA VI · GPL-3.0-or-later</p>
-              <p class="st-about-text">Paddock organiza, instala, actualiza y lanza ports de GTA VI con tu copia legal del juego. No incluye ni descarga archivos del juego, claves ni binarios de terceros: cada port pertenece a su proyecto y tiene su propia licencia. Datos guardados en <code class="mono">${esc(S.app.dataDir)}</code>.</p>
+            <div class="st-block">
+              <div class="st-block-head">
+                <h4>Idioma</h4>
+                <p>Se aplica a toda la aplicación al instante.</p>
+              </div>
+              <div class="st-theme-grid">
+                <button type="button" class="st-theme-opt st-lang-opt ${s.language !== 'es' ? 'active' : ''}" data-action="set-language" data-language="en" aria-pressed="${s.language !== 'es' ? 'true' : 'false'}">
+                  <span class="st-lang-code" translate="no">EN</span>
+                  <span class="st-theme-text"><strong translate="no">English</strong><span>Interfaz en inglés (por defecto)</span></span>
+                  <span class="st-check">${icon('check')}</span>
+                </button>
+                <button type="button" class="st-theme-opt st-lang-opt ${s.language === 'es' ? 'active' : ''}" data-action="set-language" data-language="es" aria-pressed="${s.language === 'es' ? 'true' : 'false'}">
+                  <span class="st-lang-code" translate="no">ES</span>
+                  <span class="st-theme-text"><strong translate="no">Español</strong><span>Interfaz en español</span></span>
+                  <span class="st-check">${icon('check')}</span>
+                </button>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+
+          <section ${panelAttrs('launch')} aria-labelledby="st-tab-launch">
+            <div class="st-head">
+              <span class="st-ico">${icon('play')}</span>
+              <div class="st-head-text"><h3 id="st-tab-launch">Al lanzar el juego</h3><p>Qué hace la ventana de Paddock cuando empieza una partida.</p></div>
+            </div>
+            <div class="st-toggle-list">
+              ${toggle('minimizeOnLaunch', 'Minimizar Paddock al lanzar', 'La ventana se minimiza cuando el juego arranca. El juego queda en primer plano y puedes volver a Paddock desde la barra de tareas.', 'monitor')}
+              ${toggle('confirmLaunch', 'Confirmar antes de lanzar', 'Muestra la orden exacta que se va a ejecutar y pide confirmación antes de iniciar la partida.', 'shield')}
+              ${toggle('closeOnLaunch', 'Cerrar Paddock al lanzar', 'Cierra esta ventana cuando el juego arranca (el juego sigue funcionando). Útil si no quieres nada abierto detrás.', 'x')}
+            </div>
+          </section>
+
+          <section ${panelAttrs('updates')} aria-labelledby="st-tab-updates">
+            <div class="st-head">
+              <span class="st-ico">${icon('refresh')}</span>
+              <div class="st-head-text"><h3 id="st-tab-updates">Actualizaciones</h3><p>Paddock consulta GitHub para ver si tus ports instalados tienen versiones nuevas. Nunca descarga nada sin que pulses «Actualizar».</p></div>
+            </div>
+            <div class="st-toggle-list">
+              ${toggle('autoCheckUpdates', 'Buscar actualizaciones al iniciar', 'Al abrir Paddock se consulta en segundo plano si hay versiones nuevas de tus ports instalados. Se puede desactivar si prefieres hacerlo a mano.', 'refresh')}
+              <div class="st-toggle-row st-check-row">
+                <span class="st-toggle-ico">${icon('clock')}</span>
+                <div class="st-toggle-text"><strong>Última comprobación</strong><span>${updChecked ? esc(fmtDate(S.updates.checkedAt)) : 'Todavía no se han comprobado las versiones.'}</span></div>
+                <button type="button" class="btn sm" data-action="check-updates" ${updChecking ? 'disabled' : ''}>${icon('refresh')} ${updChecking ? 'Comprobando…' : 'Buscar ahora'}</button>
+              </div>
+            </div>
+          </section>
+
+          <section ${panelAttrs('data')} aria-labelledby="st-tab-data">
+            <div class="st-head">
+              <span class="st-ico">${icon('data')}</span>
+              <div class="st-head-text"><h3 id="st-tab-data">Datos y diagnóstico</h3><p>Dónde guarda Paddock la configuración, los registros y los ports descargados, y herramientas de soporte y copia de seguridad.</p></div>
+            </div>
+            <div class="st-block">
+              <div class="st-block-head">
+                <h4>Carpetas de Paddock</h4>
+                <p>Abre cualquiera de estas carpetas en el Explorador de Windows.</p>
+              </div>
+              <div class="st-paths">
+                ${pathRow('settings', 'Configuración de Paddock', S.app.configPath, 'data', 'Abrir carpeta de datos')}
+                ${pathRow('file', 'Registros', S.app.logsDir, 'logs', 'Abrir carpeta de registros')}
+                ${pathRow('box', 'Ports descargados', S.app.portsDir, 'ports', 'Abrir carpeta de ports')}
+              </div>
+            </div>
+            <div class="st-block">
+              <div class="st-block-head">
+                <h4>Herramientas y copia de seguridad</h4>
+                <p>Informes de soporte, ports del juego y copias de la configuración.</p>
+              </div>
+              <div class="st-tools">
+                ${toolRow('file', 'Informe de diagnóstico', 'Reúne hardware, ports e historial con tus rutas personales ocultas para compartirlo si pides ayuda.', 'export-report', 'Exportar informe')}
+                ${toolRow('box', 'Ports de runners.json', 'Importa los ports definidos en Data\\runners.json de tu juego que aún no estén en tu lista.', 'import-runners', 'Importar ports')}
+                ${toolRow('save', 'Copia de seguridad de la configuración', 'Guarda tus ajustes, ports e historial en un archivo JSON para restaurarlos en este u otro PC.', 'export-config', 'Exportar configuración')}
+                ${toolRow('download', 'Restaurar una configuración', 'Reemplaza tus ajustes, ports e historial por los del archivo elegido. No toca tus partidas ni ports descargados.', 'import-config', 'Importar configuración…')}
+              </div>
+            </div>
+          </section>
+
+          <section ${panelAttrs('about')} aria-labelledby="st-tab-about">
+            <div class="st-head">
+              <span class="st-ico">${icon('info')}</span>
+              <div class="st-head-text"><h3 id="st-tab-about">Acerca de Paddock</h3><p>Versión instalada, licencia y enlaces del proyecto.</p></div>
+            </div>
+            <div class="st-about">
+              <div class="brand-mark st-about-logo"><img src="../assets/icon.svg" width="56" height="56" alt=""></div>
+              <div>
+                <div class="st-about-title">Paddock <span class="badge">v${esc(S.app.version)}</span></div>
+                <p class="st-about-sub">Tu lanzador de ports para GTA VI · Windows x64 · GPL-3.0-or-later</p>
+                <p class="st-about-text">Paddock organiza, instala, actualiza y lanza ports de GTA VI con tu copia legal del juego. No incluye ni descarga archivos del juego, claves ni binarios de terceros: cada port pertenece a su proyecto y tiene su propia licencia.</p>
+              </div>
+            </div>
+            <div class="st-block">
+              <div class="st-paths">
+                ${pathRow('data', 'Carpeta de datos', S.app.dataDir, 'data', 'Abrir carpeta de datos')}
+              </div>
+            </div>
+            <div class="st-actions">
+              <button type="button" class="btn" data-action="open-repo" data-url="https://github.com/AismelMult/paddock">${icon('external')} Repositorio en GitHub</button>
+              <button type="button" class="btn" data-action="open-repo" data-url="https://github.com/AismelMult/paddock/releases/latest">${icon('download')} Última versión publicada</button>
+            </div>
+          </section>
+
+          <section ${panelAttrs('reset')} aria-labelledby="st-tab-reset">
+            <div class="st-head">
+              <span class="st-ico">${icon('alert')}</span>
+              <div class="st-head-text"><h3 id="st-tab-reset">Restablecer Paddock</h3><p>Vuelve a la configuración de fábrica de la aplicación.</p></div>
+            </div>
+            <div class="st-danger-box">
+              <div class="st-danger-col">
+                <h4>Se borra</h4>
+                <ul>
+                  <li>La configuración y las preferencias</li>
+                  <li>Los ports personalizados</li>
+                  <li>El historial de sesiones y el tiempo jugado</li>
+                </ul>
+              </div>
+              <div class="st-danger-col st-danger-keep">
+                <h4>Se conserva</h4>
+                <ul>
+                  <li>Tus ports descargados en disco</li>
+                  <li>Tus partidas y copias de seguridad</li>
+                  <li>Los archivos del juego</li>
+                </ul>
+              </div>
+            </div>
+            <div class="st-actions">
+              <button type="button" class="btn danger" data-action="reset-app">${icon('refresh')} Restablecer todo…</button>
+              <span class="field-hint">Se pedirá confirmación antes de borrar nada.</span>
+            </div>
+          </section>
+        </div>
       </div>
     </div>`;
 }
@@ -5632,6 +5749,9 @@ async function handleAction(action, el, event) {
       break;
     case 'reveal-path':
       try { await api('app:reveal', { target: el.dataset.path || '' }); } catch (err) { toast(err.message, 'err'); }
+      break;
+    case 'settings-section':
+      selectSettingsSection(el.dataset.section || 'game');
       break;
     case 'set-theme':
       try { await api('settings:save', { theme: el.dataset.theme }); } catch (err) { toast(err.message, 'err'); }
