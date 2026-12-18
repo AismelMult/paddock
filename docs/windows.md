@@ -1,6 +1,6 @@
 # Soporte para Windows
 
-Estado: **implementado (0.30.1).** Paddock funciona en Linux x86-64 (CLI + GUI
+Estado: **implementado (0.30.2).** Paddock funciona en Linux x86-64 (CLI + GUI
 GTK, Python) y **también** en Windows x64 mediante un launcher de escritorio
 nativo incluido en `windows/` (Electron + Node, sin Python ni GTK). Linux sigue
 siendo la plataforma principal del núcleo Python; la app de Windows es un
@@ -209,13 +209,13 @@ front-end completo que no lo sustituye.
   hardware (PowerShell/CIM, solo si la caché tiene más de 7 días) a los 2,5 s
   para no competir por CPU y disco con el arranque de Windows. El hardware se
   guarda en `config.json` y también se puede repetir con «Volver a analizar».
-- **Memoria y procesos**: Chromium arranca con `--in-process-gpu` (sin proceso
-  GPU dedicado, 3 procesos en total: principal, renderer y red),
-  `--disable-gpu-shader-disk-cache`, WebGL desactivado, sin servicios de fondo
-  (MediaRouter/Cast, sugerencias, autofill, traductor) y con
-  `--max-old-space-size=192 --max-semi-space-size=8` para acotar el heap V8.
-  En un arranque limpio baja de 4 a 3 procesos y alrededor de 90 MB de working
-  set; la memoria privada también queda contenida tras horas de uso.
+- **Memoria y procesos**: se mantienen `--disable-gpu-shader-disk-cache`, WebGL
+  desactivado, sin servicios de fondo (MediaRouter/Cast, sugerencias, autofill,
+  traductor) y `--max-old-space-size=192 --max-semi-space-size=8` para acotar el
+  heap V8. **No se usa `--in-process-gpu`**: en Windows dejaba la ventana en
+  blanco/gris aunque el renderer pintara (se veía en capturas internas pero no
+  en pantalla); por eso el arranque usa los 4 procesos normales (principal, GPU,
+  red y renderer).
 - La reconciliación de sesiones pendientes no lanza PowerShell de forma síncrona
   antes de abrir la ventana: si el PID guardado ya no existe (lo normal tras
   reiniciar el PC) se marca la sesión como interrumpida al instante.

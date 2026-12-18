@@ -6,6 +6,21 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.30.2] - 2026-12-18
+
+- **Ventana en blanco corregida (crítico)**: se elimina `--in-process-gpu`,
+  añadido en 0.30.0. En Windows el renderer cargaba y respondía, pero la
+  superficie de la ventana no se presentaba en pantalla: se veía una ventana
+  gris oscura vacía. Con la GPU en su proceso normal la interfaz vuelve a
+  mostrarse.
+- **Memoria**: se mantienen los ajustes seguros (sin caché de shaders en disco,
+  WebGL desactivado, sin servicios de fondo de Chromium y heap V8 acotado); el
+  arranque vuelve a usar los 4 procesos normales (principal, GPU, red y
+  renderer).
+- **Verificación**: 90 pruebas unitarias, E2E funcional y de idiomas en verde;
+  comprobación visual de la ventana real (no solo captura interna del renderer)
+  y ejecutable empaquetado probado.
+
 ## [0.30.1] - 2026-12-18
 
 - **Correcciones críticas**:
@@ -48,7 +63,8 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
     para no competir por CPU y disco con el inicio de Windows.
   - La GPU se ejecuta en el proceso principal (`in-process-gpu`), sin proceso
     GPU dedicado que cargar en frío, sin caché de shaders en disco y con WebGL
-    desactivado (la interfaz no lo usa).
+    desactivado (la interfaz no lo usa). *(Revertido en 0.30.2: en Windows
+    dejaba la ventana en blanco).*
 - **Menos memoria**:
   - Un proceso menos (principal, renderer y red): alrededor de 90 MB menos de
     working set en un arranque limpio y memoria privada contenida tras horas de

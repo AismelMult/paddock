@@ -26,11 +26,11 @@ const mods = require('./mods');
 const updates = require('./updates');
 const { fileExists, dirExists, nowIso, formatDuration } = require('./util');
 
-// Arranque ligero y menos memoria: la GPU se ejecuta en el proceso principal
-// (un proceso menos), sin caché de shaders en disco, sin servicios de fondo de
-// Chromium que la app no usa (Cast, sugerencias, autofill, traductor) y con el
-// heap V8 acotado. Deben aplicarse antes de app.whenReady().
-app.commandLine.appendSwitch('in-process-gpu');
+// Arranque ligero y menos memoria: sin caché de shaders en disco, sin
+// servicios de fondo de Chromium que la app no usa (Cast, sugerencias,
+// autofill, traductor) y con el heap V8 acotado. Deben aplicarse antes de
+// app.whenReady(). OJO: «in-process-gpu» NO se usa: en Windows deja la ventana
+// en blanco/gris (el renderer pinta, pero la superficie no se presenta).
 app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-features', 'MediaRouter,OptimizationHints,OptimizationHintsFetching,AutofillServerCommunication,InterestFeedContentSuggestions,HardwareMediaKeyHandling,Translate,BackForwardCache');
