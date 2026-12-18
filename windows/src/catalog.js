@@ -1897,7 +1897,9 @@ const CATALOG = [
   },
 ];
 
-const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((entry) => [entry.id, entry]));
+// Objeto sin prototipo: las búsquedas con ids arbitrarios (configuraciones
+// importadas o manipuladas) nunca deben resolver a Object.prototype/constructor.
+const CATALOG_BY_ID = Object.assign(Object.create(null), Object.fromEntries(CATALOG.map((entry) => [entry.id, entry])));
 
 const PALETTE = [
   ['#ff2d87', '#ff8a3d'],

@@ -40,6 +40,7 @@ const UI = {
   logSeq: 0,
   busy: new Set(),
   pendingStateRender: false,
+  earlyState: null,
   pc: { options: null, results: null, fg: null, fgResults: null, seq: 0, error: null, tab: 'overview', sim: 'fps' },
   portwatch: { source: 'all', vendor: 'all' },
   history: { filter: 'all' },
@@ -5094,6 +5095,7 @@ function editorPayload() {
     payload.keybinds = {
       keys: keybindCloneKeys(kb.keys),
       expectedDigest: kb.digest == null ? null : kb.digest,
+      expectedPath: kb.path || '',
     };
   }
   return payload;
@@ -7324,6 +7326,12 @@ API.onEvent((ev) => {
     return;
   }
   if (ev.type === 'state') {
+    if (!S) {
+      // El estado real puede llegar antes de que termine el primer getState:
+      // se guarda para que init() no lo pise con el estado optimista.
+      UI.earlyState = ev.state;
+      return;
+    }
     S = ev.state;
     if (isEditingInView()) {
       // No repintar mientras el usuario escribe (perdería el foco o lo tecleado).
@@ -7406,10 +7414,17 @@ async function init() {
     el.innerHTML = icon(el.dataset.icon);
   });
   try {
-    S = await api('app:getState');
+    const loaded = await api('app:getState');
+    S = UI.earlyState || loaded;
+    UI.earlyState = null;
   } catch (err) {
-    document.getElementById('view').innerHTML = `<div class="empty-state">${icon('alert')}<strong>No se pudo iniciar Paddock</strong><span>${esc(err.message)}</span></div>`;
-    return;
+    if (UI.earlyState) {
+      S = UI.earlyState;
+      UI.earlyState = null;
+    } else {
+      document.getElementById('view').innerHTML = `<div class="empty-state">${icon('alert')}<strong>No se pudo iniciar Paddock</strong><span>${esc(err.message)}</span></div>`;
+      return;
+    }
   }
   if (API.trace) API.trace('init.state_loaded');
   applyTheme();

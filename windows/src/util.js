@@ -120,8 +120,27 @@ function readJsonFile(file, fallback = null) {
 function writeJsonAtomic(file, data, { pretty = true } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(data, null, pretty ? 2 : 0)}\n`, 'utf8');
-  fs.renameSync(tmp, file);
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(data, null, pretty ? 2 : 0)}\n`, 'utf8');
+    let lastErr = null;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        fs.renameSync(tmp, file);
+        return;
+      } catch (err) {
+        lastErr = err;
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(err && err.code) || attempt === 3) break;
+        // En Windows el antivirus/indexador puede bloquear el rename un
+        // instante; se reintenta brevemente en vez de perder el guardado.
+        const until = Date.now() + 25 * (attempt + 1);
+        while (Date.now() < until) { /* espera breve */ }
+      }
+    }
+    throw lastErr;
+  } catch (err) {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* ignorar */ }
+    throw err;
+  }
 }
 
 function formatDuration(totalSeconds) {

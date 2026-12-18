@@ -80,7 +80,7 @@ function normalizePlaytime(value, history) {
   const out = {};
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     for (const [portId, raw] of Object.entries(value)) {
-      if (!portId || !raw || typeof raw !== 'object') continue;
+      if (!portId || DANGEROUS_KEYS.has(portId) || !raw || typeof raw !== 'object') continue;
       const seconds = Math.max(0, Math.round(Number(raw.seconds) || 0));
       const sessions = Math.max(0, Math.round(Number(raw.sessions) || 0));
       const lastPlayedAt = raw.lastPlayedAt && Number.isFinite(Date.parse(raw.lastPlayedAt)) ? String(raw.lastPlayedAt) : null;
@@ -91,6 +91,7 @@ function normalizePlaytime(value, history) {
   for (const h of (Array.isArray(history) ? history : [])) {
     if (!h || !h.portId || h.status === 'running') continue;
     const key = String(h.portId);
+    if (DANGEROUS_KEYS.has(key)) continue;
     const cur = out[key] || (out[key] = { seconds: 0, sessions: 0, lastPlayedAt: null });
     cur.seconds += Math.max(0, Math.round(Number(h.durationSec) || 0));
     cur.sessions += 1;
@@ -105,11 +106,28 @@ function normalizeEnv(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
   for (const [key, val] of Object.entries(value)) {
     const name = String(key).trim();
-    if (!name) continue;
+    if (!name || DANGEROUS_KEYS.has(name)) continue;
+    // Un nombre con «=» o NUL rompe el bloque de entorno de CreateProcess.
+    if (/[\u0000=]/.test(name)) continue;
     out[name] = val == null ? '' : String(val);
   }
   return out;
 }
+
+const SAFE_PORT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const RESERVED_PORT_IDS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Id seguro para usar como clave JSON y como nombre de carpeta/archivo
+ * (logs, copias de partidas, estado de mods). Evita rutas con «..», barras o
+ * claves que contaminan prototipos.
+ */
+function isValidPortId(value) {
+  if (typeof value !== 'string') return false;
+  return SAFE_PORT_ID_RE.test(value) && !RESERVED_PORT_IDS.has(value);
+}
+
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** Campos que normaliza `normalizePort`; el resto se conserva tal cual de `raw`. */
 const NORMALIZED_PORT_KEYS = new Set([
@@ -127,7 +145,7 @@ function plainObject(value) {
 function normalizePort(raw, existing = null) {
   if (!plainObject(raw)) return null;
   const id = String(raw.id || '').trim() || (existing && existing.id);
-  if (!id) return null;
+  if (!isValidPortId(id)) return null;
   const catalogEntry = CATALOG_BY_ID[id] || (raw.catalogId && CATALOG_BY_ID[raw.catalogId]) || null;
   const base = existing ? deepClone(existing) : (catalogEntry ? defaultPort(catalogEntry.id) : null);
   const source = raw.source || (base && base.source) || (catalogEntry ? 'builtin' : 'custom');
@@ -374,7 +392,7 @@ function uniquePortId(cfg, baseName) {
   const base = slugify(baseName);
   let id = base;
   let n = 2;
-  while (existing.has(id) || CATALOG_BY_ID[id]) {
+  while (existing.has(id) || CATALOG_BY_ID[id] || !isValidPortId(id)) {
     id = `${base}-${n}`;
     n += 1;
   }
@@ -395,6 +413,7 @@ module.exports = {
   normalizePort,
   normalizeEnv,
   normalizePlaytime,
+  isValidPortId,
   isExeThere,
   portForStorage,
   configForStorage,

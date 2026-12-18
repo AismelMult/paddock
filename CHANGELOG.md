@@ -6,6 +6,34 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.30.1] - 2026-12-18
+
+- **Correcciones críticas**:
+  - **Partidas**: `locateSavesRoot` ya no devuelve una carpeta padre entera
+    (como la del juego) cuando encuentra partidas en profundidad, sino la
+    subcarpeta `saves` real; importar desde una carpeta así ya no copiaba todo
+    su contenido. Se rechaza un `saveDir` que apunte a un archivo existente.
+  - **Configuración**: los ids de port se validan (sin `..`, barras ni claves
+    reservadas) antes de usarse en rutas de logs, copias o estado de mods; se
+    ignoran claves peligrosas en `playtime` y en la caché de actualizaciones y
+    el catálogo usa un mapa sin prototipo. `uniquePortId` y `runners.json`
+    tampoco generan ids reservados.
+  - **Controles**: cambiar la carpeta/ejecutable de un port y sus teclas en la
+    misma edición ya no falla por el digest del `bindings.ini` anterior; si la
+    carpeta del ejecutable es de solo lectura se usa el `bindings.ini` de la
+    carpeta de datos.
+  - **Arranque**: los botones de ventana (minimizar/maximizar/cerrar) no
+    esperan al arranque en segundo plano; el estado optimista no lee
+    `CHANGELOG.md` del disco; el primer evento de estado no se pierde si llega
+    antes que `app:getState`.
+  - **Estabilidad**: guardado atómico de JSON con reintentos breves ante
+    bloqueos de Windows/antivirus; variables de entorno con `=` o NUL se
+    rechazan/descartan; importar configuración o restablecer Paddock espera a
+    instalaciones/mods en curso y revierte la configuración en memoria si falla
+    el guardado.
+- **Pruebas**: 90 pruebas unitarias, E2E funcional y E2E de idiomas en verde;
+  ejecutable empaquetado probado y medido.
+
 ## [0.30.0] - 2026-12-18
 
 - **Arranque mucho más rápido tras encender el PC**:

@@ -594,12 +594,23 @@ function resolveBindingsPath({ port, game, ctx }) {
     }
   }
   // 2) Por defecto: junto al ejecutable; si no se puede escribir allí, VODKA
-  //    puede haber creado bindings.ini en la carpeta de datos.
+  //    puede haber creado bindings.ini en la carpeta de datos. Si todavía no
+  //    existe ninguno y la carpeta del ejecutable es de solo lectura (p. ej.
+  //    Program Files), se elige la carpeta de datos para poder guardar.
   const inGame = path.join(info.exeDir, FILE);
   const inData = dataDir ? path.join(dataDir, FILE) : '';
   let target = inGame;
-  if (isDir(inGame) && inData) target = inData;
-  else if (!fs.existsSync(inGame) && inData && isFile(inData)) target = inData;
+  if (isDir(inGame) && inData) {
+    target = inData;
+  } else if (!fs.existsSync(inGame) && inData) {
+    if (isFile(inData)) {
+      target = inData;
+    } else {
+      let writable = true;
+      try { fs.accessSync(info.exeDir, fs.constants.W_OK); } catch { writable = false; }
+      if (!writable) target = inData;
+    }
+  }
   return { supported: true, installed: true, path: path.resolve(target), exists: fs.existsSync(target), explicit: false };
 }
 
@@ -690,7 +701,16 @@ function writeForPort({ port, payload, game, ctx }) {
   const exists = fs.existsSync(target);
   const digest = exists ? sha256(raw) : null;
   const expected = payload && Object.prototype.hasOwnProperty.call(payload, 'expectedDigest') ? payload.expectedDigest : undefined;
-  if (expected !== undefined) {
+  // Si el usuario cambia la carpeta/ejecutable del port en la misma edición,
+  // el bindings.ini que se leyó al abrir el editor estaba en otra ruta: su
+  // digest no debe impedir guardar los controles en la ubicación nueva.
+  const normPath = (value) => {
+    const resolved = path.resolve(String(value || ''));
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  };
+  const expectedPath = payload && typeof payload.expectedPath === 'string' ? payload.expectedPath : '';
+  const locationChanged = Boolean(expectedPath) && normPath(expectedPath) !== normPath(target);
+  if (expected !== undefined && !locationChanged) {
     if ((exists ? digest : null) !== (expected == null ? null : String(expected))) {
       throw new Error('bindings.ini ha cambiado fuera de Paddock desde que abriste el editor. Vuelve a abrir la configuración del port para cargar los controles actuales.');
     }

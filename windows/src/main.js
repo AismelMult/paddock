@@ -260,6 +260,7 @@ function stats() {
   let totalSeconds = 0;
   let totalSessions = 0;
   for (const [portId, raw] of Object.entries(cfg.playtime || {})) {
+    if (!portId || portId === '__proto__' || portId === 'constructor' || portId === 'prototype') continue;
     if (!raw || typeof raw !== 'object') continue;
     const entry = {
       seconds: Math.max(0, Math.round(Number(raw.seconds) || 0)),
@@ -340,7 +341,10 @@ function getState({ quick = false } = {}) {
   const ports = cfg.ports.map((p) => {
     const pub = publicPort(p, detections[p.id], { skipFs: quick });
     const entry = catalogEntryForPort(p);
-    pub.update = updates.publicUpdate(p, entry, updateEntries[p.id] || null, { installed: pub.installed });
+    pub.update = updates.publicUpdate(p, entry, updateEntries[p.id] || null, {
+      installed: pub.installed,
+      skipDisk: quick,
+    });
     return pub;
   });
   const hw = cfg.hardware && cfg.hardware.detected ? cfg.hardware : null;
@@ -421,7 +425,13 @@ function pushState() {
   statePushTimer = setTimeout(() => {
     statePushTimer = null;
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.webContents.send('paddock:event', { type: 'state', state: getState() });
+    try {
+      mainWindow.webContents.send('paddock:event', { type: 'state', state: getState() });
+    } catch (err) {
+      // Un estado puntual inválido (p. ej. hardware importado corrupto) nunca
+      // debe tumbar el proceso principal.
+      trace('pushState.error', (err && err.message) || String(err));
+    }
   }, 16);
 }
 
@@ -728,6 +738,7 @@ function savePort(payload) {
       build: null,
       presets: [],
     }, null);
+    if (!port) throw new Error('No se pudo crear el port: datos no válidos.');
     cfg.ports.push(port);
   }
   const result = detect.detectPort(port, c);
@@ -827,9 +838,16 @@ function saveGame(patch) {
   if (patch.exe != null) next.exe = String(patch.exe).trim();
   if (patch.extraArgs != null) next.extraArgs = String(patch.extraArgs);
   if (patch.env != null) {
-    for (const key of Object.keys(patch.env)) {
-      if (String(key).trim() && /\s/.test(String(key).trim())) {
-        throw new Error(`Nombre de variable de entorno inválido: ${key}`);
+    for (const [rawKey, rawVal] of Object.entries(patch.env)) {
+      const key = String(rawKey).trim();
+      if (!key) {
+        if (String(rawVal == null ? '' : rawVal).trim() !== '') {
+          throw new Error('Hay una variable de entorno con valor pero sin nombre.');
+        }
+        continue;
+      }
+      if (/[\s\u0000=]/.test(key) || ['__proto__', 'constructor', 'prototype'].includes(key)) {
+        throw new Error(`Nombre de variable de entorno inválido: ${rawKey}`);
       }
     }
     next.env = configModule.normalizeEnv(patch.env);
@@ -1654,6 +1672,12 @@ function registerIpc() {
     if (manager && manager.getActive()) {
       throw new Error('Detén la partida en curso antes de importar una configuración.');
     }
+    if (installing.size) {
+      throw new Error('Espera a que termine la instalación o actualización en curso antes de importar una configuración.');
+    }
+    if (modsBusyPorts.size) {
+      throw new Error('Espera a que termine la operación de mods en curso antes de importar una configuración.');
+    }
     const res = await dialog.showOpenDialog(mainWindow, {
       title: uiText('Importar configuración de Paddock', 'Import Paddock configuration'),
       filters: [{ name: uiText('Configuración de Paddock (JSON)', 'Paddock configuration (JSON)'), extensions: ['json'] }],
@@ -1673,12 +1697,21 @@ function registerIpc() {
       || (!Array.isArray(raw.ports) && (!raw.settings || typeof raw.settings !== 'object'))) {
       throw new Error('El archivo no parece una configuración de Paddock.');
     }
+    const prevCfg = cfg;
+    const prevBridge = activeLarpBridge;
     cfg = configModule.normalizeConfig(raw);
     activeLarpBridge = null;
-    const c = ctx();
-    detect.detectGame(cfg);
-    detect.detectAllPorts(cfg, c);
-    save();
+    try {
+      const c = ctx();
+      detect.detectGame(cfg);
+      detect.detectAllPorts(cfg, c);
+      save();
+    } catch (err) {
+      // Si falla la detección/escritura no dejamos la app con una config a medias.
+      cfg = prevCfg;
+      activeLarpBridge = prevBridge;
+      throw err;
+    }
     pushState();
     return { ok: true, canceled: false, ports: cfg.ports.length, activePortId: cfg.activePortId };
   });
@@ -1705,6 +1738,12 @@ function registerIpc() {
   handle('app:reset', async () => {
     if (manager && manager.getActive()) {
       throw new Error('Detén la partida en curso antes de restablecer Paddock.');
+    }
+    if (installing.size) {
+      throw new Error('Espera a que termine la instalación o actualización en curso antes de restablecer Paddock.');
+    }
+    if (modsBusyPorts.size) {
+      throw new Error('Espera a que termine la operación de mods en curso antes de restablecer Paddock.');
     }
     activeLarpBridge = null;
     cfg = configModule.resetConfig();
@@ -1843,23 +1882,25 @@ function registerIpc() {
   });
 
   // Controles de la ventana sin marco (Windows) ---------------------------------
+  // No esperan al arranque en segundo plano: cerrar/minimizar debe responder
+  // siempre, incluso si la detección inicial tarda (disco lento/red).
   handle('window:minimize', () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
     return { ok: true };
-  });
+  }, { waitStartup: false });
   handle('window:toggle-maximize', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, maximized: false };
     if (mainWindow.isMaximized()) mainWindow.unmaximize();
     else mainWindow.maximize();
     return { ok: true, maximized: mainWindow.isMaximized() };
-  });
+  }, { waitStartup: false });
   handle('window:close', () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
     return { ok: true };
-  });
+  }, { waitStartup: false });
   handle('window:is-maximized', () => ({
     maximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
-  }));
+  }), { waitStartup: false });
 
   // (La barra de título superpuesta de Windows ya no se usa: la ventana es sin
   // marco y los controles son propios; ver window:* arriba).

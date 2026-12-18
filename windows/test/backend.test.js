@@ -3582,3 +3582,83 @@ test('i18n: diccionario y plantillas de la interfaz en inglés', () => {
   assert.equal(tr('Estabilidad: 0,3 fallos por hora.'), 'Stability: 0.3 crashes per hour.');
   assert.ok(TPL.some(([re]) => re.test('64 ajustes · 8 modificados')), 'plantilla de ajustes modificados');
 });
+
+test('config: ids de port no seguros y claves peligrosas se descartan', () => {
+  const cfg = configModule.normalizeConfig({
+    ports: [
+      { id: '../../evil', name: 'Evil', source: 'custom' },
+      { id: '__proto__', name: 'Proto' },
+      { id: 'constructor', name: 'Ctor' },
+      { id: 'seguro-1', name: 'Seguro', source: 'custom' },
+    ],
+    playtime: { '__proto__': { seconds: 5, sessions: 1 }, vodka: { seconds: 12, sessions: 2 } },
+  });
+  assert.ok(!cfg.ports.some((p) => p.id === '../../evil' || p.id === '__proto__' || p.id === 'constructor'));
+  assert.ok(cfg.ports.some((p) => p.id === 'seguro-1'));
+  assert.equal(cfg.playtime.vodka.seconds, 12);
+  assert.equal(Object.getPrototypeOf(cfg.playtime), Object.prototype);
+  assert.equal(configModule.uniquePortId({ ports: [] }, 'Constructor'), 'constructor-2');
+});
+
+test('saves: no confunde la raiz elegida con la carpeta de partidas y rechaza saveDir sobre un archivo', () => {
+  const saves = require('../src/saves');
+  const root = tempDir('saves-root-');
+  const nested = path.join(root, 'game', 'data', 'saves');
+  touch(path.join(nested, 'g', 'SARC0000~a', 'v1', '0'));
+  const found = saves.locateSavesRoot(root);
+  assert.ok(found);
+  assert.equal(found.savesRoot, nested);
+  const file = path.join(root, 'archivo.txt');
+  fs.writeFileSync(file, 'no tocar');
+  const cfg = { game: { folder: '', exe: '' }, ports: [{ id: 'p1', name: 'P1', source: 'custom', folder: root, exe: 'x', saveDir: file }] };
+  assert.throws(
+    () => saves.importSaves({ cfg, ctx: { dataDir: path.join(root, 'data-paddock'), portsDir: root, localAppData: root }, portId: 'p1', sourcePath: nested }),
+    /archivo existente/,
+  );
+  assert.equal(fs.readFileSync(file, 'utf8'), 'no tocar');
+});
+
+test('keybinds: cambiar la carpeta del port permite guardar controles sin chocar con el digest anterior', () => {
+  const kb = require('../src/keybinds');
+  const root = tempDir('kb-move-');
+  const oldDir = path.join(root, 'viejo');
+  const newDir = path.join(root, 'nuevo');
+  touch(path.join(oldDir, 'vodka.exe'));
+  touch(path.join(newDir, 'vodka.exe'));
+  const game = { exe: path.join(root, 'game', 'game_scarlett_master.exe') };
+  const ctx = { portsDir: root };
+  const portOld = { id: 'vodka', catalogId: 'vodka', name: 'VODKA', folder: oldDir, exe: 'vodka.exe', env: {} };
+  const first = kb.infoForPort({ port: portOld, game, ctx });
+  kb.writeForPort({ port: portOld, game, ctx, payload: { expectedDigest: null, expectedPath: first.path, keys: { A: ['P'] } } });
+  const oldMeta = kb.infoForPort({ port: portOld, game, ctx });
+  const portNew = { ...portOld, folder: newDir };
+  const moved = kb.writeForPort({
+    port: portNew, game, ctx,
+    payload: { expectedDigest: oldMeta.digest, expectedPath: oldMeta.path, keys: { A: ['Q'] } },
+  });
+  assert.equal(moved.ok, true);
+  assert.equal(moved.path, path.join(newDir, 'bindings.ini'));
+  assert.ok(fs.readFileSync(moved.path, 'utf8').includes('A = Q'));
+  const newMeta = kb.infoForPort({ port: portNew, game, ctx });
+  fs.writeFileSync(newMeta.path, fs.readFileSync(newMeta.path, 'utf8').replace('A = Q', 'A = R'));
+  assert.throws(() => kb.writeForPort({
+    port: portNew, game, ctx,
+    payload: { expectedDigest: newMeta.digest, expectedPath: newMeta.path, keys: { A: ['Z'] } },
+  }), /ha cambiado fuera de Paddock/);
+});
+
+test('updates: el estado optimista no lee el CHANGELOG y la cache ignora claves peligrosas', () => {
+  const updates = require('../src/updates');
+  const dir = tempDir('upd-skip-');
+  const folder = path.join(dir, 'port');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, 'CHANGELOG.md'), '## 1.2.3\n');
+  const port = { id: 'p', folder, installedVersion: '' };
+  assert.equal(updates.detectVersion(port).version, '1.2.3');
+  assert.equal(updates.detectVersion(port, { local: false }).version, null);
+  assert.equal(updates.publicUpdate(port, null, null, { installed: true, skipDisk: true }).currentVersion, null);
+  fs.writeFileSync(path.join(dir, 'updates-cache.json'), JSON.stringify({ entries: { '__proto__': { latestVersion: '9.9.9' }, p: { latestVersion: '1.0.0' } } }));
+  const cache = updates.loadCache(dir);
+  assert.deepEqual(Object.keys(cache.entries), ['p']);
+  assert.equal(({}).latestVersion, undefined);
+});

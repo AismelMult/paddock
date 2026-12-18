@@ -124,15 +124,16 @@ function readLocalVersion(folder) {
 }
 
 /** Versión instalada detectada (carpeta del port) o registrada al instalar. */
-function detectVersion(port) {
+function detectVersion(port, { local = true } = {}) {
   if (!port) return { version: null, source: null };
   // La versión registrada al instalar/actualizar con Paddock tiene prioridad:
   // el CHANGELOG.md local puede ir por detrás (o por delante) del tag real y
   // provocar actualizaciones fantasma o nunca detectadas.
   const stored = cleanTag(port.installedVersion || '');
   if (stored) return { version: stored, source: 'registro' };
-  const local = readLocalVersion(port.folder);
-  if (local) return { version: local, source: 'local' };
+  if (!local) return { version: null, source: null };
+  const localVersion = readLocalVersion(port.folder);
+  if (localVersion) return { version: localVersion, source: 'local' };
   return { version: null, source: null };
 }
 
@@ -186,7 +187,8 @@ function loadCache(dataDir) {
   if (!doc || typeof doc !== 'object' || !doc.entries || typeof doc.entries !== 'object') return defaultCache();
   const entries = {};
   for (const [portId, entry] of Object.entries(doc.entries)) {
-    if (entry && typeof entry === 'object') entries[portId] = entry;
+    if (!portId || portId === '__proto__' || portId === 'constructor' || portId === 'prototype') continue;
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) entries[portId] = entry;
   }
   return {
     version: CACHE_VERSION,
@@ -412,7 +414,7 @@ function markInstalled(cache, portId, version, releaseInfo = {}) {
  * Datos públicos de actualización de un port (sin las notas, que se piden
  * aparte al abrir el modal para no engordar `app:getState`).
  */
-function publicUpdate(port, entry, cached = null, { installed = true } = {}) {
+function publicUpdate(port, entry, cached = null, { installed = true, skipDisk = false } = {}) {
   const repo = githubSlug(entry);
   const auto = canAutoUpdate(entry);
   const base = {
@@ -435,7 +437,7 @@ function publicUpdate(port, entry, cached = null, { installed = true } = {}) {
     notesAvailable: false,
   };
   if (!installed || !port) return base;
-  const det = detectVersion(port);
+  const det = detectVersion(port, { local: !skipDisk });
   const out = {
     ...base,
     currentVersion: det.version || null,

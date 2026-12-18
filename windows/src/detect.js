@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const { CATALOG_BY_ID, paletteFor } = require('./catalog');
 const { expandVars, fileExists, dirExists, slugify } = require('./util');
-const { portsDir: defaultPortsDir } = require('./config');
+const { portsDir: defaultPortsDir, isValidPortId } = require('./config');
 
 const LAUNCHER_HINTS = ['launcher', 'redist', 'setup', 'unins', 'vcredist', 'dxsetup', 'crash'];
 
@@ -355,13 +355,13 @@ function runnerToPort(runner, cfg) {
   let id = idBase;
   let n = 2;
   const taken = new Set(cfg.ports.map((p) => p.id));
-  if (CATALOG_BY_ID[id] || taken.has(id)) {
+  if (CATALOG_BY_ID[id] || taken.has(id) || !isValidPortId(id)) {
     // No pisar un port existente (los del catálogo ya están modelados a mano).
-    return null;
-  }
-  while (taken.has(id)) {
-    id = `${idBase}-${n}`;
-    n += 1;
+    if (CATALOG_BY_ID[id] || taken.has(id)) return null;
+    while (taken.has(id) || !isValidPortId(id)) {
+      id = `${idBase}-${n}`;
+      n += 1;
+    }
   }
   const name = String(runner.name || id).trim();
   let args = String(runner.launchArgs || '').trim();

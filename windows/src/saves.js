@@ -178,15 +178,34 @@ function locateSavesRoot(folder) {
     path.join(root, 'data', PROFILE_ID, 'saves'),
     root,
   ];
+  const rootHasDirectSaves = (dir) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+    return entries.some((entry) => entry.isDirectory() && (
+      SLOT_RE.test(entry.name) || VODKA_CONTAINER_RE.test(entry.name)
+      || entry.name === PROFILE_ID || entry.name === VODKA_PROFILE
+    ));
+  };
   for (const dir of direct) {
     if (!dirExists(dir)) continue;
-    const info = inspectSaves(dir);
     const base = path.basename(dir).toLowerCase();
+    if (dir === root) {
+      // La propia raíz elegida solo es una carpeta de partidas si su nombre es
+      // «saves» o si contiene directamente la estructura de partidas. Antes se
+      // aceptaba cualquier carpeta con un SARC en profundidad (p. ej. la carpeta
+      // del juego entera) y al importar se copiaba todo su contenido.
+      if (base === 'saves') {
+        const info = inspectSaves(root);
+        if (info.files > 0) return { savesRoot: root, ...info };
+      } else if (rootHasDirectSaves(root)) {
+        const info = inspectSaves(root);
+        if (info.slots > 0) return { savesRoot: root, ...info };
+      }
+      continue;
+    }
+    const info = inspectSaves(dir);
     if (info.slots > 0 || (base === 'saves' && info.files > 0)) {
       return { savesRoot: path.resolve(dir), ...info };
-    }
-    if (dir === root && info.files > 0 && String(root).toLowerCase().endsWith('saves')) {
-      return { savesRoot: root, ...info };
     }
   }
   // Búsqueda en profundidad: preferir carpetas llamadas «saves» con más contenido.
@@ -595,6 +614,11 @@ function assertSafeSavesTarget(port, loc, cfg, ctx) {
   if (path.dirname(resolved) === resolved) {
     throw new Error('La carpeta de partidas no puede ser la raíz de una unidad.');
   }
+  let existingStat = null;
+  try { existingStat = fs.statSync(resolved); } catch { /* no existe todavía */ }
+  if (existingStat && !existingStat.isDirectory()) {
+    throw new Error(`La carpeta de partidas de ${port.name} apunta a un archivo existente, no a una carpeta: ${resolved}`);
+  }
   const protectedDirs = [
     os.homedir(),
     ctx && ctx.dataDir,
@@ -977,15 +1001,30 @@ async function locateSavesRootAsync(folder) {
     path.join(root, 'data', PROFILE_ID, 'saves'),
     root,
   ];
+  const rootHasDirectSavesAsync = async (dir) => {
+    let entries;
+    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return false; }
+    return entries.some((entry) => entry.isDirectory() && (
+      SLOT_RE.test(entry.name) || VODKA_CONTAINER_RE.test(entry.name)
+      || entry.name === PROFILE_ID || entry.name === VODKA_PROFILE
+    ));
+  };
   for (const dir of direct) {
     if (!(await dirExistsAsync(dir))) continue;
-    const info = await inspectSavesAsync(dir);
     const base = path.basename(dir).toLowerCase();
+    if (dir === root) {
+      if (base === 'saves') {
+        const info = await inspectSavesAsync(root);
+        if (info.files > 0) return { savesRoot: root, ...info };
+      } else if (await rootHasDirectSavesAsync(root)) {
+        const info = await inspectSavesAsync(root);
+        if (info.slots > 0) return { savesRoot: root, ...info };
+      }
+      continue;
+    }
+    const info = await inspectSavesAsync(dir);
     if (info.slots > 0 || (base === 'saves' && info.files > 0)) {
       return { savesRoot: path.resolve(dir), ...info };
-    }
-    if (dir === root && info.files > 0 && String(root).toLowerCase().endsWith('saves')) {
-      return { savesRoot: root, ...info };
     }
   }
   let best = null;
