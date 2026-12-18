@@ -590,6 +590,65 @@ async function main() {
     const xclPreview = await evaluate('api("launch:preview", { portId: "xcl", port: { id: "xcl", consoleMode: "env", consoleEnv: "XCL_DEVICE_TYPE", folder: ' + JSON.stringify(ecoDir) + ', exe: ' + JSON.stringify(NODE_EXE) + ', args: \'run "{gameDir}"\' }, console: "series-x" })');
     assert(xclPreview.envOverrides.some((e) => e.name === 'XCL_DEVICE_TYPE' && e.value === 'series-x'), 'XCL recibe XCL_DEVICE_TYPE=series-x');
 
+    console.log('9d2) Controles del port: bindings.ini existente, varias teclas y guardado');
+    const kbFile = path.join(dataDir, 'bindings-e2e.ini');
+    fs.writeFileSync(kbFile, '# modificado desde VODKA\nEnabled = 1\nSensitivity = 0.2\nA = Shift, Enter, Z\nFocus = CapsLock, Mouse4\nHeadlights = J\nHorn = N\n', 'utf8');
+    await evaluate(`(async () => {
+      const p = portById("vodka");
+      await api("ports:save", { id: "vodka", name: p.name, env: { ...p.env, LARP_MNK_BINDINGS: ${JSON.stringify(kbFile)} } });
+      S = await api("app:getState");
+      await openPortEditor("vodka");
+      document.querySelector('[data-ed-action="tab"][data-tab="controls"]').click();
+    })()`);
+    await waitFor('Boolean(document.querySelector(\'.kb-row[data-kb-action="A"]\'))', 'pestaña Controles de VODKA');
+    const kbUi = JSON.parse(await evaluate(`JSON.stringify({
+      nav: [...document.querySelectorAll('.ed-nav-item')].map((b) => b.dataset.tab),
+      active: (document.querySelector('.ed-nav-item.active') || {}).dataset.tab || '',
+      title: (document.getElementById('ed-pane-title') || {}).textContent || '',
+      groups: document.querySelectorAll('.kb-group').length,
+      rows: document.querySelectorAll('.kb-row').length,
+      path: (document.querySelector('.kb-filebar-path code') || {}).textContent || '',
+      a: [...document.querySelectorAll('.kb-row[data-kb-action="A"] .kb-key kbd')].map((k) => k.textContent),
+      headlights: [...document.querySelectorAll('.kb-row[data-kb-action="Headlights"] .kb-key kbd')].map((k) => k.textContent),
+      rawA: UI.editor.keybinds.keys.A,
+      rawH: UI.editor.keybinds.keys.Headlights,
+    })`));
+    assert(kbUi.nav.includes('controls') && kbUi.active === 'controls' && /Controles/.test(kbUi.title) && kbUi.groups === 4 && kbUi.rows === 39 && kbUi.path === kbFile, `Controles muestra 4 grupos y 39 acciones leyendo ${kbUi.path}`);
+    assert(JSON.stringify(kbUi.rawA) === JSON.stringify(['Shift', 'Enter', 'Z']) && JSON.stringify(kbUi.rawH) === JSON.stringify(['J']) && kbUi.a.length === 3 && /J/.test(kbUi.headlights[0]), `los binds modificados en VODKA se cargan (A: ${kbUi.a.join(', ')}; faros: ${kbUi.headlights.join(', ')})`);
+    await evaluate('setEditorTab("controls"); document.querySelector(\'.kb-row[data-kb-action="A"] [data-ed-action="kb-capture"]\').click()');
+    await sleep(200);
+    await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "p", code: "KeyP", bubbles: true, cancelable: true }))');
+    await waitFor('UI.editor.keybinds.keys.A.includes("P")', 'tecla P añadida a A');
+    await evaluate('document.querySelector(\'.kb-row[data-kb-action="Headlights"] [data-ed-action="kb-capture"]\').click()');
+    await sleep(150);
+    await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", bubbles: true, cancelable: true }))');
+    await waitFor('UI.editor.keybinds.keys.Headlights.length === 1 && UI.editor.keybinds.keys.Headlights[0] === "K"', 'Headlights sustituida por K');
+    const singleUi = JSON.parse(await evaluate(`JSON.stringify({
+      addLabel: (document.querySelector('.kb-row[data-kb-action="Headlights"] .kb-add') || {}).textContent || '',
+      singleTags: document.querySelectorAll('.kb-single').length,
+    })`));
+    assert(singleUi.singleTags === 11 && /Cambiar/.test(singleUi.addLabel), 'las acciones de una sola tecla se marcan y ofrecen Cambiar');
+    await evaluate('document.getElementById("ed-save").click()');
+    await waitFor('UI.modal === null', 'editor guardado con los controles');
+    await sleep(300);
+    const savedIni = fs.readFileSync(kbFile, 'utf8');
+    assert(/^A = Shift, Enter, Z, P$/m.test(savedIni) && /^Headlights = K$/m.test(savedIni) && /^Sensitivity = 0.2$/m.test(savedIni), 'bindings.ini guarda varias teclas para A, sustituye Headlights y conserva el resto de ajustes');
+    await evaluate(`(async () => { await openPortEditor("vodka"); document.querySelector('[data-ed-action="tab"][data-tab="controls"]').click(); })()`);
+    await waitFor('Boolean(document.querySelector(\'.kb-row[data-kb-action="A"]\'))', 'Controles reabiertos');
+    const reopenedKb = JSON.parse(await evaluate(`JSON.stringify({
+      a: [...document.querySelectorAll('.kb-row[data-kb-action="A"] .kb-key kbd')].map((k) => k.textContent),
+      h: [...document.querySelectorAll('.kb-row[data-kb-action="Headlights"] .kb-key kbd')].map((k) => k.textContent),
+    })`));
+    assert(reopenedKb.a.length === 4 && /P/.test(reopenedKb.a[3]) && /K/.test(reopenedKb.h[0]), 'al reabrir se ven las teclas guardadas');
+    await evaluate('closeModal()');
+    await evaluate(`(async () => {
+      const p = portById("vodka");
+      const env = { ...p.env };
+      delete env.LARP_MNK_BINDINGS;
+      await api("ports:save", { id: "vodka", name: p.name, env });
+      S = await api("app:getState");
+    })()`);
+
     console.log('9e) Partidas: importar la partida de un port a otro con copia automática y restaurar');
     const ecoSaves = path.join(ecoDir, 'data', '7952987A', 'saves');
     fs.mkdirSync(path.join(ecoSaves, '0009000000000001', 'default', 'SARC0001~abc', 'v1'), { recursive: true });

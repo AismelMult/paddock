@@ -106,6 +106,7 @@ const ICONS = {
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.6c1.6.7 2.7 2.4 3 4.9"/>',
   gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4.2-5.6"/><circle cx="12" cy="17" r="1.2"/>',
   image: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/>',
+  keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2.2"/><path d="M6.5 9.5h1M10 9.5h1M13.5 9.5h1M17 9.5h1M7.5 12.8h9M6.5 15.8h11"/>',
 };
 
 function icon(name, cls = '') {
@@ -3943,8 +3944,196 @@ const EDITOR_TABS = [
   { id: 'launch', label: 'Lanzamiento', icon: 'play', hint: 'Carpeta, ejecutable, argumentos y perfil' },
   { id: 'options', label: 'Opciones del port', icon: 'settings', hint: 'Ajustes propios y presets recomendados' },
   { id: 'env', label: 'Variables de entorno', icon: 'terminal', hint: 'Variables que se pasan solo a este port' },
+  { id: 'controls', label: 'Controles', icon: 'keyboard', hint: 'Teclas de teclado y ratón (bindings.ini)', keybindsOnly: true },
   { id: 'advanced', label: 'Avanzado', icon: 'shield', hint: 'Ejecución, ficha técnica y acciones' },
 ];
+
+function editorTabsFor(ed) {
+  const supported = Boolean(ed && ed.keybinds && ed.keybinds.supported);
+  return EDITOR_TABS.filter((t) => !t.keybindsOnly || supported);
+}
+
+/* Acciones de bindings.ini (mismas claves que VODKA y sus forks LARP). */
+const KEYBIND_ACTION_ORDER = [
+  'MoveUp', 'MoveDown', 'MoveLeft', 'MoveRight', 'Sprint',
+  'RT', 'LT', 'A', 'B', 'X', 'Y', 'LB', 'RB', 'LS', 'RS',
+  'Menu', 'View', 'DpadUp', 'DpadDown', 'DpadLeft', 'DpadRight',
+  'Headlights', 'QuickThrow', 'SwitchShoulder', 'Dive', 'VehicleAim',
+  'Horn', 'Handbrake', 'AircraftYawLeft', 'AircraftYawRight',
+  'AircraftPitchForward', 'AircraftPitchBack', 'AircraftGear',
+  'Focus', 'RightStickMouse',
+  'LookUp', 'LookDown', 'LookLeft', 'LookRight',
+];
+const KEYBIND_SINGLE_ACTIONS = [
+  'Headlights', 'QuickThrow', 'SwitchShoulder', 'Dive', 'VehicleAim',
+  'Horn', 'Handbrake', 'AircraftYawLeft', 'AircraftYawRight', 'AircraftGear',
+  'RightStickMouse',
+];
+const KEYBIND_GROUPS = [
+  {
+    id: 'move', icon: 'gamepad', title: 'Movimiento y cámara',
+    desc: 'Moverse a pie, correr y controlar la cámara y los minijuegos con el ratón o el teclado.',
+    actions: [
+      { id: 'MoveUp', label: 'Avanzar / Acelerar', desc: 'Avanzar a pie (stick izquierdo arriba) y acelerar en vehículos si la conducción con teclado está activada.' },
+      { id: 'MoveDown', label: 'Retroceder / Frenar', desc: 'Retroceder a pie (stick izquierdo abajo) y frenar o dar marcha atrás en vehículos.' },
+      { id: 'MoveLeft', label: 'Izquierda', desc: 'Moverse o girar a la izquierda (stick izquierdo izquierda).' },
+      { id: 'MoveRight', label: 'Derecha', desc: 'Moverse o girar a la derecha (stick izquierdo derecha).' },
+      { id: 'Sprint', label: 'Sprint automático (opcional)', desc: 'Tecla dedicada opcional para correr mientras te mueves; usa el modo de sprint configurado en VODKA.' },
+      { id: 'LookUp', label: 'Stick derecho arriba', desc: 'Stick derecho hacia arriba en minijuegos (por ejemplo, forzar cerraduras).' },
+      { id: 'LookDown', label: 'Stick derecho abajo', desc: 'Stick derecho hacia abajo en minijuegos.' },
+      { id: 'LookLeft', label: 'Stick derecho izquierda', desc: 'Stick derecho hacia la izquierda en minijuegos.' },
+      { id: 'LookRight', label: 'Stick derecho derecha', desc: 'Stick derecho hacia la derecha en minijuegos.' },
+      { id: 'RightStickMouse', label: 'Ratón → stick derecho', desc: 'Mantén esta tecla para mover el stick derecho con el ratón (minijuegos, cerraduras, pesca).' },
+    ],
+  },
+  {
+    id: 'pad', icon: 'toggle', title: 'Botones del mando',
+    desc: 'Equivalencias de los botones de Xbox/PlayStation en el teclado y el ratón. Puedes poner varias teclas en la misma acción.',
+    actions: [
+      { id: 'A', label: 'A · Correr / Confirmar', desc: 'Botón A: correr, nadar más rápido y confirmar en los menús.' },
+      { id: 'B', label: 'B · Recargar / Cancelar', desc: 'Botón B: recargar y volver o cancelar.' },
+      { id: 'X', label: 'X · Saltar / Cuerpo a cuerpo', desc: 'Botón X: saltar, trepar, salto desde barca y ataque cuerpo a cuerpo.' },
+      { id: 'Y', label: 'Y · Entrar / Salir del vehículo', desc: 'Botón Y: subir y bajar de vehículos.' },
+      { id: 'LB', label: 'LB · Rueda de armas', desc: 'Botón LB: abrir la rueda de armas o cargamento.' },
+      { id: 'RB', label: 'RB · Cubrirse / Disparar en coche', desc: 'Botón RB: cubrirse a pie y disparar desde el vehículo.' },
+      { id: 'LS', label: 'LS · Agacharse / Engranaje', desc: 'Botón LS: agacharse a pie; en vehículos se usa para inclinarse.' },
+      { id: 'RS', label: 'RS · Mirar atrás', desc: 'Botón RS: mirar hacia atrás.' },
+      { id: 'RT', label: 'RT · Disparar / Gatillo derecho', desc: 'Gatillo derecho: disparar. Con U y O puedes simular presión parcial en minijuegos.' },
+      { id: 'LT', label: 'LT · Apuntar / Gatillo izquierdo', desc: 'Gatillo izquierdo: apuntar.' },
+      { id: 'Focus', label: 'Focus / Especial', desc: 'Botones LS + RS a la vez: activar el modo especial.' },
+      { id: 'DpadUp', label: 'D-Pad arriba', desc: 'D-Pad arriba: sacar el teléfono.' },
+      { id: 'DpadDown', label: 'D-Pad abajo', desc: 'D-Pad abajo: pulsación larga para navegación rápida; Espacio alterna cámaras.' },
+      { id: 'DpadLeft', label: 'D-Pad izquierda', desc: 'D-Pad izquierda: menú del vehículo.' },
+      { id: 'DpadRight', label: 'D-Pad derecha / Interactuar', desc: 'D-Pad derecha: interactuar con el contexto o el compañero.' },
+      { id: 'Menu', label: 'Pausa / Menú', desc: 'Botón de pausa: abrir el menú de pausa.' },
+      { id: 'View', label: 'Mapa / Vista', desc: 'Botón Vista: abrir el mapa.' },
+    ],
+  },
+  {
+    id: 'vehicle', icon: 'bolt', title: 'Vehículos y aeronaves',
+    desc: 'Conducción con teclado, freno de mano, claxon, aviones y acciones nativas del vehículo.',
+    actions: [
+      { id: 'Horn', label: 'Claxon', desc: 'Toca el claxon mientras conduces.' },
+      { id: 'Handbrake', label: 'Freno de mano', desc: 'Freno de mano en coches con la conducción por teclado activada.' },
+      { id: 'VehicleAim', label: 'Apuntar desde el vehículo', desc: 'Apuntar desde coche o barca (drive-by) sin frenar ni abrir la rueda de armas.' },
+      { id: 'AircraftYawLeft', label: 'Guiñada a la izquierda (avión)', desc: 'Girar la cola del avión a la izquierda con la conducción por teclado.' },
+      { id: 'AircraftYawRight', label: 'Guiñada a la derecha (avión)', desc: 'Girar la cola del avión a la derecha con la conducción por teclado.' },
+      { id: 'AircraftPitchForward', label: 'Cabecear hacia abajo (avión)', desc: 'Bajar el morro del avión. Asigna las dos direcciones de cabeceo para usar Avanzar/Retroceder como acelerador.' },
+      { id: 'AircraftPitchBack', label: 'Cabecear hacia arriba (avión)', desc: 'Subir el morro del avión.' },
+      { id: 'AircraftGear', label: 'Tren de aterrizaje (avión)', desc: 'Desplegar o guardar el tren de aterrizaje mientras pilotas.' },
+    ],
+  },
+  {
+    id: 'native', icon: 'sparkles', title: 'Acciones nativas',
+    desc: 'Atajos directos del juego para coche, combate y natación. Estas acciones solo admiten una tecla cada una.',
+    actions: [
+      { id: 'Headlights', label: 'Faros del coche', desc: 'Encender o apagar los faros en coches sin agacharse.' },
+      { id: 'QuickThrow', label: 'Lanzamiento rápido / Detonar', desc: 'Lanzar un objeto mientras apuntas o detonar explosivos.' },
+      { id: 'SwitchShoulder', label: 'Cambiar de hombro', desc: 'Cambiar el hombro de la cámara al apuntar a pie.' },
+      { id: 'Dive', label: 'Bucear / Zambullirse', desc: 'Bucear bajo el agua mientras nadas.' },
+    ],
+  },
+];
+const KEYBIND_ACTION_META = {};
+for (const group of KEYBIND_GROUPS) {
+  for (const action of group.actions) KEYBIND_ACTION_META[action.id] = action;
+}
+
+function keybindCloneKeys(source) {
+  const out = {};
+  for (const action of KEYBIND_ACTION_ORDER) {
+    const list = source && Array.isArray(source[action]) ? source[action] : [];
+    out[action] = list.map((k) => String(k));
+  }
+  return out;
+}
+
+function keybindKeysSignature(keys) {
+  return JSON.stringify(KEYBIND_ACTION_ORDER.map((action) => [action, (keys && keys[action]) || []]));
+}
+
+function keybindIsSingle(action) {
+  return KEYBIND_SINGLE_ACTIONS.includes(action);
+}
+
+function keybindDirty() {
+  const ed = UI.editor;
+  const kb = ed && ed.keybinds;
+  if (!kb || !kb.supported || !kb.installed || kb.error) return false;
+  if (!kb.originalKeys) return true;
+  return keybindKeysSignature(kb.keys) !== keybindKeysSignature(kb.originalKeys);
+}
+
+const KEY_DISPLAY = {
+  Mouse1: 'Clic izquierdo', Mouse2: 'Clic derecho', Mouse3: 'Clic central',
+  Mouse4: 'Botón 4', Mouse5: 'Botón 5', WheelUp: 'Rueda arriba', WheelDown: 'Rueda abajo',
+  Backspace: 'Retroceso', Enter: 'Intro', Shift: 'Mayús', LShift: 'Mayús izq.', RShift: 'Mayús der.',
+  Ctrl: 'Ctrl', LCtrl: 'Ctrl izq.', RCtrl: 'Ctrl der.', Alt: 'Alt', LAlt: 'Alt izq.', RAlt: 'Alt der.',
+  CapsLock: 'Bloq Mayús', Esc: 'Esc', Space: 'Espacio', PageUp: 'Re Pág', PageDown: 'Av Pág',
+  End: 'Fin', Home: 'Inicio', Insert: 'Insert', Delete: 'Supr',
+  Left: '←', Up: '↑', Right: '→', Down: '↓',
+  '0xBA': ';', '0xBB': '=', '0xBC': ',', '0xBD': '-', '0xBE': '.', '0xBF': '/',
+  '0xC0': '`', '0xDB': '[', '0xDC': '\\', '0xDD': ']', '0xDE': "'",
+};
+function keybindDisplayKey(key) {
+  return KEY_DISPLAY[key] || key;
+}
+
+function keybindTokenFromEvent(event) {
+  const code = String(event.code || '');
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (/^Numpad[0-9]$/.test(code)) return `Num${code.slice(6)}`;
+  const named = {
+    Space: 'Space', Enter: 'Enter', NumpadEnter: 'Enter', Backspace: 'Backspace', Tab: 'Tab',
+    ShiftLeft: 'Shift', ShiftRight: 'RShift', ControlLeft: 'Ctrl', ControlRight: 'RCtrl',
+    AltLeft: 'Alt', AltRight: 'RAlt', CapsLock: 'CapsLock',
+    ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down',
+    PageUp: 'PageUp', PageDown: 'PageDown', Home: 'Home', End: 'End', Insert: 'Insert', Delete: 'Delete',
+  };
+  if (named[code]) return named[code];
+  if (/^F([1-9]|1[0-2])$/.test(code)) return code;
+  const punct = {
+    Semicolon: '0xBA', Equal: '0xBB', Comma: '0xBC', Minus: '0xBD', Period: '0xBE', Slash: '0xBF',
+    Backquote: '0xC0', BracketLeft: '0xDB', Backslash: '0xDC', BracketRight: '0xDD', Quote: '0xDE',
+  };
+  return punct[code] || '';
+}
+
+function keybindApplyCapture(action, token) {
+  const ed = UI.editor;
+  const kb = ed && ed.keybinds;
+  if (!kb || !KEYBIND_ACTION_META[action]) return;
+  const cur = Array.isArray(kb.keys[action]) ? kb.keys[action] : [];
+  if (keybindIsSingle(action)) {
+    kb.keys[action] = [token];
+  } else if (!cur.some((k) => k.toLowerCase() === token.toLowerCase())) {
+    kb.keys[action] = [...cur, token];
+  }
+  kb.capture = null;
+  refreshEditorBody();
+}
+
+function handleKeybindCaptureKey(event) {
+  const kb = UI.editor && UI.editor.keybinds;
+  const capture = kb && kb.capture;
+  if (!capture) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.repeat) return true;
+  if (event.key === 'Escape') {
+    kb.capture = null;
+    refreshEditorBody();
+    return true;
+  }
+  const token = keybindTokenFromEvent(event);
+  if (!token) {
+    toast('Tecla no compatible. Prueba con una letra, un número, F1-F12 o un botón del ratón.', 'err', 3600);
+    return true;
+  }
+  keybindApplyCapture(capture.action, token);
+  return true;
+}
 
 /* --------------------------------------------------------------------------
    Vista: Mods (instalados + biblioteca comunitaria + seguridad)
@@ -4822,6 +5011,29 @@ function editorStateFromPort(port) {
   };
 }
 
+function keybindsStateFromMeta(meta) {
+  if (!meta || !meta.supported) return { supported: false };
+  const defaults = keybindCloneKeys(meta.defaults || {});
+  const installed = Boolean(meta.installed);
+  const hasBindings = installed && meta.bindings && typeof meta.bindings === 'object';
+  const keys = hasBindings ? keybindCloneKeys(meta.bindings.keys) : defaults;
+  const error = meta.error || null;
+  return {
+    supported: true,
+    installed,
+    path: meta.path || '',
+    exists: Boolean(meta.exists),
+    digest: meta.digest == null ? null : meta.digest,
+    error,
+    warnings: Array.isArray(meta.warnings) ? meta.warnings : [],
+    defaults,
+    keys,
+    originalKeys: installed && !error && hasBindings ? keybindCloneKeys(keys) : null,
+    enabled: hasBindings ? meta.bindings.enabled !== false : true,
+    capture: null,
+  };
+}
+
 async function openPortEditor(portId) {
   const port = portId ? portById(portId) : null;
   if (portId && !port) {
@@ -4829,7 +5041,7 @@ async function openPortEditor(portId) {
     return;
   }
   // Las opciones del catálogo (pesadas) se piden bajo demanda al abrir el editor.
-  let meta = { options: [], optionsNote: '', envSuggestions: [] };
+  let meta = { options: [], optionsNote: '', envSuggestions: [], keybinds: { supported: false } };
   if (port) {
     try {
       meta = await api('ports:editorMeta', { id: port.id });
@@ -4841,6 +5053,7 @@ async function openPortEditor(portId) {
   UI.editor.options = meta.options || [];
   UI.editor.optionsNote = meta.optionsNote || '';
   UI.editor.envSuggestions = meta.envSuggestions || [];
+  UI.editor.keybinds = keybindsStateFromMeta(meta.keybinds);
   UI.editor.initialPayload = JSON.stringify(editorPayload());
   UI.editorPreview = null;
   UI.editorPreviewSeq += 1;
@@ -4875,6 +5088,14 @@ function editorPayload() {
   };
   if (ed.portId) payload.id = ed.portId;
   else payload.source = 'custom';
+  const kb = ed.keybinds;
+  const needsRepair = Boolean(kb && kb.supported && kb.installed && !kb.error && kb.warnings && kb.warnings.length);
+  if (needsRepair || keybindDirty()) {
+    payload.keybinds = {
+      keys: keybindCloneKeys(kb.keys),
+      expectedDigest: kb.digest == null ? null : kb.digest,
+    };
+  }
   return payload;
 }
 
@@ -4888,8 +5109,9 @@ function renderEditorModal() {
     : 'Ajusta todo lo que ofrece este port: lanzamiento, opciones propias, variables de entorno y más.';
   const envCount = Object.keys(ed.env).length;
   const modifiedCount = ed.options.filter((o) => optionModified(o, ed.env)).length;
-  const active = EDITOR_TABS.find((t) => t.id === ed.activeTab) || EDITOR_TABS[0];
-  const nav = EDITOR_TABS.map((t) => {
+  const tabsList = editorTabsFor(ed);
+  const active = tabsList.find((t) => t.id === ed.activeTab) || tabsList[0];
+  const nav = tabsList.map((t) => {
     const isActive = ed.activeTab === t.id;
     const count = t.id === 'env' ? envCount : (t.id === 'options' ? ed.options.length : 0);
     return `
@@ -4970,11 +5192,12 @@ function refreshEditorBody({ keepScroll = true } = {}) {
   }
   const optCountEl = document.querySelector('[data-ed-opt-count]');
   if (optCountEl) optCountEl.hidden = changedOpts > 0 || !UI.editor.options.length;
-  const tab = EDITOR_TABS.find((t) => t.id === UI.editor.activeTab) || EDITOR_TABS[0];
+  const tab = editorTabsFor(UI.editor).find((t) => t.id === UI.editor.activeTab)
+    || editorTabsFor(UI.editor)[0];
   const paneTitle = document.getElementById('ed-pane-title');
-  if (paneTitle) paneTitle.textContent = t(tab.label);
+  if (paneTitle) paneTitle.textContent = tab.label;
   const paneDesc = document.getElementById('ed-pane-desc');
-  if (paneDesc) paneDesc.textContent = t(tab.hint);
+  if (paneDesc) paneDesc.textContent = tab.hint;
   const paneIco = document.getElementById('ed-pane-ico');
   if (paneIco) paneIco.innerHTML = icon(tab.icon);
   applyOptionsFilter();
@@ -5013,7 +5236,9 @@ function applyOptionsFilter() {
 
 function setEditorTab(tab) {
   if (!UI.editor) return;
-  UI.editor.activeTab = tab;
+  const valid = editorTabsFor(UI.editor).some((t) => t.id === tab);
+  UI.editor.activeTab = valid ? tab : 'general';
+  if (UI.editor.keybinds) UI.editor.keybinds.capture = null;
   refreshEditorBody({ keepScroll: false });
   const body = document.getElementById('ed-body');
   if (body) body.scrollTop = 0;
@@ -5026,6 +5251,7 @@ function renderEditorTab() {
     case 'launch': return renderEditorLaunch();
     case 'options': return renderEditorOptions();
     case 'env': return renderEditorEnv();
+    case 'controls': return renderEditorControls();
     case 'advanced': return renderEditorAdvanced();
     default: return renderEditorGeneral();
   }
@@ -5363,6 +5589,106 @@ function renderEditorEnv() {
           </div>
           ${suggestions.some((s) => s.desc) ? `<div class="suggest-docs">${suggestions.filter((s) => s.desc).map((s) => `<div><code>${esc(s.name)}</code><span>${esc(s.desc)}</span></div>`).join('')}</div>` : ''}
         </div>` : ''}
+    </div>`;
+}
+
+/* --- Pestaña: Controles (bindings.ini de VODKA/LARP) ---------------------- */
+function renderEditorControls() {
+  const ed = UI.editor;
+  const kb = ed && ed.keybinds;
+  if (!kb || !kb.supported) return '';
+  const port = ed.portId ? portById(ed.portId) : null;
+  if (!kb.installed) {
+    return `
+      <div class="empty-soft kb-empty">
+        ${icon('keyboard')}
+        <div><strong>Este port aún no está instalado.</strong><span>Instálalo o ubica su carpeta en «Lanzamiento» para editar sus teclas y guardarlas en bindings.ini.</span></div>
+      </div>
+      <div class="ed-next">
+        ${icon('arrowRight')}
+        <div class="grow"><strong>Siguiente paso:</strong> indica la carpeta y el ejecutable del port para poder leer y guardar sus controles.</div>
+        <button type="button" class="btn sm" data-ed-action="tab" data-tab="launch">Ir a Lanzamiento ${icon('arrowRight')}</button>
+      </div>`;
+  }
+  const pathRow = `
+    <div class="kb-filebar">
+      <span class="kb-filebar-ico">${icon('keyboard')}</span>
+      <div class="grow">
+        <div class="kb-filebar-title">
+          <strong>Controles de teclado y ratón</strong>
+          <span class="kb-filebar-port">${esc(port ? port.name : '')}</span>
+          ${kb.exists
+    ? `<span class="badge ok">${icon('check')} Archivo detectado</span>`
+    : `<span class="badge info">${icon('file')} Se creará al guardar</span>`}
+          ${kb.enabled === false ? `<span class="badge warn">${icon('alert')} Desactivados en bindings.ini</span>` : ''}
+        </div>
+        <div class="kb-filebar-path" title="${esc(kb.path)}">${icon('folder')}<code>${esc(kb.path)}</code></div>
+      </div>
+    </div>`;
+  if (kb.error) {
+    return `
+      ${pathRow}
+      <div class="kb-error">
+        ${icon('alert')}
+        <div>
+          <strong>No se pudo leer bindings.ini</strong>
+          <p>${esc(kb.error)}</p>
+          <p>Puedes restablecer los controles por defecto y guardar para reparar el archivo; se conservarán los ajustes que ya estuvieran en él.</p>
+        </div>
+      </div>
+      <div class="kb-actions">
+        <span class="kb-actions-note">${icon('info')} Los cambios se guardan al pulsar «Guardar cambios».</span>
+        <button type="button" class="btn sm" data-ed-action="kb-reset">${icon('refresh')} Restablecer controles por defecto</button>
+      </div>`;
+  }
+  const warnings = (kb.warnings || []).map((w) => `<div class="kb-warning">${icon('alert')}<span>${esc(w)}</span></div>`).join('');
+  const disabledNote = kb.enabled === false
+    ? `<div class="kb-warning">${icon('alert')}<span>El ratón y el teclado están desactivados en bindings.ini (Enabled = 0). Actívalos en VODKA o cambia Enabled a 1 para que estos controles se usen.</span></div>`
+    : '';
+  const groups = KEYBIND_GROUPS.map((group) => {
+    const rows = group.actions.map((action) => {
+      const keys = Array.isArray(kb.keys[action.id]) ? kb.keys[action.id] : [];
+      const single = keybindIsSingle(action.id);
+      const capturing = Boolean(kb.capture && kb.capture.action === action.id);
+      const chips = keys.map((key) => `<span class="kb-key"><kbd>${esc(keybindDisplayKey(key))}</kbd><button type="button" class="kb-key-x" data-ed-action="kb-remove" data-action-name="${action.id}" data-key="${esc(key)}" title="Quitar tecla" aria-label="Quitar tecla">${icon('x')}</button></span>`).join('');
+      const addLabel = single ? (keys.length ? 'Cambiar' : 'Asignar') : 'Añadir tecla';
+      const addIcon = single && keys.length ? 'refresh' : 'plus';
+      const captureHint = single && keys.length ? 'Pulsa una tecla nueva…' : 'Pulsa una tecla o botón del ratón…';
+      return `
+        <div class="kb-row ${capturing ? 'is-capturing' : ''} ${single ? 'is-single' : ''}" data-kb-action="${action.id}">
+          <div class="kb-info">
+            <div class="kb-label">
+              <strong>${esc(action.label)}</strong>
+              <code class="opt-key" title="Nombre de la acción en bindings.ini">${action.id}</code>
+              ${single ? '<span class="kb-single" title="Esta acción solo admite una tecla">1 tecla</span>' : ''}
+            </div>
+            <div class="kb-desc">${esc(action.desc)}</div>
+          </div>
+          <div class="kb-control">
+            <div class="kb-keys">${chips || '<span class="kb-unbound">Sin asignar</span>'}</div>
+            ${capturing
+    ? `<div class="kb-capturing"><span class="kb-rec"></span><span class="kb-capturing-text">${esc(captureHint)}</span><button type="button" class="link-btn kb-cancel" data-ed-action="kb-cancel">Cancelar</button></div>`
+    : `<button type="button" class="btn sm kb-add" data-ed-action="kb-capture" data-action-name="${action.id}">${icon(addIcon)} ${esc(addLabel)}</button>`}
+          </div>
+        </div>`;
+    }).join('');
+    return `
+      <section class="kb-group">
+        <div class="kb-group-head">
+          <span class="kb-group-ico">${icon(group.icon)}</span>
+          <div><h4>${esc(group.title)}</h4><p>${esc(group.desc)}</p></div>
+        </div>
+        <div class="kb-list">${rows}</div>
+      </section>`;
+  }).join('');
+  return `
+    ${pathRow}
+    <div class="ed-note">${icon('info')}<div>Estos controles se leen y guardan en bindings.ini, el mismo archivo que usa el menú F10 → Controls del juego. Si cambias las teclas en VODKA o con F10, al volver a abrir esta configuración verás los valores actuales. Pulsa una tecla o botón del ratón para asignarlo; las acciones que admiten varias teclas se muestran separadas por comas.</div></div>
+    ${disabledNote}${warnings}
+    ${groups}
+    <div class="kb-actions">
+      <span class="kb-actions-note">${icon('info')} Los cambios se guardan al pulsar «Guardar cambios».</span>
+      <button type="button" class="btn ghost sm" data-ed-action="kb-reset">${icon('refresh')} Restablecer controles por defecto</button>
     </div>`;
 }
 
@@ -6342,6 +6668,45 @@ async function handleEditorAction(action, el) {
     case 'tab':
       setEditorTab(data.tab || 'general');
       break;
+    case 'kb-capture': {
+      const kb = ed.keybinds;
+      if (!kb || !kb.supported || !kb.installed || kb.error) break;
+      const action = data.actionName || '';
+      if (!KEYBIND_ACTION_META[action]) break;
+      kb.capture = { action };
+      refreshEditorBody();
+      requestAnimationFrame(() => {
+        const row = document.querySelector(`.kb-row[data-kb-action="${action}"]`);
+        if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+      });
+      break;
+    }
+    case 'kb-cancel': {
+      const kb = ed.keybinds;
+      if (kb) kb.capture = null;
+      refreshEditorBody();
+      break;
+    }
+    case 'kb-remove': {
+      const kb = ed.keybinds;
+      const action = data.actionName || '';
+      const key = String(data.key || '').toLowerCase();
+      if (!kb || !KEYBIND_ACTION_META[action]) break;
+      kb.keys[action] = (kb.keys[action] || []).filter((k) => String(k).toLowerCase() !== key);
+      refreshEditorBody();
+      break;
+    }
+    case 'kb-reset': {
+      const kb = ed.keybinds;
+      if (!kb || !kb.defaults) break;
+      kb.keys = keybindCloneKeys(kb.defaults);
+      kb.error = null;
+      kb.capture = null;
+      kb.warnings = [];
+      refreshEditorBody();
+      toast('Controles restablecidos a los valores por defecto. Pulsa «Guardar cambios» para aplicarlos.', 'info', 3600);
+      break;
+    }
     case 'insert-token':
       insertToken(data.token || '');
       break;
@@ -6707,6 +7072,24 @@ document.addEventListener('focusout', () => {
   }, 180);
 });
 
+// Captura de botones del ratón (Mouse1..Mouse5) mientras se asigna una tecla.
+document.addEventListener('mousedown', (event) => {
+  const kb = UI.editor && UI.editor.keybinds;
+  const capture = kb && kb.capture;
+  if (!capture) return;
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  // Los botones de la interfaz (Cancelar, chips, pestañas, cabecera, pie) y el fondo del modal siguen funcionando con normalidad.
+  if (target.matches('[data-modal-backdrop]')) return;
+  if (target.closest('button, a, input, select, textarea, [data-action], [data-ed-action], [data-modal-action]')) return;
+  const map = ['Mouse1', 'Mouse3', 'Mouse2', 'Mouse4', 'Mouse5'];
+  const token = map[event.button];
+  if (!token) return;
+  event.preventDefault();
+  event.stopPropagation();
+  keybindApplyCapture(capture.action, token);
+}, true);
+
 document.addEventListener('click', (event) => {
   const modalBackdrop = event.target.closest('[data-modal-backdrop]');
   if (modalBackdrop && event.target === modalBackdrop) {
@@ -6740,6 +7123,11 @@ document.addEventListener('click', (event) => {
 const NAV_SHORTCUTS = ['home', 'ports', 'catalog', 'mods', 'pc', 'portwatch', 'saves', 'history', 'settings'];
 
 document.addEventListener('keydown', (event) => {
+  // Captura de teclas para la pestaña Controles del editor de ports.
+  if (UI.editor && UI.editor.keybinds && UI.editor.keybinds.capture) {
+    handleKeybindCaptureKey(event);
+    return;
+  }
   // Atajos: Ctrl+1..9 salta entre secciones; Ctrl+F enfoca la búsqueda.
   const mod = event.ctrlKey || event.metaKey;
   if (mod && !event.altKey && !event.shiftKey && /^[1-9]$/.test(event.key)) {

@@ -1,6 +1,6 @@
 # Soporte para Windows
 
-Estado: **implementado (0.28.1).** Paddock funciona en Linux x86-64 (CLI + GUI
+Estado: **implementado (0.29.0).** Paddock funciona en Linux x86-64 (CLI + GUI
 GTK, Python) y **también** en Windows x64 mediante un launcher de escritorio
 nativo incluido en `windows/` (Electron + Node, sin Python ni GTK). Linux sigue
 siendo la plataforma principal del núcleo Python; la app de Windows es un
@@ -92,7 +92,7 @@ front-end completo que no lo sustituye.
   con FPS mostrados frente a reales, barra dividida de fotogramas reales y
   generados, coste del FG (~7%) y avisos de incompatibilidad. Las cifras son
   orientativas, no benchmarks.
-- **Configuración de cada port (5 secciones laterales con vista previa en vivo)**:
+- **Configuración de cada port (secciones laterales con vista previa en vivo)**:
   - *General*: estado (instalado, carpeta, ejecutable, posición en el ranking),
     nombre, descripción corta y larga, web/repositorio y notas del port.
   - *Lanzamiento*: carpeta y ejecutable con explorador, plantilla de argumentos
@@ -116,6 +116,16 @@ front-end completo que no lo sustituye.
     muestran sus presets con la explicación variable a variable. La sección
     incluye buscador por nombre/variable/descripción, filtro «Solo modificados
     (N)» y «Restablecer todos».
+  - *Controles* (solo en ports basados en LARP/VODKA): lee y guarda el
+    `bindings.ini` real del port (`windows/src/keybinds.js`), junto al
+    ejecutable, en la carpeta de datos o en `LARP_MNK_BINDINGS` si existe. Muestra
+    las 39 acciones en 4 grupos (movimiento y cámara, botones del mando,
+    vehículos y aeronaves y acciones nativas) con captura de tecla o botón del
+    ratón, varias teclas por acción, marca de las 11 acciones que solo admiten
+    una tecla, conserva el resto de ajustes y líneas desconocidas del archivo,
+    avisa si cambia fuera mientras el editor está abierto y permite restablecer
+    los controles por defecto. Los cambios hechos en VODKA o con F10 se cargan
+    siempre al abrir la configuración.
   - *Variables de entorno*: todas las variables del port (sincronizadas con las
     opciones y los presets), validación y renombrado, sugerencias documentadas.
   - *Avanzado*: directorio de trabajo opcional (`workDir`, admite marcadores como

@@ -14,7 +14,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 
 ![Paddock — Inicio](docs/screenshots/home.png)
 
-**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.28.1-win-x64.zip`) · Linux (`paddock_hub-0.28.1-py3-none-any.whl`)
+**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.29.0-win-x64.zip`) · Linux (`paddock_hub-0.29.0-py3-none-any.whl`)
 
 > **Aviso legal.** Paddock no distribuye juegos, no descarga juegos, no incluye
 > claves ni evita protecciones. Los ports (runners) son proyectos de terceros con
@@ -38,16 +38,19 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 | ![Ajustes](docs/screenshots/ajustes.png) | ![Partidas](docs/screenshots/partidas.png) |
 | **Mods** | **Historial** |
 | ![Mods](docs/screenshots/mods.png) | ![Historial](docs/screenshots/historial.png) |
+| **Controles del port (bindings.ini)** | **Copias de partidas** |
+| ![Controles del port](docs/screenshots/controles.png) | ![Copias de partidas](docs/screenshots/copias.png) |
 
 ## Qué hace la aplicación
 
 - **Inicio**: panel de control con perfil de consola Series S / Series X, botón **JUGAR**, banner **«Mejor port para tu PC»** (FPS reales estimados sin Frame Generation y factores que explican la nota), avisos de actualizaciones y tus ports instalados con horas jugadas; debajo, la vista previa del lanzamiento y el resumen de actividad (horas por port, con «Ver todos» para desplegar los que aún no tienen horas, y últimas partidas que abren su registro en el Historial).
 - **Mis ports**: gestión con pestañas **Instalados / Sin instalar / Todos**: añadir, editar, elegir activo (**Usar**), abrir carpeta o lanzador propio, **Jugar**, **Actualizar**, **Desinstalar** (borra la carpeta del port descargado por Paddock y guarda antes una copia de las partidas que viva dentro; nunca borra carpetas externas) y ocultar/restablecer.
 - **Catálogo**: directorio de 22 ports conocidos para GTA VI con icono propio, buscador instantáneo, filtros, orden por nota para tu PC, ficha completa y **Descargar/Ficha**. Los ports con descarga oficial se instalan con SHA-256 obligatorio, inspección del ZIP, cabeceras PE y análisis con Windows Defender; los manuales explican cómo compilarlos.
-- **Configuración de cada port (5 secciones laterales con vista previa en vivo)**:
+- **Configuración de cada port (secciones laterales con vista previa en vivo)**:
   - **General**: ficha, notas y estado.
   - **Lanzamiento**: carpeta, ejecutable, argumentos con marcadores (`{gameExe}`, `{gameDir}`, `{gameRoot}`, `{portDir}`, `{portsDir}`, `{console}`) y perfil de consola.
   - **Opciones del port**: controles reales con explicación para las 64 opciones LARP/VODKA (11 grupos, buscador y filtro «Solo modificados»), 6 de Darner, 2 de Mandy y presets de CGBJ/ReVIctory. Las que admite `settings.ini` se escriben ahí para cambiarlas en caliente con **F10** dentro del juego y lo que cambies con F10 vuelve a Paddock.
+  - **Controles** (en ports basados en VODKA/LARP: VODKA, VODKA RDNA, LarpCity, Larp More Better, larp-amd, larp-xmem y Smoothlarp): lee y guarda el `bindings.ini` real del port (junto al ejecutable, en la carpeta de datos o en `LARP_MNK_BINDINGS` si existe). Reúne las 39 acciones en 4 grupos (movimiento y cámara, botones del mando, vehículos y aeronaves y acciones nativas) con sus valores actuales; permite **varias teclas por acción** con chips (captura de teclado o ratón con un clic, × para quitar) y marca las 11 acciones que solo admiten una tecla. Los binds modificados en VODKA o con F10 se cargan al abrir, se conservan el resto de ajustes y líneas desconocidas de `bindings.ini`, se avisa si el archivo cambió fuera mientras el editor está abierto y se pueden restablecer los controles por defecto.
   - **Variables de entorno**: validación, sugerencias y sincronización con las opciones.
   - **Avanzado**: directorio de trabajo, monograma, ficha técnica y acciones.
 - **Actualizaciones**: al iniciar (opcional) o con «Buscar actualizaciones» consulta GitHub con caché/ETag, marca versiones nuevas en Inicio, Mis ports y Catálogo, muestra las notas de cada release traducidas automáticamente al español (con «Ver original») y permite actualizar uno o todos con un clic sin tocar partidas ni ajustes.
@@ -70,7 +73,7 @@ También incluye un **núcleo para Linux** (GUI GTK4/libadwaita y CLI en Python,
 
 | | |
 |---|---|
-| Versión | 0.28.1 |
+| Versión | 0.29.0 |
 | Aplicación | **Windows x64**: launcher nativo en Electron + Node (`windows/`, sin Python; ver [docs/windows.md](docs/windows.md)) · **Linux**: GUI GTK4/libadwaita y CLI en Python ≥ 3.11 |
 | Ports | Windows: 22 ports para GTA VI · Linux: 3 runners (2 con soporte Linux declarado, 1 experimental) |
 | Descarga | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` para Windows x64 y `.whl` para Linux |
@@ -90,7 +93,7 @@ cuatro archivos y el changelog coinciden con `__version__`.
 ### Descargar (Releases)
 
 En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
-binarios listos para usar, con sus SHA-256 en `Paddock-0.28.1-SHA256SUMS.txt`:
+binarios listos para usar, con sus SHA-256 en `Paddock-0.29.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
   `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.
@@ -262,7 +265,7 @@ carpeta de Paddock. Detalles y desarrollo en [windows/README.md](windows/README.
 
 ```powershell
 cd windows
-npm test          # 84 pruebas del núcleo (Node)
+npm test          # 86 pruebas del núcleo (Node)
 npm run test:i18n # prueba real de inglés por defecto y cambio a español
 node scripts/e2e.js [--with-install]   # prueba real de la app con Electron
 npm run package   # empaqueta en ..\Paddock-win\Paddock.exe

@@ -13,6 +13,7 @@ const configModule = require('./config');
 const detect = require('./detect');
 const { buildLaunchSpec, createRunnerManager } = require('./launcher');
 const larpSettings = require('./larp-settings');
+const keybinds = require('./keybinds');
 const installer = require('./installer');
 const security = require('./security');
 const { applyLaunchFiles } = require('./launch-files');
@@ -179,12 +180,13 @@ function runId() {
  * `pushState` pasa de ~326 KB a ~150 KB.
  */
 function editorMetaFor(port) {
-  if (!port) return { options: [], optionsNote: '', envSuggestions: [] };
+  if (!port) return { options: [], optionsNote: '', envSuggestions: [], keybinds: { supported: false } };
   const catalogEntry = port.catalogId ? CATALOG_BY_ID[port.catalogId] : null;
   return {
     options: (catalogEntry && Array.isArray(catalogEntry.options)) ? catalogEntry.options : (port.options || []),
     optionsNote: (catalogEntry && catalogEntry.optionsNote) || port.optionsNote || '',
     envSuggestions: port.envSuggestions || [],
+    keybinds: keybinds.infoForPort({ port, game: cfg.game, ctx: ctx() }),
   };
 }
 
@@ -1213,7 +1215,23 @@ function registerIpc() {
   });
 
   handle('ports:save', (payload) => {
+    const kbPayload = payload && payload.keybinds;
+    const prevExisting = payload && payload.id ? cfg.ports.find((p) => p.id === payload.id) : null;
+    const prevIndex = prevExisting ? cfg.ports.indexOf(prevExisting) : -1;
+    const prevActive = cfg.activePortId;
     const port = savePort(payload);
+    if (kbPayload) {
+      try {
+        keybinds.writeForPort({ port, payload: kbPayload, game: cfg.game, ctx: ctx() });
+      } catch (err) {
+        // Si bindings.ini falla, no dejamos el puerto a medio guardar.
+        if (prevExisting && prevIndex >= 0) cfg.ports[prevIndex] = prevExisting;
+        else cfg.ports = cfg.ports.filter((p) => p.id !== port.id);
+        cfg.activePortId = prevActive;
+        save();
+        throw err;
+      }
+    }
     pushState();
     return { ok: true, port };
   });

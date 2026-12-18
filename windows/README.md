@@ -30,8 +30,10 @@ La app ya está empaquetada en `Paddock-win\`. También hay accesos directos
   novedades y el botón **Buscar actualizaciones**; «Usar» y «Jugar» solo
   aparecen en ports instalados y los pendientes quedan en una lista compacta con
   su acción para instalar, ubicar o compilar. La configuración de cada port
-  tiene cinco secciones laterales (General, Lanzamiento, Opciones del port,
-  Variables de entorno y Avanzado) con vista previa en vivo: opciones propias
+  tiene secciones laterales (General, Lanzamiento, Opciones del port,
+  Controles en ports LARP/VODKA, Variables de entorno y Avanzado) con vista
+  previa en vivo: editor de controles con `bindings.ini` y varias teclas por
+  acción, opciones propias
   con controles reales y
   explicaciones (64 de la familia LARP/VODKA: VODKA, VODKA RDNA, LarpCity,
   Larp More Better, larp-amd, larp-xmem y Smoothlarp; 6 de Darner, 2 de Mandy),

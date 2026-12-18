@@ -203,7 +203,7 @@ async function main() {
       await sleep(200);
       await evaluate('openPortEditor("vodka")');
       await shot('04-editor-general');
-      for (const [tab, name] of [['launch', '04b-editor-launch'], ['options', '04c-editor-options'], ['env', '04d-editor-env'], ['advanced', '04e-editor-advanced']]) {
+      for (const [tab, name] of [['launch', '04b-editor-launch'], ['options', '04c-editor-options'], ['controls', '04h-editor-controls'], ['env', '04d-editor-env'], ['advanced', '04e-editor-advanced']]) {
         await evaluate(`setEditorTab("${tab}")`);
         await shot(name);
         if (tab === 'options') {
@@ -211,6 +211,13 @@ async function main() {
           await shot('04c2-editor-options-upscaling');
           await evaluate('document.getElementById("ed-body").scrollTop = 99999');
           await shot('04c3-editor-options-end');
+          await evaluate('document.getElementById("ed-body").scrollTop = 0');
+        }
+        if (tab === 'controls') {
+          await evaluate('document.getElementById("ed-body").scrollTop = 640');
+          await shot('04h2-editor-controls-buttons');
+          await evaluate('document.getElementById("ed-body").scrollTop = 99999');
+          await shot('04h3-editor-controls-native');
           await evaluate('document.getElementById("ed-body").scrollTop = 0');
         }
       }

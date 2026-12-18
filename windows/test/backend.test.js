@@ -1125,6 +1125,127 @@ function downloadMap(map) {
 }
 const cleanScan = async () => ({ status: 'clean', detail: 'Windows Defender no encontró amenazas.' });
 
+test('keybinds: lee y escribe bindings.ini de VODKA con varias teclas, alias y lineas extra', () => {
+  const kb = require('../src/keybinds');
+  const raw = [
+    '# comentario de usuario',
+    '[Controls]',
+    'Sensitivity = 0.2',
+    'AimSensitivity = 0.002',
+    'Prompts = keys',
+    'NativeAim = 0',
+    'KeyboardDriving = off',
+    'VehicleAutoCenter = never',
+    'Horn = P, Q',
+    'YawLeft = Z',
+    'AircraftYawLeft = Y',
+    'A = Shift, Comma',
+    'quick_throw = Grave',
+    'Focus = CapsLock',
+    'SprintMode = click',
+    'UnknownKey = 42',
+    '',
+  ].join('\n');
+  const { bindings, extras, warnings } = kb.parse(raw);
+  assert.equal(bindings.sensitivity, 0.2);
+  assert.equal(bindings.aimSensitivity, 0.002);
+  assert.equal(bindings.prompts, 'keys');
+  assert.equal(bindings.nativeAim, false);
+  assert.equal(bindings.keyboardDriving, false);
+  assert.equal(bindings.vehicleAutoCenter, 'off');
+  assert.equal(bindings.sprintMode, 'click');
+  assert.deepEqual(bindings.keys.A, ['Shift', '0xBC']);
+  assert.deepEqual(bindings.keys.QuickThrow, ['0xC0']);
+  assert.deepEqual(bindings.keys.AircraftYawLeft, ['Y'], 'la ultima asignacion de una accion de una tecla gana');
+  assert.deepEqual(bindings.keys.Horn, ['P'], 'en acciones de una tecla se usa la primera');
+  assert.ok(warnings.some((w) => /Horn/.test(w)), 'avisa de teclas extra en Horn');
+  assert.ok(extras.some((l) => l === '[Controls]'));
+  assert.ok(extras.some((l) => l === 'UnknownKey = 42'));
+  const text = kb.formatIni(bindings, extras);
+  assert.ok(text.includes('Enabled = 1'));
+  assert.ok(text.includes('A = Shift, 0xBC'));
+  assert.ok(text.includes('Horn = P'));
+  assert.ok(text.includes('QuickThrow = 0xC0'));
+  assert.ok(text.includes('[Controls]\nUnknownKey = 42'));
+  const again = kb.parse(text);
+  assert.deepEqual(again.bindings, bindings);
+  assert.throws(
+    () => kb.validateAndNormalizeBindings({ ...kb.defaultBindings(), keys: { ...kb.defaultBindings().keys, Headlights: ['H', 'J'] } }),
+    /solo admite una tecla/,
+    'las acciones de una tecla no pueden guardar varias',
+  );
+});
+
+test('keybinds: resuelve, lee y guarda el bindings.ini del port con control de cambios externos', () => {
+  const kb = require('../src/keybinds');
+  const root = tempDir();
+  const portDir = path.join(root, 'VODKA');
+  const dataDir = path.join(root, 'data');
+  fs.mkdirSync(portDir, { recursive: true });
+  fs.mkdirSync(dataDir, { recursive: true });
+  touch(path.join(portDir, 'vodka.exe'));
+  const game = { exe: path.join(root, 'game', 'game_scarlett_master.exe') };
+  const ctx = { portsDir: root };
+  const port = {
+    id: 'vodka', catalogId: 'vodka', name: 'VODKA', folder: portDir, exe: 'vodka.exe',
+    env: { LARP_DATA_DIR: dataDir },
+  };
+  const file = path.join(portDir, 'bindings.ini');
+  // Sin archivo: se muestran los valores por defecto y se crea al guardar.
+  const first = kb.infoForPort({ port, game, ctx });
+  assert.equal(first.supported, true);
+  assert.equal(first.installed, true);
+  assert.equal(first.path, file);
+  assert.equal(first.exists, false);
+  assert.equal(first.error, null);
+  assert.deepEqual(first.bindings.keys.A, ['Shift', 'Enter']);
+  const created = kb.writeForPort({
+    port, game, ctx,
+    payload: { expectedDigest: null, keys: { A: ['Shift', 'Enter', 'Z'], Headlights: ['J'] } },
+  });
+  assert.equal(created.ok, true);
+  const saved = fs.readFileSync(file, 'utf8');
+  assert.ok(saved.includes('A = Shift, Enter, Z'));
+  assert.ok(saved.includes('Headlights = J'));
+  const second = kb.infoForPort({ port, game, ctx });
+  assert.equal(second.exists, true);
+  assert.deepEqual(second.bindings.keys.A, ['Shift', 'Enter', 'Z']);
+  assert.deepEqual(second.bindings.keys.Headlights, ['J']);
+  // Un cambio externo (VODKA/F10) invalida el guardado con el digest antiguo.
+  fs.writeFileSync(file, saved.replace('A = Shift, Enter, Z', 'A = Q'), 'utf8');
+  assert.throws(
+    () => kb.writeForPort({ port, game, ctx, payload: { expectedDigest: second.digest, keys: { A: ['P'] } } }),
+    /ha cambiado fuera de Paddock/,
+  );
+  assert.ok(fs.readFileSync(file, 'utf8').includes('A = Q'), 'no pisa el cambio externo');
+  // Al reabrir se lee lo que ha escrito VODKA.
+  const afterExternal = kb.infoForPort({ port, game, ctx });
+  assert.deepEqual(afterExternal.bindings.keys.A, ['Q']);
+  // Si el ejecutable no tiene bindings.ini pero datos sí, se usa el de datos.
+  fs.rmSync(file);
+  const dataIni = path.join(dataDir, 'bindings.ini');
+  fs.writeFileSync(dataIni, 'A = Enter\n', 'utf8');
+  const fromData = kb.infoForPort({ port, game, ctx });
+  assert.equal(fromData.path, dataIni);
+  assert.deepEqual(fromData.bindings.keys.A, ['Enter']);
+  // LARP_MNK_BINDINGS existente tiene prioridad.
+  const explicit = path.join(root, 'mis-binds.ini');
+  fs.writeFileSync(explicit, 'A = P\n', 'utf8');
+  const portExplicit = { ...port, env: { ...port.env, LARP_MNK_BINDINGS: explicit } };
+  const fromExplicit = kb.infoForPort({ port: portExplicit, game, ctx });
+  assert.equal(fromExplicit.path, explicit);
+  assert.deepEqual(fromExplicit.bindings.keys.A, ['P']);
+  // Archivo dañado: se informa del error y al guardar se repara conservando Enabled.
+  fs.writeFileSync(explicit, 'Enabled = 0\nA = NotAKey\n', 'utf8');
+  const broken = kb.infoForPort({ port: portExplicit, game, ctx });
+  assert.ok(/línea 2/.test(broken.error || ''), `error con linea: ${broken.error}`);
+  kb.writeForPort({ port: portExplicit, game, ctx, payload: { expectedDigest: broken.digest, keys: {} } });
+  const repaired = fs.readFileSync(explicit, 'utf8');
+  assert.ok(repaired.includes('Enabled = 0'), 'conserva Enabled = 0');
+  assert.ok(repaired.includes('A = Shift, Enter'), 'vuelve a los valores por defecto');
+  assert.equal(kb.parse(repaired).bindings.enabled, false);
+});
+
 test('mods: firma Ed25519 del indice, cache verificada y rechazo de indice manipulado', async () => {
   const mods = require('../src/mods');
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');

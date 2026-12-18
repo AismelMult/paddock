@@ -6,6 +6,38 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.29.0] - 2026-12-18
+
+- **Controles de los ports (bindings.ini)**: nueva sección **Controles** en la
+  configuración de los ports basados en VODKA/LARP (VODKA, VODKA RDNA,
+  LarpCity, Larp More Better, larp-amd, larp-xmem y Smoothlarp). Lee y guarda
+  el bindings.ini real que usa el juego (junto al ejecutable, en la carpeta de
+  datos o en LARP_MNK_BINDINGS si existe), por lo que los binds ya modificados
+  en VODKA o con F10 aparecen al abrir la configuración del port.
+- **Varias teclas por acción**: las 39 acciones se agrupan en Movimiento y
+  cámara, Botones del mando, Vehículos y aeronaves y Acciones nativas. Captura
+  con un clic cualquier tecla (letras, números, F1-F12, flechas, modificadores,
+  teclado numérico, puntuación o botones del ratón Mouse1-5), añade varias
+  teclas a la misma acción y quita cada una con su chip. Las 11 acciones con un
+  solo slot (faros, lanzamiento rápido, hombro, buceo, apuntar desde vehículo,
+  claxon, freno de mano, guiñada de avión, tren de aterrizaje y modificador de
+  stick derecho) se marcan como «1 tecla» y solo admiten una.
+- **Compatible con VODKA**: se conservan sensibilidad, inversión de Y,
+  indicaciones, conducción con teclado, auto-centrado, acciones nativas, diseño
+  automático del mando, rueda de armas, modo de sprint, Enabled y cualquier
+  línea desconocida o sección del archivo. Si el archivo cambia fuera de
+  Paddock mientras el editor está abierto se avisa y no se pisa; los archivos
+  dañados se pueden reparar restableciendo los controles. «Restablecer
+  controles por defecto» deja los valores originales de VODKA.
+- **Interfaz**: pestaña lateral nueva con chips de teclas y nombres legibles,
+  modo captura con indicador visual y cancelación con Esc o Cancelar; textos
+  nuevos traducidos al inglés; estilos oscuro y claro; capturas nuevas de
+  Controles y Copias de partidas.
+- **Pruebas**: pruebas unitarias de keybinds (parseo, formato, alias, teclas de
+  una sola acción, rutas, conflictos externos y reparación) y E2E de la
+  pestaña Controles con un bindings.ini modificado, varias teclas y guardado;
+  86 pruebas unitarias, E2E funcional y E2E de idiomas en verde.
+
 ## [0.28.1] - 2026-12-18
 
 - **Ventanas estrechas**: en anchos reducidos (hasta 1040×650, el mínimo de la
