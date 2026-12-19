@@ -22,7 +22,10 @@ front-end completo que no lo sustituye.
 - **Progreso (PortWatch)**: resumen con indicadores y líder actual, navegación
   lateral por origen (Todos, PortWatch Lab, PortWatch VI y Sin datos), filtro de
   GPU y tarjetas compactas de los 22 ports con avance por etapas, FPS, fidelidad
-  gráfica, memoria, probadores y fallos por hora.
+  gráfica, memoria, probadores y fallos por hora. Los datos se consultan en
+  vivo de PortWatch Lab y PortWatch VI al iniciar la app y con el botón
+  «Recargar» (sin sondeo continuo), con caché local y la instantánea incluida
+  como respaldo si no hay conexión.
 - **Mis ports**: añadir cualquier port (propio, otro fork o una build propia)
   con nombre, descripción, carpeta, ejecutable, argumentos, perfil de consola,
   variables de entorno y notas. Los ports del catálogo se pueden editar,

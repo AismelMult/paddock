@@ -55,7 +55,7 @@ Screenshots of the English interface (the default). The app can be switched to S
   - **Advanced**: optional working directory, monogram, spec sheet and actions.
 - **Updates**: on startup (optional) or via "Check for updates" it queries GitHub with cache/ETag, flags new versions on Home, My ports and Catalog, shows each release's notes automatically translated into Spanish (with "View original") and lets you update one or all with one click without touching saves or settings.
 - **My PC**: organized into 4 tabs: **Overview** (detected hardware and the best port for your PC), **Ranking** (all 22 ports ranked by score with their 7 factors), **FPS Simulator** (real FPS and Frame Generation in sub-tabs) and **How it's calculated** (factors, weights and notes). Detects GPU, VRAM, driver, CPU, RAM, display, game drive and OS.
-- **Progress (PortWatch)**: summary with indicators and current leader, side navigation by source (All / PortWatch Lab / PortWatch VI / No data), GPU filters, compact cards for all 22 ports with reached stages, frame rate, visual fidelity, memory use, testers, crashes per hour and links to PortWatch, plus a shortcut to the My PC ranking.
+- **Progress (PortWatch)**: summary with indicators and current leader, side navigation by source (All / PortWatch Lab / PortWatch VI / No data), GPU filters, compact cards for all 22 ports with reached stages, frame rate, visual fidelity, memory use, testers, crashes per hour and links to PortWatch, plus a shortcut to the My PC ranking. Data is loaded live from PortWatch Lab and PortWatch VI on app startup and when pressing "Reload" (no constant polling), with a last-updated indicator and offline fallback.
 - **Mods**: 3 tabs: **Installed** (installed-port picker, active and detected mods, and actions), **Community library** (Ed25519-signed catalog with search, categories and compatibility filter) and **Security** (filter, library status and Windows Defender). Local or community installs, enable/disable, dependencies, adopting mods installed outside Paddock and transactional uninstall.
 - **Saves**: 3-tab page: **By port** (With saves / Installed / All filters and clear actions: Import save, Create backup, Backups, Open folder and Delete saves), **Backups** (index of ports with backups) and **Sources** (detected save locations). Imports from another port or folder, keeps an automatic backup before replacing, repairs misplaced saves and offers safe deletion.
 - **History**: 4 metrics (sessions, total time played, favorite port and last session), session list with status filters (All / Finished / Stopped / Running / With errors) and a live per-port log panel with copy, refresh and open-folder actions; recent sessions on Home open their log directly.
@@ -226,9 +226,11 @@ desktop app (Electron + Node), already packaged as `Paddock-win\Paddock.exe`
   rank and score, stage bar (Exe running, First frame, Main menu, In world and
   Playable), frame rate, visual fidelity, memory use (video GB and RAM), testers,
   crashes per hour, filters by source and GPU and links to the PortWatch page and
-  repository. Uses the December 17, 2026 PortWatch Lab snapshot and, for ports
-  Lab does not score yet or that were retired, the PortWatch VI reference; Leila,
-  XCL and CGBJ show as "No data on PortWatch".
+  repository. Data is fetched live from PortWatch Lab and PortWatch VI on app
+  startup and when pressing "Reload" (no constant polling), with a local cache
+  and offline fallback; ports Lab does not score yet or that were retired use
+  the PortWatch VI reference, and those absent from both sources show as
+  "No data on PortWatch".
 - **Saves**: **3-tab** view: **By port** (filters "With saves", "Installed" and
   "All"; each port shows its status, folder and labelled actions: Import save,
   Fix location when needed, Create backup, Backups, Open folder and Delete

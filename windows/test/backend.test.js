@@ -2831,6 +2831,161 @@ test('portwatch: instantánea con los 22 ports, ranking Lab, respaldo VI y sin d
   for (const e of [...lab, ...vi]) assert.ok(/^https:\/\/portwatch-?vi/.test(e.url), `${e.portId} tiene URL`);
 });
 
+test('portwatch: datos en vivo de Lab y VI sustituyen la instantánea y resuelven alias', () => {
+  const pw = require('../src/portwatch');
+  const { CATALOG } = require('../src/catalog');
+  const labJson = {
+    updated: '2026-12-19T02:37:31.686Z',
+    totals: { testers: 2973, reports: 4756 },
+    builds: {
+      vodka: {
+        name: 'vodka', status: 'testing',
+        gta: { loads: 1, boots: 1, menu: 1, world: 1, playable: 1, fps: 29.2, render: 0.86, vramGb: 11, ramGb: 12 },
+        lab: { score: 92.8, reached: 'playable', playable: true, tracks: { perf: 0.9733, render: 0.86, renderCounted: 0.86, memory: 0.82 } },
+        testers: 735, crashesPerHour: 0.13, worksShare: 0.98,
+        need: { perf: 0, cards: 0, render: 0, memory: 0 },
+        memoryAtLeast: { vram: false, ram: false },
+        byVendor: { NVIDIA: { reports: 606, fps: 28.9 } },
+        byOs: { Windows: { reports: 700, fps: 29.5 } }, rt: 'on',
+      },
+      victoryx: {
+        name: 'ReVive', status: 'testing',
+        gta: { loads: 1, boots: 1, menu: 1, world: 1, playable: 1, fps: 26.5, render: 0.75, vramGb: 10.9, ramGb: 12 },
+        lab: { score: 87.3, reached: 'playable', playable: true, tracks: { perf: 0.88, render: 0.75, renderCounted: 0.75, memory: 0.8 } },
+        testers: 42, crashesPerHour: 0.17,
+      },
+      'larp-more-better': {
+        name: 'larp-more-better', status: 'testing',
+        gta: { loads: 1, boots: 1, menu: 1, world: 1, playable: 1, fps: 28, render: 0.86, vramGb: 12, ramGb: 14 },
+        lab: { score: 90.9, reached: 'playable', playable: true, tracks: { perf: 0.93, render: 0.86, renderCounted: 0.86, memory: 0.8 } },
+        testers: 54, crashesPerHour: 0.33,
+      },
+      vesper: {
+        name: 'vesper', status: 'retired',
+        gta: { loads: 0, boots: 0, menu: 0, world: 0, playable: 0 },
+        lab: { score: 0, reached: 'groundwork', playable: false, tracks: { perf: 0, render: 0, renderCounted: 0, memory: 0 } },
+      },
+    },
+  };
+  const viBuilds = [
+    {
+      slug: 'shadder', name: 'SHADDER', status: 'live', portwatchScore: null, buildwatchScore: 93,
+      refFps: null, fidelityPct: 91, vramGb: null, ramGb: null, crashesPerHour: null, testersCount: null,
+      platforms: ['windows'], gpus: ['nvidia', 'amd'], milestone: 'playable',
+    },
+    {
+      slug: 'larp-dilih', name: 'larp-dilih', status: 'live', portwatchScore: null, buildwatchScore: 92,
+      refFps: null, fidelityPct: 90, vramGb: null, ramGb: null, crashesPerHour: null, testersCount: null,
+      platforms: ['windows', 'linux'], gpus: ['nvidia', 'amd'], milestone: 'playable',
+    },
+    {
+      slug: 'larp-more-better', name: 'larp-more-better', status: 'live', portwatchScore: 90.9, buildwatchScore: 96,
+      refFps: 28, fidelityPct: 93, vramGb: 12, ramGb: 14, crashesPerHour: 0.33, testersCount: 53,
+      platforms: ['windows'], gpus: ['nvidia', 'amd'], milestone: 'playable',
+    },
+  ];
+  const flight = `1a:["$","$L23",null,{"builds":${JSON.stringify(viBuilds)}}]`;
+  const html = `<script>self.__next_f.push([1,${JSON.stringify(flight)}])</script>`;
+  const lab = pw.parseCommunityJson(JSON.stringify(labJson));
+  const vi = pw.parseViBuildsHtml(html);
+  assert.equal(lab.updated, labJson.updated);
+  assert.equal(vi.updated, null);
+  const state = pw.buildPortwatchState(CATALOG, {
+    fetchedAt: '2026-12-19T03:00:00Z',
+    updated: '2026-12-19T02:37:31.686Z',
+    labUpdated: lab.updated,
+    viUpdated: null,
+    totals: lab.totals,
+    labBuilds: lab.builds,
+    viBuilds: vi.builds,
+    partial: false,
+    errors: { lab: '', vi: '' },
+  });
+  assert.equal(state.entries.length, CATALOG.length);
+  const vodka = state.entries.find((e) => e.portId === 'vodka');
+  assert.equal(vodka.source, 'lab');
+  assert.equal(vodka.score, 92.8);
+  assert.equal(vodka.fps, 29.2);
+  assert.equal(vodka.render, 0.86);
+  assert.equal(vodka.testers, 735);
+  assert.equal(vodka.rank, 1);
+  const revive = state.entries.find((e) => e.portId === 'revive');
+  assert.equal(revive.source, 'lab');
+  assert.equal(revive.labId, 'victoryx');
+  assert.equal(revive.score, 87.3);
+  const lmb = state.entries.find((e) => e.portId === 'larp-more-better');
+  assert.equal(lmb.source, 'lab');
+  assert.equal(lmb.score, 90.9);
+  const shadder = state.entries.find((e) => e.portId === 'shadder');
+  assert.equal(shadder.source, 'vi');
+  assert.equal(shadder.score, 93);
+  assert.equal(shadder.scoreKind, 'BuildWatch');
+  assert.equal(shadder.url, 'https://portwatchvi.org/builds/shadder');
+  assert.ok(shadder.byOs.Linux === undefined && shadder.byOs.Windows);
+  const dilih = state.entries.find((e) => e.portId === 'dilih');
+  assert.equal(dilih.source, 'vi');
+  assert.equal(dilih.score, 92);
+  assert.equal(dilih.url, 'https://portwatchvi.org/builds/larp-dilih');
+  assert.ok(dilih.byOs.Linux && dilih.byOs.Windows);
+  const vesper = state.entries.find((e) => e.portId === 'vesper');
+  assert.equal(vesper.source, 'none');
+  assert.match(vesper.note, /ya no muestra datos activos/);
+  assert.equal(state.label, '');
+});
+
+test('portwatch: la descarga en vivo tolera fallos parciales, hace merge y cachea', async () => {
+  const pw = require('../src/portwatch');
+  const labJson = JSON.stringify({
+    updated: '2026-12-19T02:37:31.686Z',
+    totals: { testers: 10, reports: 20 },
+    builds: {
+      vodka: {
+        status: 'testing',
+        gta: { loads: 1, boots: 1, menu: 1, world: 1, playable: 1, fps: 29.2, render: 0.86, vramGb: 11, ramGb: 12 },
+        lab: { score: 92.8, reached: 'playable', playable: true, tracks: { perf: 0.97, render: 0.86, renderCounted: 0.86, memory: 0.82 } },
+      },
+    },
+  });
+  const live = await pw.fetchLivePortwatch({
+    labUrl: 'https://lab.test/community.json',
+    viUrl: 'https://vi.test/builds',
+    fetchText: async (url) => {
+      if (url === 'https://lab.test/community.json') return labJson;
+      throw new Error('VI caído');
+    },
+  });
+  assert.equal(live.partial, true);
+  assert.ok(live.labBuilds && live.labBuilds.vodka);
+  assert.equal(live.viBuilds, null);
+  assert.match(live.errors.vi, /VI caído/);
+  const previous = {
+    ...live,
+    viBuilds: Object.assign(Object.create(null), {
+      shadder: { slug: 'shadder', buildwatchScore: 93, portwatchScore: null, status: 'live', gpus: [], platforms: [] },
+    }),
+    viUpdated: '2026-12-16T16:40:00Z',
+    partial: false,
+  };
+  const merged = pw.mergeLiveData(previous, live);
+  assert.ok(merged.viBuilds && merged.viBuilds.shadder);
+  assert.equal(merged.partial, true);
+  const dir = tempDir('pw-cache-');
+  try {
+    pw.saveLiveCache(dir, merged);
+    const loaded = pw.loadLiveCache(dir);
+    assert.ok(loaded);
+    assert.equal(loaded.labBuilds.vodka.lab.score, 92.8);
+    assert.equal(loaded.viBuilds.shadder.buildwatchScore, 93);
+    assert.equal(loaded.fetchedAt, live.fetchedAt);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  await assert.rejects(
+    () => pw.fetchLivePortwatch({ fetchText: async () => { throw new Error('sin red'); }, labUrl: 'https://lab.test/x', viUrl: 'https://vi.test/y' }),
+    /No se pudo consultar PortWatch/,
+  );
+});
+
 // ---------------------------------------------------------------------------
 // Correcciones de la auditoría (v0.21.x)
 // ---------------------------------------------------------------------------

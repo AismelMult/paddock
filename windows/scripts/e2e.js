@@ -181,7 +181,7 @@ async function main() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-e2e-'));
   const ecoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-eco-'));
   const largoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-largo-'));
-  const env = { ...process.env, PADDOCK_DATA_DIR: dataDir, PADDOCK_GITHUB_API: `http://127.0.0.1:${mock.port}`, PADDOCK_TRANSLATE_ENDPOINT: `http://127.0.0.1:${mock.port}/translate`, PADDOCK_NO_RUNTIME_SEED: '1' };
+  const env = { ...process.env, PADDOCK_DATA_DIR: dataDir, PADDOCK_GITHUB_API: `http://127.0.0.1:${mock.port}`, PADDOCK_TRANSLATE_ENDPOINT: `http://127.0.0.1:${mock.port}/translate`, PADDOCK_NO_RUNTIME_SEED: '1', PADDOCK_NO_PORTWATCH_FETCH: '1' };
   delete env.PADDOCK_NO_UPDATE_CHECK;
   // Perfil de Chromium/Electron propio: no choca con la app real abierta (single instance lock).
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-e2e-ud-'));

@@ -97,6 +97,7 @@ let installing = new Set();
 const modsQueues = new Map();
 const modsBusyPorts = new Set();
 const updatesState = { cache: updates.defaultCache(), checking: false, promise: null };
+const portwatchLive = { data: null, loading: false, error: '', promise: null };
 let startupDone = false;
 
 /** Idioma de la interfaz para los diálogos nativos ('en' por defecto, 'es' opcional). */
@@ -313,11 +314,74 @@ function recordPlaytime(entry) {
   entry.playtimeRecorded = true;
 }
 
-/** Instantánea de PortWatch (solo depende del catálogo): se calcula una vez. */
+/** Instantánea de PortWatch (en vivo si está disponible; si no, la incluida). */
 let portwatchCache = null;
+function invalidatePortwatchCache() {
+  portwatchCache = null;
+}
+
+function portwatchPayload() {
+  const base = portwatch.buildPortwatchState(CATALOG, portwatchLive.data);
+  return {
+    ...base,
+    live: Boolean(portwatchLive.data),
+    partial: Boolean(portwatchLive.data && portwatchLive.data.partial),
+    fetchedAt: (portwatchLive.data && portwatchLive.data.fetchedAt) || null,
+    loading: Boolean(portwatchLive.loading),
+    error: portwatchLive.error || '',
+  };
+}
+
 function portwatchState() {
-  if (!portwatchCache) portwatchCache = portwatch.buildPortwatchState(CATALOG);
+  if (!portwatchCache) portwatchCache = portwatchPayload();
   return portwatchCache;
+}
+
+function pushPortwatch() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    mainWindow.webContents.send('paddock:event', { type: 'portwatch:state', portwatch: portwatchPayload() });
+  } catch (err) {
+    trace('pushPortwatch.error', (err && err.message) || String(err));
+  }
+}
+
+/**
+ * Recarga los datos de PortWatch desde sus páginas (Lab y VI) sin sondeo
+ * continuo: solo al arrancar la app y cuando el usuario pulsa «Recargar».
+ */
+function refreshPortwatch() {
+  if (portwatchLive.promise) return portwatchLive.promise;
+  portwatchLive.loading = true;
+  portwatchLive.error = '';
+  invalidatePortwatchCache();
+  pushPortwatch();
+  portwatchLive.promise = (async () => {
+    try {
+      const fresh = await portwatch.fetchLivePortwatch();
+      const merged = portwatch.mergeLiveData(portwatchLive.data, fresh);
+      portwatchLive.data = merged;
+      portwatchLive.error = merged.partial
+        ? 'Solo se actualizó parte de PortWatch; algunos datos pueden estar desactualizados.'
+        : '';
+      try {
+        portwatch.saveLiveCache(configModule.dataDir(), merged);
+      } catch {
+        /* la caché es opcional: no debe tumbar la actualización */
+      }
+      return { ok: !merged.partial, error: portwatchLive.error };
+    } catch (err) {
+      trace('portwatch.refresh.error', (err && err.message) || String(err));
+      portwatchLive.error = 'No se pudo actualizar PortWatch. Se muestran los últimos datos disponibles.';
+      return { ok: false, error: portwatchLive.error };
+    } finally {
+      portwatchLive.loading = false;
+      portwatchLive.promise = null;
+      invalidatePortwatchCache();
+      pushPortwatch();
+    }
+  })();
+  return portwatchLive.promise;
 }
 
 /**
@@ -604,6 +668,16 @@ function loadInitialConfig() {
   configExistedAtStart = fileExists(configModule.configPath());
   cfg = configModule.loadConfig();
   loadUpdatesCache();
+  try {
+    portwatchLive.data = portwatch.loadLiveCache(configModule.dataDir());
+    portwatchLive.error = portwatchLive.data && portwatchLive.data.partial
+      ? 'Solo se actualizó parte de PortWatch; algunos datos pueden estar desactualizados.'
+      : '';
+  } catch {
+    portwatchLive.data = null;
+    portwatchLive.error = '';
+  }
+  invalidatePortwatchCache();
 }
 
 /**
@@ -1424,6 +1498,7 @@ function registerIpc() {
 
   // Actualizaciones de ports instalados ----------------------------------------
   handle('updates:check', async () => checkUpdates());
+  handle('portwatch:refresh', async () => refreshPortwatch());
 
   handle('updates:notes', ({ portId } = {}) => {
     const port = cfg.ports.find((p) => p.id === portId);
@@ -2055,6 +2130,10 @@ function startBootstrap() {
     // PADDOCK_NO_UPDATE_CHECK=1.
     if (cfg.settings.autoCheckUpdates !== false && process.env.PADDOCK_NO_UPDATE_CHECK !== '1') {
       setTimeout(() => { checkUpdates().catch(() => {}); }, 3200);
+    }
+    // Progreso se recarga al iniciar (una sola vez; después, solo con el botón).
+    if (process.env.PADDOCK_NO_PORTWATCH_FETCH !== '1') {
+      setTimeout(() => { refreshPortwatch(); }, 700);
     }
   });
 }

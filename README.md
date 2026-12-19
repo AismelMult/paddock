@@ -55,7 +55,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
   - **Avanzado**: directorio de trabajo, monograma, ficha técnica y acciones.
 - **Actualizaciones**: al iniciar (opcional) o con «Buscar actualizaciones» consulta GitHub con caché/ETag, marca versiones nuevas en Inicio, Mis ports y Catálogo, muestra las notas de cada release traducidas automáticamente al español (con «Ver original») y permite actualizar uno o todos con un clic sin tocar partidas ni ajustes.
 - **Mi PC**: organizado en 4 pestañas: **Resumen** (hardware detectado y mejor port para tu PC), **Ranking** (los 22 ports ordenados por nota con sus 7 factores), **Simulador FPS** (FPS reales y Frame Generation en sub-pestañas) y **Cómo se calcula** (factores, pesos y notas). Detecta GPU, VRAM, driver, CPU, RAM, pantalla, disco del juego y sistema operativo.
-- **Progreso (PortWatch)**: resumen con indicadores y líder actual, navegación lateral por origen (Todos / PortWatch Lab / PortWatch VI / Sin datos), filtros de GPU, tarjetas compactas de los 22 ports con etapas superadas, tasa de fotogramas, fidelidad gráfica, memoria, probadores, fallos por hora y enlaces a PortWatch, y acceso directo al ranking de Mi PC.
+- **Progreso (PortWatch)**: resumen con indicadores y líder actual, navegación lateral por origen (Todos / PortWatch Lab / PortWatch VI / Sin datos), filtros de GPU, tarjetas compactas de los 22 ports con etapas superadas, tasa de fotogramas, fidelidad gráfica, memoria, probadores, fallos por hora y enlaces a PortWatch, y acceso directo al ranking de Mi PC. Los datos se cargan en vivo de PortWatch Lab y PortWatch VI al iniciar la app y al pulsar «Recargar» (sin actualizaciones constantes), con aviso de última actualización y respaldo sin conexión.
 - **Mods**: 3 pestañas: **Instalados** (selector de ports instalados, mods activos y detectados, y acciones), **Biblioteca comunitaria** (catálogo firmado Ed25519 con búsqueda, categorías y filtro de compatibilidad) y **Seguridad** (filtro, estado de la biblioteca y Windows Defender). Instalación local o comunitaria, activar/desactivar, dependencias, adopción de mods instalados fuera de Paddock y desinstalación transaccional.
 - **Partidas**: página con 3 pestañas: **Por port** (filtros Con partidas / Instalados / Todos y acciones claras: Importar partida, Crear copia, Copias, Abrir carpeta y Borrar partidas), **Copias** (índice de ports con copias de seguridad) y **Orígenes** (fuentes detectadas). Importa desde otro port o carpeta, guarda copia automática antes de reemplazar, repara ubicaciones y hace borrado seguro.
 - **Historial**: 4 métricas (sesiones, tiempo total jugado, port favorito y última sesión), lista de sesiones con filtros por estado (Todas / Terminadas / Detenidas / En curso / Con error) y panel de registro en vivo por port con copiar, actualizar y abrir carpeta; las sesiones recientes de Inicio abren directamente su registro.
@@ -231,9 +231,11 @@ de escritorio propia (Electron + Node) ya empaquetada en `Paddock-win\Paddock.ex
   Primer frame, Menú principal, En el mundo y Jugable), tasa de fotogramas,
   fidelidad gráfica, uso de memoria (GB de vídeo y RAM), probadores, fallos por
   hora, filtros por origen y GPU y enlaces a la ficha de PortWatch y al
-  repositorio. Usa la instantánea de PortWatch Lab del 17 de diciembre de 2026
-  y, para los ports que Lab aún no puntúa o están retirados, la referencia de
-  PortWatch VI; Leila, XCL y CGBJ aparecen como «Sin datos en PortWatch».
+  repositorio. Los datos se consultan en vivo de PortWatch Lab y PortWatch VI
+  al iniciar la app y con el botón «Recargar» (sin sondeo continuo), con caché
+  local y respaldo si no hay conexión; los ports que Lab aún no puntúa o están
+  retirados usan la referencia de PortWatch VI y los que no aparecen en ninguna
+  fuente figuran como «Sin datos en PortWatch».
 - **Partidas**: vista en **3 pestañas**: **Por port** (filtros «Con partidas»,
   «Instalados» y «Todos»; cada port muestra su estado, carpeta y acciones
   etiquetadas: Importar partida, Reparar ubicación si hace falta, Crear copia,

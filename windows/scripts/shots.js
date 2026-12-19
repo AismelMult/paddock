@@ -79,6 +79,7 @@ async function main() {
   const env = { ...process.env };
   if (dataDir) {
     env.PADDOCK_DATA_DIR = dataDir;
+  env.PADDOCK_NO_PORTWATCH_FETCH = '1';
     // Las capturas con perfil temporal no consultan GitHub (salvo que se pida).
     if (process.env.PADDOCK_SHOTS_UPDATES !== '1') env.PADDOCK_NO_UPDATE_CHECK = '1';
     // Semilla opcional: copia un config.json (p. ej. con ports instalados de ejemplo)

@@ -23,6 +23,7 @@ const ALLOWED = new Set([
   'catalog:install',
   'security:scanStatus',
   'updates:check',
+  'portwatch:refresh',
   'updates:notes',
   'updates:translate',
   'logs:get',

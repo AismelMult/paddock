@@ -70,7 +70,7 @@ function connect(wsUrl) {
 async function main() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-i18n-e2e-'));
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paddock-i18n-e2e-ud-'));
-  const env = { ...process.env, PADDOCK_DATA_DIR: dataDir, PADDOCK_NO_UPDATE_CHECK: '1' };
+  const env = { ...process.env, PADDOCK_DATA_DIR: dataDir, PADDOCK_NO_UPDATE_CHECK: '1', PADDOCK_NO_PORTWATCH_FETCH: '1' };
   const child = spawn(ELECTRON, ['.', `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`], { cwd: APP_DIR, env, stdio: 'ignore' });
   let cdp;
   try {

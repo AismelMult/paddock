@@ -4138,6 +4138,15 @@ body.has-install-dock #toast-root { bottom: 96px; }
 .pwx-toolbar-right { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
 .pwx-result-count { font-size: 11.5px; font-weight: 700; color: var(--text-2); }
 .pwx-toolbar .pw-updated-text { font-size: 11.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.pwx-toolbar .pw-updated-text.is-loading { color: var(--a2); }
+.pw-refresh-btn .pw-spin { animation: spin 1.1s linear infinite; }
+.pw-refresh-error {
+  display: flex; align-items: flex-start; gap: 8px; margin-top: -4px; padding: 9px 12px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border));
+  background: color-mix(in srgb, var(--warn) 10%, var(--panel));
+  color: var(--text-2); font-size: 12px; line-height: 1.4;
+}
+.pw-refresh-error svg { width: 15px; height: 15px; flex: 0 0 15px; color: var(--warn); margin-top: 1px; }
 .pwx-section { display: flex; flex-direction: column; gap: 9px; }
 .pwx-section-head { display: flex; flex-direction: column; gap: 3px; padding: 0 2px; }
 .pwx-section-title-wrap { display: flex; align-items: center; gap: 8px; }

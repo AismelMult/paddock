@@ -1709,6 +1709,19 @@ function pwCrash(n) {
   return pwFmt(n, 2);
 }
 
+function pwDateLabel(pw) {
+  const fallback = (pw && pw.label) || '';
+  const iso = pw && pw.updated;
+  if (!iso) return fallback || '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return fallback || String(iso);
+  try {
+    return date.toLocaleDateString(uiLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+  } catch {
+    return fallback || String(iso);
+  }
+}
+
 function pwVendorList(entry) {
   const out = [];
   for (const name of Object.keys((entry && entry.byVendor) || {})) {
@@ -1894,6 +1907,10 @@ function renderPortwatch() {
   const countBySource = (v) => (v === 'all' ? entries.length : entries.filter((e) => e.source === v).length);
   const countByVendor = (v) => (v === 'all' ? entries.length : entries.filter((e) => pwVendorList(e).includes(v)).length);
   const visible = entries.filter((e) => (st.source === 'all' || e.source === st.source) && (st.vendor === 'all' || pwVendorList(e).includes(st.vendor)));
+  const live = Boolean(pw.live);
+  const loading = Boolean(pw.loading);
+  const dateLabel = pwDateLabel(pw);
+  const updatedTitle = pw.fetchedAt ? `Consultado el ${fmtDate(pw.fetchedAt)}` : '';
   const groups = [
     { key: 'lab', icon: 'gauge', title: 'PortWatch Lab', note: 'Clasificación principal por avance: etapas superadas y notas de rendimiento, fidelidad y memoria.' },
     { key: 'vi', icon: 'searchCheck', title: 'PortWatch VI', note: 'Ports que Lab aún no puntúa o que están retirados o archivados; datos del seguimiento de PortWatch VI.' },
@@ -1965,13 +1982,23 @@ function renderPortwatch() {
     </div>
     <div class="pwx-toolbar-right">
       <span class="pwx-result-count">${visible.length} de ${entries.length} ports</span>
-      <span class="pw-updated-text"><span class="dot live"></span>Instantánea del ${esc(pw.label || '17 dic 2026')}</span>
+      <span class="pw-updated-text ${loading ? 'is-loading' : ''}"${updatedTitle ? ` title="${esc(updatedTitle)}"` : ''}>
+        <span class="dot ${loading || live ? 'live' : 'warn'}"></span>
+        ${loading ? 'Recargando datos de PortWatch…' : live ? `Datos en directo · actualizado el ${esc(dateLabel)}` : `Instantánea del ${esc(dateLabel)}`}
+      </span>
+      <button type="button" class="btn sm pw-refresh-btn" data-action="pw-refresh" title="Recargar datos de PortWatch" ${loading ? 'disabled' : ''}>
+        ${icon('refresh', loading ? 'pw-spin' : '')} ${loading ? 'Recargando…' : 'Recargar'}
+      </button>
     </div>
-  </div>`;
+  </div>
+  ${pw.error ? `<div class="pw-refresh-error" role="status">${icon('alert')}<span>${esc(pw.error)}</span></div>` : ''}`;
+  const aboutSource = live
+    ? `Datos en directo consultados el ${dateLabel}; fuentes:`
+    : `Instantánea del ${dateLabel}; los datos en vivo están en`;
   const about = `
     <div class="callout pwx-about">
       ${icon('info')}
-      <div><strong>Datos de PortWatch.</strong> ${esc(pw.rules || '')} <strong>PortWatch Lab</strong> puntúa el avance por etapas (0-30 para llegar a «Jugable») y el resto valora tasa de fotogramas, fidelidad gráfica y uso de memoria. <strong>PortWatch VI</strong> aporta la referencia de los ports que Lab aún no puntúa o están retirados. Instantánea del ${esc(pw.label || '')}; los datos en vivo están en
+      <div><strong>Datos de PortWatch.</strong> ${esc(pw.rules || '')} <strong>PortWatch Lab</strong> puntúa el avance por etapas (0-30 para llegar a «Jugable») y el resto valora tasa de fotogramas, fidelidad gráfica y uso de memoria. <strong>PortWatch VI</strong> aporta la referencia de los ports que Lab aún no puntúa o están retirados. ${esc(aboutSource)}
         <button class="link-btn" data-action="open-repo" data-url="${esc((pw.links && pw.links.lab) || 'https://portwatch-vi.xyz/')}">portwatch-vi.xyz</button> y
         <button class="link-btn" data-action="open-repo" data-url="${esc((pw.links && pw.links.vi) || 'https://portwatchvi.org/builds')}">portwatchvi.org</button>.
       </div>
@@ -6138,6 +6165,25 @@ async function handleAction(action, el, event) {
       UI.keepScroll = true;
       render();
       break;
+    case 'pw-refresh': {
+      if (S.portwatch && S.portwatch.loading) break;
+      if (S.portwatch) S.portwatch = { ...S.portwatch, loading: true, error: '' };
+      UI.keepScroll = true;
+      render();
+      try {
+        const res = await api('portwatch:refresh');
+        if (res && res.ok) toast('Datos de PortWatch actualizados.', 'ok', 2200);
+        else toast((res && res.error) || (S.portwatch && S.portwatch.error) || 'No se pudo actualizar PortWatch.', 'err', 4200);
+      } catch (err) {
+        if (S.portwatch) S.portwatch = { ...S.portwatch, loading: false, error: (err && err.message) || 'No se pudo actualizar PortWatch.' };
+        toast((err && err.message) || 'No se pudo actualizar PortWatch.', 'err', 4200);
+      }
+      if (UI.view === 'portwatch') {
+        UI.keepScroll = true;
+        render();
+      }
+      break;
+    }
     case 'saves-tab':
       selectSavesTab(el.dataset.tab || 'ports');
       break;
@@ -7344,6 +7390,19 @@ API.onEvent((ev) => {
   }
   if (ev.type === 'window:state') {
     updateWinMaxButton(Boolean(ev.maximized));
+    return;
+  }
+  if (ev.type === 'portwatch:state') {
+    if (!S || !ev.portwatch) return;
+    S.portwatch = ev.portwatch;
+    if (UI.view === 'portwatch') {
+      if (isEditingInView()) {
+        UI.pendingStateRender = true;
+      } else {
+        UI.keepScroll = true;
+        render();
+      }
+    }
     return;
   }
   if (ev.type === 'updates:state') {
