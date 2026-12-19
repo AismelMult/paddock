@@ -549,6 +549,14 @@ async function main() {
     await waitFor('UI.editor.env.LARP_ASYNC_COMPUTE === "0"', 'desactivar Async Compute escribe LARP_ASYNC_COMPUTE=0');
     await evaluate('document.querySelector(\'[data-ed-action="opt-toggle"][data-key="LARP_HEAT_HAZE"]\').click()');
     await waitFor('UI.editor.env.LARP_HEAT_HAZE === "0"', 'desactivar heat haze escribe LARP_HEAT_HAZE=0');
+    // Barra de búsqueda y filtros: compacta y en el flujo (no sticky sobre el contenido)
+    const toolbarLayout = JSON.parse(await evaluate(`JSON.stringify((() => {
+      const t = document.querySelector('#ed-body .opt-toolbar');
+      const s = getComputedStyle(t);
+      return { position: s.position, height: t.getBoundingClientRect().height, bg: s.backgroundColor };
+    })())`));
+    assert(toolbarLayout.position !== 'sticky' && toolbarLayout.position !== 'fixed' && toolbarLayout.height <= 72,
+      `barra de opciones compacta y sin quedar fija encima (${toolbarLayout.position}, ${Math.round(toolbarLayout.height)} px)`);
     // Búsqueda de ajustes
     await evaluate(`(() => { const el = document.getElementById('ed-opt-search'); el.value = 'dlss'; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     const searchInfo = JSON.parse(await evaluate(`JSON.stringify({

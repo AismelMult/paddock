@@ -6,6 +6,18 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.33.1] - 2026-12-19
+
+- **Editor de Opciones del port: barra de búsqueda y filtros compacta**: la
+  barra de «Buscar ajuste», «Solo modificados», «Restablecer todos» y el
+  contador deja de ser una tarjeta grande fija (sticky) que se quedaba encima
+  del contenido y dejaba ver el texto de debajo. Ahora es una franja fina de una
+  sola línea, con fondo transparente y borde inferior, que se desplaza con la
+  lista sin tapar nada y deja más espacio visible a los ajustes.
+- **Verificación**: 93 pruebas unitarias Node, E2E funcional completo y E2E de
+  idiomas en verde; capturas del editor de Opciones y del desplazamiento
+  revisadas (la barra ya no se superpone al contenido).
+
 ## [0.33.0] - 2026-12-19
 
 - **Paddock Weapon Slots (mod nativo)**: añadido en

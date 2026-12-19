@@ -1,7 +1,7 @@
 {
   "name": "paddock-windows",
   "productName": "Paddock",
-  "version": "0.33.0",
+  "version": "0.33.1",
   "description": "Paddock para Windows: launcher de ports (runners) para GTA VI",
   "main": "src/main.js",
   "private": true,

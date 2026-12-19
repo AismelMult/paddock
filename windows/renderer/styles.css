@@ -2367,16 +2367,15 @@ details.advanced .adv-body { padding-bottom: 12px; display: flex; flex-direction
 
 /* Barra de búsqueda y filtros de la pestaña «Opciones del port» */
 .opt-toolbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  padding: 9px 10px; border-radius: 13px;
-  background: color-mix(in srgb, var(--text) 3.5%, transparent);
-  border: 1px solid var(--border);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+  padding: 0 0 10px; border-radius: 0;
+  background: transparent; border: 0; border-bottom: 1px solid var(--border);
 }
-.opt-search { position: relative; flex: 1 1 260px; min-width: 220px; display: flex; align-items: center; }
-.opt-search > svg { position: absolute; left: 10px; width: 15px; height: 15px; color: var(--muted); pointer-events: none; }
+.opt-search { position: relative; flex: 1 1 240px; min-width: 190px; display: flex; align-items: center; }
+.opt-search > svg { position: absolute; left: 10px; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
 .opt-search .input { padding-left: 31px; }
-.opt-toolbar .choice { padding: 6px 11px; font-size: 12px; }
-.opt-count { margin-left: auto; font-size: 11.5px; font-weight: 650; color: var(--muted); white-space: nowrap; }
+.opt-toolbar .choice { padding: 5px 10px; font-size: 11.5px; border-radius: 8px; }
+.opt-count { margin-left: auto; font-size: 11px; font-weight: 650; color: var(--faint); white-space: nowrap; }
 
 /* ==========================================================================
    Vista Partidas (saves) e importación
@@ -4418,9 +4417,9 @@ body.has-install-dock #toast-root { bottom: 96px; }
 .editor-modal .ed-body .env-row .input { border-radius: 10px; }
 .editor-modal .ed-body .suggest-block { padding-top: 8px; border-top: 1px dashed var(--border); margin-top: 2px; }
 .editor-modal .opt-toolbar {
-  position: sticky; top: 0; z-index: 5; margin: 0;
-  background: var(--panel-solid); border: 1px solid var(--border-strong);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18); padding: 8px 9px; border-radius: 12px;
+  margin: 0; padding: 0 0 10px;
+  background: transparent; border: 0; border-bottom: 1px solid var(--border);
+  border-radius: 0; box-shadow: none;
 }
 .editor-modal .opt-group {
   padding: 12px 13px; border: 1px solid var(--border); border-radius: 15px;
@@ -5173,26 +5172,33 @@ body.has-install-dock #toast-root { bottom: 96px; }
 
 /* Opciones del port: presets, buscador y filas planas */
 .editor-modal.ed-v2 .opt-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 6;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 9px;
-  margin: 0 0 2px;
-  padding: 11px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--panel-solid) 93%, var(--panel));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+  gap: 7px;
+  margin: 0;
+  padding: 2px 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
-.editor-modal.ed-v2 .opt-search { position: relative; flex: 1 1 280px; min-width: 220px; display: flex; align-items: center; }
-.editor-modal.ed-v2 .opt-search > svg { position: absolute; left: 12px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
-.editor-modal.ed-v2 .opt-search .input { width: 100%; min-height: 38px; padding: 8px 12px 8px 36px; font-size: 13px; }
-.editor-modal.ed-v2 .opt-toolbar-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.editor-modal.ed-v2 .opt-toolbar .choice { padding: 8px 11px; font-size: 12px; border-radius: 9px; }
-.editor-modal.ed-v2 .opt-count { margin-left: auto; font-size: 11.5px; font-weight: 650; color: var(--muted); white-space: nowrap; }
+.editor-modal.ed-v2 .opt-search { position: relative; flex: 1 1 240px; min-width: 190px; display: flex; align-items: center; }
+.editor-modal.ed-v2 .opt-search > svg { position: absolute; left: 10px; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
+.editor-modal.ed-v2 .opt-search .input { width: 100%; min-height: 34px; padding: 6px 10px 6px 31px; font-size: 12.5px; border-radius: 9px; }
+.editor-modal.ed-v2 .opt-toolbar-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.editor-modal.ed-v2 .opt-toolbar .choice { gap: 5px; min-height: 32px; padding: 5px 10px; font-size: 11.5px; border-radius: 8px; }
+.editor-modal.ed-v2 .opt-toolbar .choice svg { width: 13px; height: 13px; flex-basis: 13px; }
+.editor-modal.ed-v2 .opt-toolbar .choice.active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--a1) 16%, transparent);
+  border-color: color-mix(in srgb, var(--a1) 45%, var(--border));
+  font-weight: 700;
+}
+.editor-modal.ed-v2 .opt-toolbar .btn.sm { min-height: 32px; gap: 5px; padding: 5px 10px; font-size: 11.5px; border-radius: 8px; }
+.editor-modal.ed-v2 .opt-toolbar .btn.sm svg { width: 13px; height: 13px; flex-basis: 13px; }
+.editor-modal.ed-v2 .opt-count { margin-left: auto; font-size: 11px; font-weight: 650; color: var(--faint); white-space: nowrap; }
 .editor-modal.ed-v2 .opt-group {
   display: flex;
   flex-direction: column;

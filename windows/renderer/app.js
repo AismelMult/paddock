@@ -5794,7 +5794,7 @@ function renderEditorOptions() {
           <input class="input sm" id="ed-opt-search" type="search" placeholder="Buscar ajuste: nombre, variable (LARP_…) o para qué sirve…" value="${esc(ed.optQuery || '')}" autocomplete="off" spellcheck="false">
         </div>
         <div class="opt-toolbar-actions">
-          <button type="button" class="choice ${ed.optOnlyModified ? 'active' : ''}" data-ed-action="opt-only-modified" data-on="${ed.optOnlyModified ? '0' : '1'}" title="Mostrar solo los ajustes que has cambiado">${icon('check')} Solo modificados${modifiedCount ? ` (${modifiedCount})` : ''}</button>
+          <button type="button" class="choice ${ed.optOnlyModified ? 'active' : ''}" data-ed-action="opt-only-modified" data-on="${ed.optOnlyModified ? '0' : '1'}" aria-pressed="${ed.optOnlyModified ? 'true' : 'false'}" title="Mostrar solo los ajustes que has cambiado">${icon('check')} Solo modificados${modifiedCount ? ` (${modifiedCount})` : ''}</button>
           ${modifiedCount ? `<button type="button" class="btn ghost sm" data-ed-action="opt-reset-all">${icon('refresh')} Restablecer todos</button>` : ''}
         </div>
         <span class="opt-count">${total} ajustes · ${modifiedCount} modificado${modifiedCount === 1 ? '' : 's'}</span>
