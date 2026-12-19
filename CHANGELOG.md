@@ -6,6 +6,17 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.31.1] - 2026-12-19
+
+- **Interfaz más grande**: la app aplica un zoom global del 120 % que agranda
+  textos, iconos, botones, campos, modales y vistas (incluido el editor de
+  configuración y las notas de versión), manteniendo el diseño adaptable. La
+  ventana inicial pasa a 1440×920 para conservar espacio útil.
+- **Inicio**: la tarjeta de cada port instalado muestra ahora un botón con el
+  texto **«Configuración»** en lugar de un icono de lápiz sin etiqueta.
+- **Verificación**: 92 pruebas unitarias Node, E2E funcional completo (incluido
+  idiomas) y comprobación visual de Inicio, Ajustes y editor con el nuevo zoom.
+
 ## [0.31.0] - 2026-12-19
 
 - **Progreso (PortWatch) con datos en vivo**: al iniciar la app y al pulsar

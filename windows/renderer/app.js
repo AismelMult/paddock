@@ -858,7 +858,7 @@ function renderPortCard(p) {
           ${updateAction}
           ${notesBtn}
           ${installed ? '' : missingPortAction(p, { small: true, installing })}
-          <button class="icon-btn" title="Configurar ${esc(p.name)}" data-action="edit-port" data-id="${esc(p.id)}">${icon('edit')}</button>
+          <button class="btn sm" data-action="edit-port" data-id="${esc(p.id)}" title="Configuración de ${esc(p.name)}">${icon('edit')} Configuración</button>
         </span>
       </div>
     </div>`;

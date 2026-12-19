@@ -1,6 +1,6 @@
 # Soporte para Windows
 
-Estado: **implementado (0.31.0).** Paddock funciona en Linux x86-64 (CLI + GUI
+Estado: **implementado (0.31.1).** Paddock funciona en Linux x86-64 (CLI + GUI
 GTK, Python) y **también** en Windows x64 mediante un launcher de escritorio
 nativo incluido en `windows/` (Electron + Node, sin Python ni GTK). Linux sigue
 siendo la plataforma principal del núcleo Python; la app de Windows es un
@@ -186,7 +186,8 @@ front-end completo que no lo sustituye.
   catálogo (se ignoran los marcadores «Custom Runner» vacíos y las entradas sin
   ejecutable ni argumentos).
 - **Interfaz**: nueve vistas (Inicio, Mis ports, Catálogo, Mods, Mi PC,
-  Progreso, Partidas, Historial y Ajustes), tema oscuro/claro, cuatro acentos,
+  Progreso, Partidas, Historial y Ajustes) con zoom global del 120 % (textos e
+  iconos más grandes), tema oscuro/claro, cuatro acentos,
   **selector de idioma** (inglés por defecto y español opcional, guardado en
   `settings.language`), modales de edición con vista previa en vivo, avisos y
   confirmaciones. Los textos fuente están en español y se traducen al inglés en

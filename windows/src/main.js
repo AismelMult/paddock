@@ -39,6 +39,9 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=192 --max-semi-sp
 const APP_ROOT = app.isPackaged ? path.dirname(process.resourcesPath) : path.join(__dirname, '..');
 const HOME = configModule.paddockHome(APP_ROOT);
 const APP_INDEX_FILE = path.join(__dirname, '..', 'renderer', 'index.html');
+// Escala global de la interfaz: agranda textos, iconos y controles (1 = 100 %).
+// Se aplica en webPreferences para que también la respeten modales y recargas.
+const UI_ZOOM_FACTOR = 1.2;
 
 /**
  * Icono de la app para la ventana y la barra de tareas.
@@ -1989,8 +1992,8 @@ function createWindow() {
   const bounds = cfg.settings.windowBounds;
   // En pantallas más pequeñas que el tamaño ideal, la ventana se adapta al área útil.
   const work = screen.getPrimaryDisplay().workAreaSize;
-  const wantWidth = (bounds && bounds.width >= 1100) ? bounds.width : 1320;
-  const wantHeight = (bounds && bounds.height >= 660) ? bounds.height : 860;
+  const wantWidth = (bounds && bounds.width >= 1100) ? bounds.width : 1440;
+  const wantHeight = (bounds && bounds.height >= 660) ? bounds.height : 920;
   const options = {
     width: Math.min(wantWidth, Math.max(900, work.width - 24)),
     height: Math.min(wantHeight, Math.max(600, work.height - 24)),
@@ -2009,6 +2012,7 @@ function createWindow() {
       sandbox: true,
       spellcheck: false,
       webgl: false,
+      zoomFactor: UI_ZOOM_FACTOR,
     },
   };
   if (bounds && Number.isFinite(bounds.x) && Number.isFinite(bounds.y)) {
