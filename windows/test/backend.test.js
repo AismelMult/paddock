@@ -1176,6 +1176,45 @@ test('keybinds: lee y escribe bindings.ini de VODKA con varias teclas, alias y l
   );
 });
 
+test('keybinds: rescata el bindings.ini.new pendiente cuando VODKA no pudo renombrarlo', () => {
+  const kb = require('../src/keybinds');
+  const root = tempDir();
+  const dir = path.join(root, 'VODKA');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'bindings.ini');
+  const tmp = `${file}.new`;
+  const base = '# comentario\nEnabled = 1\nSensitivity = 0.135\nAimSensitivity = 0.0015\n';
+  const pending = base.replace('AimSensitivity = 0.0015', 'AimSensitivity = 0.001');
+  fs.writeFileSync(file, base, 'utf8');
+  const old = new Date(Date.now() - 5000);
+  fs.utimesSync(file, old, old);
+  fs.writeFileSync(tmp, pending, 'utf8');
+  const waiting = kb.repairPendingBindings(file, { minAgeMs: 60000 });
+  assert.equal(waiting.applied, false);
+  assert.equal(waiting.waiting, true);
+  assert.equal(fs.existsSync(tmp), true);
+  const applied = kb.repairPendingBindings(file, { minAgeMs: 0 });
+  assert.equal(applied.applied, true);
+  assert.equal(fs.existsSync(tmp), false);
+  assert.equal(fs.readFileSync(file, 'utf8'), pending);
+  // Un .new inválido no se aplica ni pisa el bindings.ini válido.
+  fs.writeFileSync(tmp, 'Enabled = 1\nAimSensitivity = no-es-numero\n', 'utf8');
+  const invalid = kb.repairPendingBindings(file, { minAgeMs: 0 });
+  assert.equal(invalid.applied, false);
+  assert.equal(invalid.pending, true);
+  assert.equal(fs.readFileSync(file, 'utf8'), pending);
+  // Un .new más viejo que el bindings.ini real se descarta sin pisarlo.
+  fs.writeFileSync(file, base, 'utf8');
+  const future = new Date(Date.now() + 5000);
+  fs.utimesSync(file, future, future);
+  fs.writeFileSync(tmp, pending, 'utf8');
+  const stale = kb.repairPendingBindings(file, { minAgeMs: 0 });
+  assert.equal(stale.applied, false);
+  assert.equal(stale.stale, true);
+  assert.equal(fs.existsSync(tmp), false);
+  assert.equal(fs.readFileSync(file, 'utf8'), base);
+});
+
 test('keybinds: resuelve, lee y guarda el bindings.ini del port con control de cambios externos', () => {
   const kb = require('../src/keybinds');
   const root = tempDir();

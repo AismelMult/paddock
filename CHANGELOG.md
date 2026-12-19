@@ -6,6 +6,20 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.33.2] - 2026-12-19
+
+- **Rescate de `bindings.ini` cuando VODKA/LARP no puede guardar**: si el
+  guardado atómico de VODKA falla porque el archivo está en uso (por ejemplo
+  `os error 32` al cambiar la sensibilidad con F10), deja el cambio pendiente en
+  `bindings.ini.new` y no reintenta. Paddock ahora detecta ese `.new` al lanzar
+  el port y durante la partida, espera a que esté estable, lo valida y lo aplica
+  en cuanto el archivo se puede escribir (rename atómico o escritura directa),
+  sin bloquear la interfaz. VODKA recarga `bindings.ini` y aplica el cambio.
+- **Limpieza de restos**: un `.new` inválido no se aplica y un `.new` más viejo
+  que el `bindings.ini` real se descarta sin pisar la configuración vigente.
+- **Verificación**: 94 pruebas unitarias Node (incluida la del rescate de
+  `bindings.ini.new`), E2E funcional completo y E2E de idiomas en verde.
+
 ## [0.33.1] - 2026-12-19
 
 - **Editor de Opciones del port: barra de búsqueda y filtros compacta**: la

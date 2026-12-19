@@ -714,6 +714,11 @@ async function completeBootstrap() {
     if (imported.added.length) changed = true;
   }
   const recovered = manager ? await manager.recover(cfg.history) : [];
+  const recoveredActive = manager ? manager.getActive() : null;
+  if (recoveredActive) {
+    const recoveredPort = cfg.ports.find((p) => p.id === recoveredActive.portId);
+    if (recoveredPort) startBindingsRescue(recoveredPort);
+  }
   if (recovered.length) {
     // Sesiones que quedaron «running» de una ejecución anterior: cuentan como
     // sesión interrumpida en el tiempo jugado (si no estaban ya contadas).
@@ -1040,9 +1045,53 @@ async function startLaunch(portId) {
   if (!spec.ok) return { ok: false, errors: spec.errors };
   applyLaunchFiles({ port, entry: catalogEntryForPort(port), game: cfg.game, consoleId: cfg.settings.console });
   activeLarpBridge = null;
+  repairPendingBindingsForPort(port);
   const run = manager.start(spec, { runId: id, portId: port.id, portName: port.name });
+  startBindingsRescue(port);
   activeLarpBridge = bridgeDataDir ? { runId: id, portId: port.id, dataDir: bridgeDataDir } : null;
   return { ok: true, run };
+}
+
+/**
+ * VODKA/LARP escribe `bindings.ini.new` y lo renombra sobre `bindings.ini`. Si
+ * el rename falla (archivo en uso), VODKA no reintenta y deja el `.new`; este
+ * vigilante lo aplica en cuanto se puede, también en caliente durante la partida
+ * (VODKA recarga el bindings.ini externo en ~0,6 s).
+ */
+let bindingsRescue = null;
+
+function stopBindingsRescue() {
+  if (bindingsRescue) {
+    clearInterval(bindingsRescue.timer);
+    bindingsRescue = null;
+  }
+}
+
+function bindingsTargetForPort(port) {
+  try {
+    const resolved = keybinds.resolveBindingsPath({ port, game: cfg.game, ctx: ctx() });
+    if (!resolved.supported || !resolved.installed || !resolved.path) return '';
+    return resolved.path;
+  } catch {
+    return '';
+  }
+}
+
+function repairPendingBindingsForPort(port, minAgeMs = 0) {
+  const target = bindingsTargetForPort(port);
+  if (!target) return;
+  try { keybinds.repairPendingBindings(target, { minAgeMs }); } catch { /* best-effort */ }
+}
+
+function startBindingsRescue(port) {
+  stopBindingsRescue();
+  const target = bindingsTargetForPort(port);
+  if (!target) return;
+  const timer = setInterval(() => {
+    try { keybinds.repairPendingBindings(target); } catch { /* se reintenta en el siguiente sondeo */ }
+  }, 400);
+  if (timer.unref) timer.unref();
+  bindingsRescue = { timer, target };
 }
 
 function setupManager() {
@@ -1069,6 +1118,10 @@ function setupManager() {
       setTimeout(pushState, 30);
     },
     onEnded: (info) => {
+      if (bindingsRescue) {
+        try { keybinds.repairPendingBindings(bindingsRescue.target, { minAgeMs: 0 }); } catch { /* best-effort */ }
+      }
+      stopBindingsRescue();
       const entry = cfg.history.find((h) => (h.runId || h.id) === info.runId);
       if (entry) {
         entry.status = info.status;

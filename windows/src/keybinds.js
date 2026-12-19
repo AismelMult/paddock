@@ -692,6 +692,64 @@ function writeAtomicRetry(file, text) {
 }
 
 /**
+ * Rescata el `bindings.ini.new` que deja VODKA/LARP cuando su guardado atómico
+ * (escribir `.new` y renombrar sobre `bindings.ini`) falla con el archivo en uso
+ * (antivirus, indexador u otro proceso): VODKA no reintenta y el cambio se
+ * pierde. Aquí se espera a que el `.new` esté estable, se valida y se aplica
+ * sin bloquear; si el archivo sigue bloqueado, se reintenta en el siguiente
+ * sondeo. Devuelve `{ applied, pending, ... }`.
+ */
+function repairPendingBindings(target, { minAgeMs = 800, now = Date.now() } = {}) {
+  if (!target) return { applied: false, pending: false };
+  const tmp = `${target}.new`;
+  let stat;
+  try {
+    stat = fs.statSync(tmp);
+  } catch {
+    return { applied: false, pending: false };
+  }
+  if (!stat.isFile()) return { applied: false, pending: false };
+  if (minAgeMs > 0 && now - stat.mtimeMs < minAgeMs) return { applied: false, pending: true, waiting: true };
+  let raw;
+  try {
+    raw = fs.readFileSync(tmp, 'utf8');
+  } catch (err) {
+    return { applied: false, pending: true, error: err.message || String(err) };
+  }
+  try {
+    parse(raw);
+  } catch (err) {
+    return { applied: false, pending: true, error: `bindings.ini.new no es válido: ${err.message || err}` };
+  }
+  let targetStat = null;
+  try { targetStat = fs.statSync(target); } catch { /* aún no existe */ }
+  if (targetStat && targetStat.mtimeMs > stat.mtimeMs + 1000) {
+    // El bindings.ini real es posterior: el .new es un resto viejo y no debe pisarlo.
+    try { fs.rmSync(tmp, { force: true }); } catch { /* se reintenta después */ }
+    return { applied: false, pending: false, stale: true };
+  }
+  let current = null;
+  try { current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null; } catch { /* se intenta igualmente */ }
+  if (current === raw) {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* se reintenta después */ }
+    return { applied: true, unchanged: true };
+  }
+  try {
+    fs.renameSync(tmp, target);
+    return { applied: true };
+  } catch (renameErr) {
+    // El rename atómico sigue bloqueado: intento directo que no espera en el hilo.
+    try {
+      fs.writeFileSync(target, raw, 'utf8');
+      try { fs.rmSync(tmp, { force: true }); } catch { /* se reintenta después */ }
+      return { applied: true, direct: true };
+    } catch (writeErr) {
+      return { applied: false, pending: true, error: writeErr.message || renameErr.message || String(renameErr) };
+    }
+  }
+}
+
+/**
  * Guarda las teclas editadas en el bindings.ini del port, conservando el resto
  * de ajustes y líneas desconocidas. Comprueba que el archivo no haya cambiado
  * fuera de Paddock desde que se abrió el editor.
@@ -780,6 +838,7 @@ module.exports = {
   resolveBindingsPath,
   infoForPort,
   writeForPort,
+  repairPendingBindings,
   // utilidades para pruebas
   parseFlag,
   normalizeSprintMode,

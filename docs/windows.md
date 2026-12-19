@@ -1,6 +1,6 @@
 # Soporte para Windows
 
-Estado: **implementado (0.33.1).** Paddock funciona en Linux x86-64 (CLI + GUI
+Estado: **implementado (0.33.2).** Paddock funciona en Linux x86-64 (CLI + GUI
 GTK, Python) y **también** en Windows x64 mediante un launcher de escritorio
 nativo incluido en `windows/` (Electron + Node, sin Python ni GTK). Linux sigue
 siendo la plataforma principal del núcleo Python; la app de Windows es un
