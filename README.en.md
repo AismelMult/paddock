@@ -14,7 +14,7 @@ Paddock is a desktop app that detects your hardware and your game, tells you whi
 
 ![Paddock — Home](docs/screenshots/en/home.png)
 
-**[Download the latest release](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.31.1-win-x64.zip`) · Linux (`paddock_hub-0.31.1-py3-none-any.whl`)
+**[Download the latest release](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.32.0-win-x64.zip`) · Linux (`paddock_hub-0.32.0-py3-none-any.whl`)
 
 > **Legal notice.** Paddock does not distribute or download games, nor does it
 > include keys or bypass protections. Ports (runners) are third-party projects
@@ -46,7 +46,7 @@ Screenshots of the English interface (the default). The app can be switched to S
 - **Home**: control panel with the Series S / Series X console profile, the **PLAY** button, the **"Best port for your PC"** banner (estimated real FPS without Frame Generation plus the factors behind the score), update notices and your installed ports with play time; below that, the launch preview and an activity summary (play time per port, with "Show all" to reveal ports without play time yet, and recent sessions that open their log in History).
 - **My ports**: management with **Installed / Not installed / All** tabs: add, edit, pick the active port (**Use**), open its folder or own launcher, **Play**, **Update**, **Uninstall** (deletes the port folder downloaded by Paddock and first saves a backup of any saves inside it; never deletes external folders) and hide/reset.
 - **Catalog**: directory of 22 known GTA VI ports with their own icons, instant search, filters, ranking by score for your PC, full detail sheet and **Download / Details**. Ports with an official download are installed with mandatory SHA-256, ZIP inspection, PE headers check and Windows Defender scan; manual ports explain how to build them.
-- **Per-port settings (side sections with live preview)**:
+- **Per-port settings (horizontal tabs with a side inspector, live preview and contextual help)**:
   - **General**: name, description, notes and status.
   - **Launch**: folder, executable, arguments with placeholders (`{gameExe}`, `{gameDir}`, `{gameRoot}`, `{portDir}`, `{portsDir}`, `{console}`) and console profile.
   - **Port options**: real controls with explanations for the 64 LARP/VODKA options (11 groups, search box and "Modified only" filter), 6 for Darner, 2 for Mandy and presets for CGBJ/ReVIctory. Options supported by `settings.ini` are written there so you can change them live with **F10** inside the game, and anything you change with F10 syncs back to Paddock.
@@ -74,7 +74,7 @@ It also includes a **Linux core** (GTK4/libadwaita GUI and a Python CLI with the
 
 | | |
 |---|---|
-| Version | 0.31.1 |
+| Version | 0.32.0 |
 | Application | **Windows x64**: native launcher in Electron + Node (`windows/`, no Python needed; see [docs/windows.md](docs/windows.md)) · **Linux**: GTK4/libadwaita GUI and Python ≥ 3.11 CLI |
 | Ports | Windows: 22 GTA VI ports · Linux: 3 runners (2 with declared Linux support, 1 experimental) |
 | Download | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` for Windows x64 and `.whl` for Linux |
@@ -94,7 +94,7 @@ this README and `CHANGELOG.md`; every published version is tagged in git as
 
 Ready-to-use binaries are published on
 [Releases](https://github.com/AismelMult/paddock/releases/latest), with their
-SHA-256 hashes in `Paddock-0.31.1-SHA256SUMS.txt`:
+SHA-256 hashes in `Paddock-0.32.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<version>-win-x64.zip` → unzip and run
   `Paddock-win\Paddock.exe` (or `Paddock.bat`). Nothing else to install.
@@ -163,7 +163,8 @@ desktop app (Electron + Node), already packaged as `Paddock-win\Paddock.exe`
   update and uninstall. Ports not installed appear in a compact list with their
   action to install, locate or build. **Use** and **Play** are only available on
   installed ports; the active port is always an installed one. The per-port editor
-  has five tabs with live preview: **General** (identity, description and notes),
+  has six horizontal tabs with a side inspector, live preview and contextual
+  help: **General** (identity, description and notes),
   **Launch** (folder, executable, arguments with `{gameExe}`, `{gameDir}`,
   `{gameRoot}`, `{portDir}`, `{portsDir}`, `{console}` placeholders and console
   profile via `--console`, environment variable or off), **Port options** (real

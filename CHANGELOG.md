@@ -6,6 +6,32 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.32.0] - 2026-12-19
+
+- **Rediseño completo del editor de configuración de ports**: nueva ventana de
+  trabajo a pantalla casi completa con cabecera propia, pestañas horizontales
+  (General, Lanzamiento, Opciones del port, Variables de entorno, Controles y
+  Avanzado) y sin la antigua barra lateral de tarjetas.
+- **Inspector lateral fijo**: reúne la vista previa en vivo de la orden, ayuda
+  contextual al pasar el cursor o enfocar cualquier campo, opción, preset o
+  control (qué hace y qué variable usa) y un resumen con opciones, modificadas,
+  variables y presets. En ventanas estrechas el contenido se adapta y el
+  inspector se oculta para dejar sitio.
+- **Estilo más claro y cercano a VODKA 0.8.0**: secciones planas separadas por
+  líneas finas, tipografía y jerarquía renovadas, formularios amplios, filas de
+  opciones con controles a la derecha, tarjetas visuales para presets,
+  perfiles de consola como tarjetas seleccionables y acciones de guardado con
+  estado de cambios sin guardar.
+- **Detalles por pestaña**: estado del port con ranking en General; argumentos
+  y perfiles Series S/X claros en Lanzamiento; buscador fijo y filtro de solo
+  modificados en Opciones; tabla NOMBRE/valor y sugerencias en Variables;
+  grupos y teclas más legibles en Controles; ficha técnica y acciones
+  separadas en Avanzado.
+- **Traducciones**: nuevas cadenas y plantillas en inglés para el rediseño.
+- **Verificación**: 92 pruebas unitarias Node, E2E funcional completo y E2E de
+  idiomas en verde; capturas de las seis pestañas revisadas con la interfaz al
+  120 %.
+
 ## [0.31.1] - 2026-12-19
 
 - **Interfaz más grande**: la app aplica un zoom global del 120 % que agranda

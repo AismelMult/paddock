@@ -14,7 +14,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 
 ![Paddock — Inicio](docs/screenshots/home.png)
 
-**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.31.1-win-x64.zip`) · Linux (`paddock_hub-0.31.1-py3-none-any.whl`)
+**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.32.0-win-x64.zip`) · Linux (`paddock_hub-0.32.0-py3-none-any.whl`)
 
 > **Aviso legal.** Paddock no distribuye juegos, no descarga juegos, no incluye
 > claves ni evita protecciones. Los ports (runners) son proyectos de terceros con
@@ -46,7 +46,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 - **Inicio**: panel de control con perfil de consola Series S / Series X, botón **JUGAR**, banner **«Mejor port para tu PC»** (FPS reales estimados sin Frame Generation y factores que explican la nota), avisos de actualizaciones y tus ports instalados con horas jugadas; debajo, la vista previa del lanzamiento y el resumen de actividad (horas por port, con «Ver todos» para desplegar los que aún no tienen horas, y últimas partidas que abren su registro en el Historial).
 - **Mis ports**: gestión con pestañas **Instalados / Sin instalar / Todos**: añadir, editar, elegir activo (**Usar**), abrir carpeta o lanzador propio, **Jugar**, **Actualizar**, **Desinstalar** (borra la carpeta del port descargado por Paddock y guarda antes una copia de las partidas que viva dentro; nunca borra carpetas externas) y ocultar/restablecer.
 - **Catálogo**: directorio de 22 ports conocidos para GTA VI con icono propio, buscador instantáneo, filtros, orden por nota para tu PC, ficha completa y **Descargar/Ficha**. Los ports con descarga oficial se instalan con SHA-256 obligatorio, inspección del ZIP, cabeceras PE y análisis con Windows Defender; los manuales explican cómo compilarlos.
-- **Configuración de cada port (secciones laterales con vista previa en vivo)**:
+- **Configuración de cada port (pestañas horizontales e inspector lateral con vista previa y ayuda)**:
   - **General**: ficha, notas y estado.
   - **Lanzamiento**: carpeta, ejecutable, argumentos con marcadores (`{gameExe}`, `{gameDir}`, `{gameRoot}`, `{portDir}`, `{portsDir}`, `{console}`) y perfil de consola.
   - **Opciones del port**: controles reales con explicación para las 64 opciones LARP/VODKA (11 grupos, buscador y filtro «Solo modificados»), 6 de Darner, 2 de Mandy y presets de CGBJ/ReVIctory. Las que admite `settings.ini` se escriben ahí para cambiarlas en caliente con **F10** dentro del juego y lo que cambies con F10 vuelve a Paddock.
@@ -74,7 +74,7 @@ También incluye un **núcleo para Linux** (GUI GTK4/libadwaita y CLI en Python,
 
 | | |
 |---|---|
-| Versión | 0.31.1 |
+| Versión | 0.32.0 |
 | Aplicación | **Windows x64**: launcher nativo en Electron + Node (`windows/`, sin Python; ver [docs/windows.md](docs/windows.md)) · **Linux**: GUI GTK4/libadwaita y CLI en Python ≥ 3.11 |
 | Ports | Windows: 22 ports para GTA VI · Linux: 3 runners (2 con soporte Linux declarado, 1 experimental) |
 | Descarga | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` para Windows x64 y `.whl` para Linux |
@@ -94,7 +94,7 @@ cuatro archivos y el changelog coinciden con `__version__`.
 ### Descargar (Releases)
 
 En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
-binarios listos para usar, con sus SHA-256 en `Paddock-0.31.1-SHA256SUMS.txt`:
+binarios listos para usar, con sus SHA-256 en `Paddock-0.32.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
   `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.
@@ -165,7 +165,8 @@ de escritorio propia (Electron + Node) ya empaquetada en `Paddock-win\Paddock.ex
   aparecen en una lista compacta con su acción para instalar, ubicar o compilar.
   **Usar** y **Jugar** solo están disponibles en ports instalados; el port
   activo siempre es uno instalado. El
-  editor de cada port tiene cinco pestañas con vista previa en vivo: **General**
+  editor de cada port tiene seis pestañas horizontales e inspector lateral con
+  vista previa en vivo: **General**
   (identidad, ficha y notas), **Lanzamiento** (carpeta, ejecutable, argumentos
   con marcadores `{gameExe}`, `{gameDir}`, `{gameRoot}`, `{portDir}`,
   `{console}` y perfil de consola por `--console`, variable de entorno o

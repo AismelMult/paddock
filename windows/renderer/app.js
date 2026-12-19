@@ -5005,6 +5005,113 @@ function confirmUninstallMod(key) {
   });
 }
 
+const EDITOR_SECTION_HELP = {
+  general: {
+    icon: 'edit',
+    title: 'Identidad y notas',
+    desc: 'Define cómo aparece el port en Paddock: nombre, textos, enlace al proyecto y notas de uso. Los campos marcados como opcionales puedes dejarlos vacíos.',
+  },
+  launch: {
+    icon: 'play',
+    title: 'Lanzamiento',
+    desc: 'Indica dónde estarán la carpeta y el ejecutable, la plantilla de argumentos y cómo recibe el perfil Series S / Series X. La orden final aparece a la derecha en tiempo real.',
+  },
+  options: {
+    icon: 'settings',
+    title: 'Opciones del port',
+    desc: 'Los presets recomendados rellenan varias variables a la vez. Más abajo puedes afinar cada ajuste; pasa el cursor por uno para ver qué hace y qué variable usa.',
+  },
+  env: {
+    icon: 'terminal',
+    title: 'Variables de entorno',
+    desc: 'Estas variables se pasan solo a este port al lanzarlo, además de las del sistema. Admiten marcadores como {portDir} o {gameExe} y variables de Windows como %APPDATA%.',
+  },
+  controls: {
+    icon: 'keyboard',
+    title: 'Controles',
+    desc: 'Las teclas se leen y guardan en bindings.ini. Pulsa una tecla o botón del ratón para asignarlo; las acciones que admiten varias teclas se muestran separadas por comas.',
+  },
+  advanced: {
+    icon: 'shield',
+    title: 'Avanzado',
+    desc: 'Ajustes poco frecuentes de ejecución, datos de solo lectura del port y acciones sobre esta configuración.',
+  },
+};
+
+function renderEditorInspectorHelp(tabId) {
+  const help = EDITOR_SECTION_HELP[tabId] || EDITOR_SECTION_HELP.general;
+  return `<span class="ed-insp-help-ico">${icon(help.icon)}</span><div class="ed-insp-help-text"><strong>${esc(help.title)}</strong><p>${esc(help.desc)}</p></div>`;
+}
+
+function setEditorInspectorHelp(title, desc, meta = '', iconName = 'info') {
+  const box = document.getElementById('ed-insp-help-body');
+  if (!box) return;
+  const key = `custom:${iconName}:${title}:${desc}:${meta}`;
+  if (box.dataset.helpKey === key) return;
+  box.dataset.helpKey = key;
+  box.innerHTML = `<span class="ed-insp-help-ico">${icon(iconName)}</span><div class="ed-insp-help-text"><strong>${esc(title)}</strong><p>${esc(desc)}</p>${meta ? `<span class="ed-insp-help-meta">${esc(meta)}</span>` : ''}</div>`;
+}
+
+function resetEditorInspectorHelp() {
+  const ed = UI.editor;
+  const box = document.getElementById('ed-insp-help-body');
+  if (!ed || !box) return;
+  const key = `default:${ed.activeTab}`;
+  if (box.dataset.helpKey === key) return;
+  box.dataset.helpKey = key;
+  box.innerHTML = renderEditorInspectorHelp(ed.activeTab);
+}
+
+function updateEditorInspectorHelpFrom(el) {
+  if (!el) return;
+  const title = el.dataset.edHelpTitle || '';
+  if (!title) {
+    resetEditorInspectorHelp();
+    return;
+  }
+  setEditorInspectorHelp(title, el.dataset.edHelpDesc || '', el.dataset.edHelpMeta || '', el.dataset.edHelpIcon || 'info');
+}
+
+function renderEditorStats() {
+  const ed = UI.editor;
+  if (!ed) return '';
+  const envCount = Object.keys(ed.env).length;
+  const changed = ed.options.filter((o) => optionModified(o, ed.env)).length;
+  return `<div class="ed-insp-head"><span class="ed-insp-ico">${icon('gauge')}</span><div><strong>Resumen del port</strong><span>Datos de esta configuración</span></div></div>
+    <dl class="ed-insp-stat-grid">
+      <div><dt>Opciones</dt><dd>${ed.options.length}</dd></div>
+      <div class="${changed ? 'is-warn' : ''}"><dt>Modificadas</dt><dd>${changed}</dd></div>
+      <div><dt>Variables</dt><dd>${envCount}</dd></div>
+      <div><dt>Presets</dt><dd>${ed.presets.length}</dd></div>
+    </dl>`;
+}
+
+function updateEditorStatsDom() {
+  const el = document.getElementById('ed-insp-stats');
+  if (el && UI.editor) el.innerHTML = renderEditorStats();
+}
+
+function updateEditorDirtyIndicator() {
+  const el = document.getElementById('ed-dirty-state');
+  const ed = UI.editor;
+  if (!el || !ed) return;
+  const dirty = editorDirty();
+  el.classList.toggle('is-dirty', dirty);
+  el.innerHTML = dirty
+    ? `${icon('edit')}<span>Cambios sin guardar</span>`
+    : `${icon('check')}<span>Sin cambios</span>`;
+}
+
+function edSectionHead(iconName, title, desc, extra = '') {
+  return `<div class="ed-section-head">
+    <span class="ed-section-ico">${icon(iconName)}</span>
+    <div class="ed-section-headtext">
+      <h4>${esc(title)}${extra}</h4>
+      ${desc ? `<p>${esc(desc)}</p>` : ''}
+    </div>
+  </div>`;
+}
+
 function editorStateFromPort(port) {
   return {
     portId: port ? port.id : null,
@@ -5132,7 +5239,9 @@ function renderEditorModal() {
   const ed = UI.editor;
   if (!ed) return;
   const port = ed.portId ? portById(ed.portId) : null;
-  const title = ed.isNew ? 'Añadir un port' : `Configuración de ${port ? port.name : 'port'}`;
+  const rank = port ? rankFor(port.id) : null;
+  const title = ed.isNew ? 'Añadir un port' : (port ? port.name : 'Configuración');
+  const overline = ed.isNew ? 'Nuevo port personalizado' : 'Configuración del port';
   const sub = ed.isNew
     ? 'Rellena cómo se llama, cómo se lanza y, si quieres, sus opciones. Todo se puede cambiar después.'
     : 'Ajusta todo lo que ofrece este port: lanzamiento, opciones propias, variables de entorno y más.';
@@ -5140,13 +5249,15 @@ function renderEditorModal() {
   const modifiedCount = ed.options.filter((o) => optionModified(o, ed.env)).length;
   const tabsList = editorTabsFor(ed);
   const active = tabsList.find((t) => t.id === ed.activeTab) || tabsList[0];
+  const activeIndex = Math.max(0, tabsList.findIndex((t) => t.id === active.id));
+  const pad = (n) => String(n).padStart(2, '0');
   const nav = tabsList.map((t) => {
     const isActive = ed.activeTab === t.id;
     const count = t.id === 'env' ? envCount : (t.id === 'options' ? ed.options.length : 0);
     return `
-      <button type="button" class="ed-tab ed-nav-item ${isActive ? 'active' : ''}" data-ed-action="tab" data-tab="${t.id}" role="tab" aria-selected="${isActive}">
+      <button type="button" class="ed-tab ed-nav-item ${isActive ? 'active' : ''}" data-ed-action="tab" data-tab="${t.id}" role="tab" aria-selected="${isActive}" aria-controls="ed-body" title="${esc(t.hint)}">
         <span class="ed-nav-ico">${icon(t.icon)}</span>
-        <span class="ed-nav-text"><strong>${esc(t.label)}</strong><span>${esc(t.hint)}</span></span>
+        <span class="ed-nav-text"><strong>${esc(t.label)}</strong></span>
         ${t.id === 'env'
     ? `<span class="ed-nav-count" data-ed-env-count ${count ? '' : 'hidden'}>${count || 0}</span>`
     : (t.id === 'options' && count ? `<span class="ed-nav-count" data-ed-opt-count ${modifiedCount ? 'hidden' : ''}>${count}</span>` : '')}
@@ -5154,46 +5265,75 @@ function renderEditorModal() {
       </button>`;
   }).join('');
   const headerIcon = port ? portIconHtml(port, 'sm') : `<div class="mono-badge sm" style="--c1:var(--a1);--c2:var(--a2)">+</div>`;
+  const headerPills = ed.isNew
+    ? `<span class="ed-head-pill info">${icon('plus')} Nuevo</span>`
+    : `${port && port.installed
+      ? `<span class="ed-head-pill ok">${icon('check')} Instalado</span>`
+      : `<span class="ed-head-pill warn">${icon('alert')} No instalado</span>`}
+       ${rank ? `<span class="ed-head-pill rank" title="Posición en el ranking de Mi PC">${icon('trophy')} Nº ${rank.rank} · ${rank.score}/100</span>` : ''}`;
   openModal(`
-    <div class="modal editor-modal" role="dialog" aria-modal="true">
-      <div class="modal-head ed-head">
-        ${headerIcon}
-        <div class="grow"><h3>${esc(title)}</h3><p>${esc(sub)}</p></div>
-        <button type="button" class="icon-btn" data-modal-action="close" title="Cerrar (Esc)">${icon('x')}</button>
-      </div>
+    <div class="modal editor-modal ed-v2" role="dialog" aria-modal="true">
+      <header class="ed-head">
+        <div class="ed-head-main">
+          ${headerIcon}
+          <div class="ed-head-text">
+            <div class="ed-overline">${esc(overline)}</div>
+            <h3>${esc(title)}</h3>
+            <p>${esc(sub)}</p>
+          </div>
+        </div>
+        <div class="ed-head-side">
+          <div class="ed-head-pills">${headerPills}</div>
+          <button type="button" class="ed-close" data-modal-action="close" title="Cerrar (Esc)" aria-label="Cerrar">${icon('x')}</button>
+        </div>
+      </header>
+      <nav class="ed-nav" role="tablist" aria-label="Secciones de la configuración">
+        ${nav}
+      </nav>
       <div class="ed-shell">
-        <aside class="ed-nav" role="tablist" aria-label="Secciones de la configuración">
-          ${nav}
-          <div class="ed-nav-foot">${icon('info')}<span>Los cambios se aplican al guardar.</span></div>
-        </aside>
-        <div class="ed-content">
+        <main class="ed-content">
           <div class="ed-pane-head">
             <span class="ed-pane-ico" id="ed-pane-ico">${icon(active.icon)}</span>
-            <div class="ed-pane-title"><h4 id="ed-pane-title">${esc(active.label)}</h4><p id="ed-pane-desc">${esc(active.hint)}</p></div>
+            <div class="ed-pane-title">
+              <span class="ed-pane-step" id="ed-pane-step">${pad(activeIndex + 1)} / ${pad(tabsList.length)}</span>
+              <h4 id="ed-pane-title">${esc(active.label)}</h4>
+              <p id="ed-pane-desc">${esc(active.hint)}</p>
+            </div>
           </div>
           <div class="ed-body" id="ed-body">${renderEditorTab()}</div>
-        </div>
+        </main>
+        <aside class="ed-inspector" aria-label="Resumen y vista previa">
+          <section class="ed-insp-panel ed-insp-preview">
+            <div class="ed-insp-head">
+              <span class="ed-insp-ico">${icon('terminal')}</span>
+              <div><strong>Vista previa en vivo</strong><span>Orden exacta que se ejecutará</span></div>
+            </div>
+            <div class="ed-pv-state" id="ed-pv-state"></div>
+            <div class="preview-cmd ed-pv-cmd" id="ed-pv-cmd">Calculando…</div>
+            <div class="preview-errors" id="ed-pv-errors" hidden></div>
+            <button type="button" class="btn sm ed-pv-copy" data-action="copy-preview">${icon('copy')} Copiar orden</button>
+          </section>
+          <section class="ed-insp-panel ed-insp-help" id="ed-insp-help">
+            <div class="ed-insp-help-body" id="ed-insp-help-body">${renderEditorInspectorHelp(active.id)}</div>
+          </section>
+          <section class="ed-insp-panel ed-insp-stats-panel">
+            <div id="ed-insp-stats">${renderEditorStats()}</div>
+          </section>
+          <div class="ed-insp-foot">${icon('info')}<span>Los cambios se aplican al guardar.</span></div>
+        </aside>
       </div>
-      <div class="ed-foot">
-        <div class="ed-preview-strip">
-          <div class="ed-pv-top">
-            <span class="preview-label">Vista previa en vivo de la orden</span>
-            <span class="ed-pv-state" id="ed-pv-state"></span>
-            <span class="spacer"></span>
-            <button type="button" class="preview-copy" data-action="copy-preview">${icon('copy')} Copiar</button>
-          </div>
-          <div class="preview-cmd ed-pv-cmd" id="ed-pv-cmd">Calculando…</div>
-          <div class="preview-errors" id="ed-pv-errors" hidden></div>
+      <footer class="ed-foot">
+        <div class="ed-foot-left">
+          <span class="ed-dirty-state" id="ed-dirty-state"></span>
+          ${!ed.isNew && ed.source === 'builtin' ? `<button type="button" class="btn ghost sm" data-ed-action="restore">${icon('refresh')} Restablecer valores del catálogo</button>` : ''}
         </div>
         <div class="ed-foot-buttons">
-          <div class="left">
-            ${!ed.isNew && ed.source === 'builtin' ? `<button type="button" class="btn ghost sm" data-ed-action="restore">${icon('refresh')} Restablecer valores del catálogo</button>` : ''}
-          </div>
           <button type="button" class="btn ghost" data-modal-action="close">Cancelar</button>
           <button type="button" class="btn primary" id="ed-save" data-ed-action="save">${icon('check')} ${ed.isNew ? 'Añadir port' : 'Guardar cambios'}</button>
         </div>
-      </div>
+      </footer>
     </div>`, { type: 'editor' });
+  updateEditorDirtyIndicator();
 }
 
 function refreshEditorBody({ keepScroll = true } = {}) {
@@ -5229,6 +5369,16 @@ function refreshEditorBody({ keepScroll = true } = {}) {
   if (paneDesc) paneDesc.textContent = tab.hint;
   const paneIco = document.getElementById('ed-pane-ico');
   if (paneIco) paneIco.innerHTML = icon(tab.icon);
+  const tabs = editorTabsFor(UI.editor);
+  const activeIdx = Math.max(0, tabs.findIndex((t) => t.id === tab.id));
+  const stepEl = document.getElementById('ed-pane-step');
+  if (stepEl) {
+    const pad = (n) => String(n).padStart(2, '0');
+    stepEl.textContent = `${pad(activeIdx + 1)} / ${pad(tabs.length)}`;
+  }
+  resetEditorInspectorHelp();
+  updateEditorStatsDom();
+  updateEditorDirtyIndicator();
   applyOptionsFilter();
 }
 
@@ -5310,36 +5460,36 @@ function renderEditorGeneral() {
 
   return `
     ${statusHtml}
-    <div class="ed-section">
-      <div class="ed-section-head"><h4>${icon('edit')} Identidad</h4><p>El nombre y los textos con los que aparecerá en el launcher.</p></div>
+    <section class="ed-section">
+      ${edSectionHead('edit', 'Identidad', 'El nombre y los textos con los que aparecerá en el launcher.')}
       <div class="editor-grid">
-        <div class="field">
+        <div class="field ed-field" data-ed-help-title="Nombre del port" data-ed-help-desc="El nombre principal que verás en Inicio, Mis ports, el Catálogo y los avisos." data-ed-help-icon="edit">
           <label class="field-label" for="ed-name">Nombre del port</label>
           <input class="input" id="ed-name" data-ed-field="name" value="${esc(f.name)}" placeholder="p. ej. Mi port de GTA VI" maxlength="60">
         </div>
-        <div class="field">
+        <div class="field ed-field" data-ed-help-title="Descripción corta" data-ed-help-desc="Una frase breve que resume el port debajo del nombre, por ejemplo su enfoque o su ventaja principal." data-ed-help-icon="edit">
           <label class="field-label" for="ed-tagline">Descripción corta <span class="opt">opcional</span></label>
           <input class="input" id="ed-tagline" data-ed-field="tagline" value="${esc(f.tagline)}" placeholder="p. ej. Rápido y ligero" maxlength="90">
         </div>
-        <div class="field span-2">
+        <div class="field ed-field span-2" data-ed-help-title="Descripción" data-ed-help-desc="Explica con tus palabras qué es este port y qué ofrece. Se muestra en su tarjeta y en Mis ports." data-ed-help-icon="file">
           <label class="field-label" for="ed-desc">Descripción <span class="opt">opcional</span></label>
-          <textarea class="textarea" id="ed-desc" data-ed-field="description" rows="2" placeholder="Qué es y qué ofrece este port">${esc(f.description)}</textarea>
+          <textarea class="textarea" id="ed-desc" data-ed-field="description" rows="3" placeholder="Qué es y qué ofrece este port">${esc(f.description)}</textarea>
         </div>
       </div>
-    </div>
-    <div class="ed-section">
-      <div class="ed-section-head"><h4>${icon('file')} Ficha y notas</h4><p>Enlace al proyecto y apuntes que quieras tener a mano sobre este port.</p></div>
+    </section>
+    <section class="ed-section">
+      ${edSectionHead('file', 'Ficha y notas', 'Enlace al proyecto y apuntes que quieras tener a mano sobre este port.')}
       <div class="editor-grid">
-        <div class="field">
+        <div class="field ed-field span-2" data-ed-help-title="Web o repositorio" data-ed-help-desc="Enlace al proyecto oficial, repositorio o página desde la que sigues este port. Paddock lo abrirá en tu navegador." data-ed-help-icon="external">
           <label class="field-label" for="ed-repo">Web o repositorio <span class="opt">opcional</span></label>
           <input class="input mono" id="ed-repo" data-ed-field="repo" value="${esc(f.repo)}" placeholder="https://github.com/usuario/proyecto" spellcheck="false">
         </div>
-        <div class="field span-2">
+        <div class="field ed-field span-2" data-ed-help-title="Notas y consejos del port" data-ed-help-desc="Apuntes para ti: requisitos, primer arranque, consejos o incidencias conocidas. Se muestran como guía dentro de Paddock." data-ed-help-icon="file">
           <label class="field-label" for="ed-notes">Notas y consejos del port <span class="opt">se muestran como guía</span></label>
-          <textarea class="textarea" id="ed-notes" data-ed-field="notes" rows="3" placeholder="Requisitos, primer arranque, consejos…">${esc(f.notes)}</textarea>
+          <textarea class="textarea" id="ed-notes" data-ed-field="notes" rows="5" placeholder="Requisitos, primer arranque, consejos…">${esc(f.notes)}</textarea>
         </div>
       </div>
-    </div>
+    </section>
     <div class="ed-next">
       ${icon('arrowRight')}
       <div class="grow"><strong>Siguiente paso:</strong> en <strong>Lanzamiento</strong> indicas la carpeta, el ejecutable, los argumentos y cómo se elige el perfil Series S/X. En <strong>Opciones del port</strong> ajustas lo que ofrece este port.</div>
@@ -5358,33 +5508,35 @@ function renderEditorLaunch() {
   ];
   const placeholders = S.placeholders || [];
   return `
-    <div class="ed-section">
-      <div class="ed-section-head"><h4>${icon('folder')} Ejecutable y carpeta</h4><p>Dónde está instalado el port y qué archivo se ejecuta al pulsar Jugar.</p></div>
-      <div class="editor-grid">
-        <div class="field span-2">
+    <section class="ed-section">
+      ${edSectionHead('folder', 'Ejecutable y carpeta', 'Dónde está instalado el port y qué archivo se ejecuta al pulsar Jugar.')}
+      <div class="ed-stack">
+        <div class="field ed-field" data-ed-help-title="Carpeta del port" data-ed-help-desc="La carpeta donde están los archivos del port. Al elegirla con Examinar, Paddock intenta detectar el ejecutable automáticamente." data-ed-help-icon="folder">
           <label class="field-label" for="ed-folder">Carpeta del port <span class="opt">donde está instalado</span></label>
-          <div class="field-row">
+          <div class="field-row ed-control-row">
             <input class="input mono" id="ed-folder" data-ed-field="folder" value="${esc(f.folder)}" placeholder="C:\\VODKA  ·  D:\\paddock\\ports\\vodka" spellcheck="false">
             <button type="button" class="btn sm" data-ed-action="browse-folder">${icon('folder')} Examinar…</button>
           </div>
         </div>
-        <div class="field span-2">
+        <div class="field ed-field" data-ed-help-title="Ejecutable" data-ed-help-desc="El archivo que se lanza, relativo a la carpeta del port o con ruta absoluta. Si tu build usa otro nombre, selecciónalo con Examinar." data-ed-help-icon="file">
           <label class="field-label" for="ed-exe">Ejecutable <span class="opt">relativo a la carpeta del port o ruta absoluta</span></label>
-          <div class="field-row">
+          <div class="field-row ed-control-row">
             <input class="input mono" id="ed-exe" data-ed-field="exe" value="${esc(f.exe)}" placeholder="vodka.exe  ·  bin\\larp.exe  ·  target\\release\\victory.exe" spellcheck="false">
             <button type="button" class="btn sm" data-ed-action="browse-exe">${icon('file')} Examinar…</button>
           </div>
           <p class="field-hint">Si eliges la carpeta con «Examinar…», Paddock busca el ejecutable por ti. Si tu build usa otro nombre, selecciónalo con «Examinar…» del ejecutable.</p>
         </div>
       </div>
-    </div>
+    </section>
 
-    <div class="ed-section">
-      <div class="ed-section-head"><h4>${icon('terminal')} Argumentos de lanzamiento</h4><p>Es la plantilla que se pasa al ejecutable. Usa comillas dobles para los argumentos con espacios.</p></div>
-      <div class="field">
-        <textarea class="textarea mono" id="ed-args" data-ed-field="args" rows="2" spellcheck="false" placeholder='run "{gameExe}" --execute --console {console}'>${esc(f.args)}</textarea>
-        <div class="token-row">
-          ${placeholders.map((ph) => `<button type="button" class="token-chip" title="${esc(ph.desc)} · clic para insertar" data-ed-action="insert-token" data-token="${esc(ph.token)}">${esc(ph.token)}</button>`).join('')}
+    <section class="ed-section">
+      ${edSectionHead('terminal', 'Argumentos de lanzamiento', 'Es la plantilla que se pasa al ejecutable. Usa comillas dobles para los argumentos con espacios.')}
+      <div class="field ed-field" data-ed-help-title="Argumentos de lanzamiento" data-ed-help-desc="Esta plantilla se envía al ejecutable al pulsar Jugar. Puedes insertar marcadores con un clic; Paddock los sustituye por sus valores reales." data-ed-help-icon="terminal">
+        <div class="ed-code-field">
+          <textarea class="textarea mono" id="ed-args" data-ed-field="args" rows="3" spellcheck="false" placeholder='run "{gameExe}" --execute --console {console}'>${esc(f.args)}</textarea>
+          <div class="token-row">
+            ${placeholders.map((ph) => `<button type="button" class="token-chip" title="${esc(ph.desc)} · clic para insertar" data-ed-action="insert-token" data-token="${esc(ph.token)}">${esc(ph.token)}</button>`).join('')}
+          </div>
         </div>
         <p class="field-hint">Haz clic en un marcador para insertarlo donde tengas el cursor. Al lanzar se sustituyen así:</p>
         <div class="ph-table">
@@ -5397,25 +5549,25 @@ function renderEditorLaunch() {
           <span>Argumentos añadidos por el preset <strong>${esc(f.presetApplied || '')}</strong>: <code>${esc(f.presetArgs)}</code></span>
           <button type="button" class="btn ghost sm" data-ed-action="clear-preset-args">Quitar</button>
         </div>` : ''}
-    </div>
+    </section>
 
-    <div class="ed-section">
-      <div class="ed-section-head"><h4>${icon('gamepad')} Perfil de consola (Series S / Series X)</h4><p>Así le dice Paddock a este port si estás usando el perfil Series S o Series X. El perfil activo se cambia en Inicio o desde Mi PC.</p></div>
+    <section class="ed-section">
+      ${edSectionHead('gamepad', 'Perfil de consola (Series S / Series X)', 'Así le dice Paddock a este port si estás usando el perfil Series S o Series X. El perfil activo se cambia en Inicio o desde Mi PC.')}
       <div class="console-modes">
         ${modes.map((m) => `
-          <button type="button" class="console-mode ${f.consoleMode === m.id ? 'active' : ''}" data-ed-action="console-mode" data-mode="${m.id}">
+          <button type="button" class="console-mode ${f.consoleMode === m.id ? 'active' : ''}" data-ed-action="console-mode" data-mode="${m.id}" data-ed-help-title="${esc(m.title)}" data-ed-help-desc="${esc(m.desc)}" data-ed-help-meta="Perfil de consola · ${esc(m.title)}" data-ed-help-icon="gamepad">
             <span class="cm-ico">${icon(m.icon)}</span>
             <span class="cm-text"><strong>${esc(m.title)}</strong><span>${esc(m.desc)}</span></span>
-            ${f.consoleMode === m.id ? `<span class="cm-check">${icon('check')}</span>` : ''}
+            <span class="cm-check">${f.consoleMode === m.id ? icon('check') : ''}</span>
           </button>`).join('')}
       </div>
       ${f.consoleMode === 'env' ? `
-        <div class="field" style="margin-top:12px;max-width:420px">
+        <div class="field ed-field ed-console-env" data-ed-help-title="Nombre de la variable de consola" data-ed-help-desc="Paddock escribirá esta variable de entorno con el valor series-s o series-x al lanzar el port." data-ed-help-icon="data">
           <label class="field-label" for="ed-console-env">Nombre de la variable de consola</label>
           <input class="input mono" id="ed-console-env" data-ed-field="consoleEnv" value="${esc(f.consoleEnv)}" placeholder="XCL_DEVICE_TYPE" spellcheck="false">
           <p class="field-hint">Paddock escribirá <code>${esc(f.consoleEnv || 'NOMBRE')}=series-s</code> o <code>${esc(f.consoleEnv || 'NOMBRE')}=series-x</code> al lanzar.</p>
         </div>` : ''}
-    </div>`;
+    </section>`;
 }
 
 /* --- Pestaña: Opciones del port -------------------------------------------- */
@@ -5479,7 +5631,7 @@ function renderOptionRow(opt, env) {
   const envNames = opt.type === 'mapping' ? (opt.keys || []) : [opt.key];
   const search = `${opt.label || ''} ${envNames.join(' ')} ${opt.desc || ''}`.toLowerCase();
   return `
-    <div class="opt-row" data-opt-row="${esc(id)}" data-modified="${has ? '1' : '0'}" data-search="${esc(search)}">
+    <div class="opt-row" data-opt-row="${esc(id)}" data-modified="${has ? '1' : '0'}" data-search="${esc(search)}" data-ed-help-title="${esc(opt.label)}" data-ed-help-desc="${esc(opt.desc || '')}" data-ed-help-meta="${esc(envNames.join(' · '))}${has ? ` · ${t('modificada')}` : ''}" data-ed-help-icon="settings">
       <div class="opt-info">
         <div class="opt-label">${esc(opt.label)} ${envNames.map((n) => `<code class="opt-key" title="Variable de entorno que usa esta opción">${esc(n)}</code>`).join('')}${has ? '<span class="opt-chip">modificada</span>' : ''}</div>
         <div class="opt-desc">${esc(opt.desc || '')}</div>
@@ -5492,10 +5644,13 @@ function renderPresetsSection() {
   const ed = UI.editor;
   const appliedLabel = ed.form.presetApplied;
   return `
-    <div class="opt-group" data-group="presets">
+    <section class="opt-group ed-preset-group" data-group="presets">
       <div class="opt-group-head">
-        <div class="opt-group-title">${icon('sparkles')} Presets recomendados</div>
-        <p class="field-hint">Configuraciones que recomienda el autor del port. Al aplicar uno se rellenan sus variables de entorno y sus argumentos; después puedes ajustar cualquier valor a mano.</p>
+        <span class="opt-group-ico">${icon('sparkles')}</span>
+        <div class="opt-group-headtext">
+          <div class="opt-group-title">Presets recomendados</div>
+          <p class="field-hint">Configuraciones que recomienda el autor del port. Al aplicar uno se rellenan sus variables de entorno y sus argumentos; después puedes ajustar cualquier valor a mano.</p>
+        </div>
       </div>
       <div class="preset-cards">
         ${ed.presets.map((preset, index) => {
@@ -5503,30 +5658,39 @@ function renderPresetsSection() {
     const docs = Array.isArray(preset.envDocs) && preset.envDocs.length
       ? preset.envDocs
       : Object.entries(preset.env || {}).map(([name, value]) => ({ name, value, desc: '' }));
+    const presetName = preset.label || preset.id;
+    const helpDesc = preset.summary || `Preset "${presetName}" con ${docs.length} ${docs.length === 1 ? 'ajuste' : 'ajustes'}.`;
+    const helpTitle = `Preset ${presetName}`;
     return `
-            <div class="preset-card ${applied ? 'applied' : ''}" data-search="${esc(`${preset.label || preset.id} ${preset.summary || ''} preset ${docs.map((d) => `${d.name} ${d.desc || ''}`).join(' ')}`.toLowerCase())}">
-              <div class="preset-card-head">
-                <div class="grow">
-                  <div class="preset-title">${esc(preset.label || preset.id)} ${applied ? `<span class="badge ok">${icon('check')} Aplicado</span>` : ''}</div>
-                  <div class="preset-summary">${esc(preset.summary || '')}</div>
-                </div>
-                <div class="preset-actions">
-                  ${applied ? `<button type="button" class="btn sm" data-ed-action="clear-preset">Quitar</button>` : ''}
-                  <button type="button" class="btn ${applied ? '' : 'primary'} sm" data-ed-action="apply-preset" data-index="${index}">${icon('sparkles')} ${applied ? 'Volver a aplicar' : 'Aplicar preset'}</button>
-                </div>
+            <article class="preset-card ${applied ? 'applied' : ''}" data-search="${esc(`${preset.label || preset.id} ${preset.summary || ''} preset ${docs.map((d) => `${d.name} ${d.desc || ''}`).join(' ')}`.toLowerCase())}" data-ed-help-title="${esc(helpTitle)}" data-ed-help-desc="${esc(helpDesc)}" data-ed-help-meta="${esc(`${docs.length} ${docs.length === 1 ? 'ajuste' : 'ajustes'}${applied ? ' · aplicado' : ''}`)}" data-ed-help-icon="sparkles">
+              <div class="preset-visual" aria-hidden="true">
+                <span class="preset-num">${String(index + 1).padStart(2, '0')}</span>
+                <span class="preset-visual-ico">${icon('sparkles')}</span>
               </div>
-              ${preset.args ? `<div class="preset-args">${icon('terminal')}<span>Añade el argumento <code>${esc(preset.args)}</code> a la orden de lanzamiento.</span></div>` : ''}
-              ${docs.length ? `
-                <details class="preset-details" ${applied ? 'open' : ''}>
-                  <summary>Ver qué cambia (${docs.length} ${docs.length === 1 ? 'ajuste' : 'ajustes'})</summary>
-                  <div class="preset-doc-list">
-                    ${docs.map((d) => `<div class="preset-doc"><code>${esc(d.name)}=${esc(d.value)}</code>${d.desc ? `<span>${esc(d.desc)}</span>` : ''}</div>`).join('')}
+              <div class="preset-body">
+                <div class="preset-card-head">
+                  <div class="grow">
+                    <div class="preset-title">${esc(presetName)} ${applied ? `<span class="badge ok">${icon('check')} Aplicado</span>` : ''}</div>
+                    <div class="preset-summary">${esc(preset.summary || '')}</div>
                   </div>
-                </details>` : ''}
-            </div>`;
+                  <div class="preset-actions">
+                    ${applied ? `<button type="button" class="btn sm" data-ed-action="clear-preset">Quitar</button>` : ''}
+                    <button type="button" class="btn ${applied ? '' : 'primary'} sm" data-ed-action="apply-preset" data-index="${index}">${icon('sparkles')} ${applied ? 'Volver a aplicar' : 'Aplicar preset'}</button>
+                  </div>
+                </div>
+                ${preset.args ? `<div class="preset-args">${icon('terminal')}<span>Añade el argumento <code>${esc(preset.args)}</code> a la orden de lanzamiento.</span></div>` : ''}
+                ${docs.length ? `
+                  <details class="preset-details" ${applied ? 'open' : ''}>
+                    <summary>Ver qué cambia (${docs.length} ${docs.length === 1 ? 'ajuste' : 'ajustes'})</summary>
+                    <div class="preset-doc-list">
+                      ${docs.map((d) => `<div class="preset-doc"><code>${esc(d.name)}=${esc(d.value)}</code>${d.desc ? `<span>${esc(d.desc)}</span>` : ''}</div>`).join('')}
+                    </div>
+                  </details>` : ''}
+              </div>
+            </article>`;
   }).join('')}
       </div>
-    </div>`;
+    </section>`;
 }
 
 function renderEditorOptions() {
@@ -5553,8 +5717,10 @@ function renderEditorOptions() {
           ${icon('search')}
           <input class="input sm" id="ed-opt-search" type="search" placeholder="Buscar ajuste: nombre, variable (LARP_…) o para qué sirve…" value="${esc(ed.optQuery || '')}" autocomplete="off" spellcheck="false">
         </div>
-        <button type="button" class="choice ${ed.optOnlyModified ? 'active' : ''}" data-ed-action="opt-only-modified" data-on="${ed.optOnlyModified ? '0' : '1'}" title="Mostrar solo los ajustes que has cambiado">${icon('check')} Solo modificados${modifiedCount ? ` (${modifiedCount})` : ''}</button>
-        ${modifiedCount ? `<button type="button" class="btn ghost sm" data-ed-action="opt-reset-all">${icon('refresh')} Restablecer todos</button>` : ''}
+        <div class="opt-toolbar-actions">
+          <button type="button" class="choice ${ed.optOnlyModified ? 'active' : ''}" data-ed-action="opt-only-modified" data-on="${ed.optOnlyModified ? '0' : '1'}" title="Mostrar solo los ajustes que has cambiado">${icon('check')} Solo modificados${modifiedCount ? ` (${modifiedCount})` : ''}</button>
+          ${modifiedCount ? `<button type="button" class="btn ghost sm" data-ed-action="opt-reset-all">${icon('refresh')} Restablecer todos</button>` : ''}
+        </div>
         <span class="opt-count">${total} ajustes · ${modifiedCount} modificado${modifiedCount === 1 ? '' : 's'}</span>
       </div>`;
   }
@@ -5564,13 +5730,16 @@ function renderEditorOptions() {
     if (!items.length) continue;
     const modified = items.filter((o) => optionModified(o, ed.env)).length;
     out += `
-      <div class="opt-group" data-group="${esc(g.id)}">
+      <section class="opt-group" data-group="${esc(g.id)}">
         <div class="opt-group-head">
-          <div class="opt-group-title">${icon(g.icon || 'settings')} ${esc(g.label)} ${modified ? `<span class="badge info">${modified} modificada${modified === 1 ? '' : 's'}</span>` : ''}</div>
-          <p class="field-hint">${esc(g.desc || '')}</p>
+          <span class="opt-group-ico">${icon(g.icon || 'settings')}</span>
+          <div class="opt-group-headtext">
+            <div class="opt-group-title">${esc(g.label)} ${modified ? `<span class="badge info">${modified} modificada${modified === 1 ? '' : 's'}</span>` : ''}</div>
+            <p class="field-hint">${esc(g.desc || '')}</p>
+          </div>
         </div>
         <div class="opt-list">${items.map((o) => renderOptionRow(o, ed.env)).join('')}</div>
-      </div>`;
+      </section>`;
   }
   if (ed.options.length) {
     out += `<div class="empty-soft" id="ed-opt-empty" hidden>${icon('search')}<div><strong>Ningún ajuste coincide con la búsqueda.</strong><span>Prueba con otra palabra o desactiva «Solo modificados».</span></div></div>`;
@@ -5599,26 +5768,26 @@ function renderEditorEnv() {
   const suggestions = (ed.envSuggestions || []).filter((s) => !optionKeys.has(s.name) && !Object.prototype.hasOwnProperty.call(ed.env, s.name));
   return `
     <div class="ed-note">${icon('info')}<div>Las variables de entorno se pasan <strong>solo a este port</strong> cuando lo lanzas, además de las del sistema. Admiten marcadores (<code>{portDir}</code>, <code>{gameExe}</code>…) y variables de Windows (<code>%APPDATA%</code>).</div></div>
-    <div class="ed-section">
-      <div class="ed-section-head">
-        <h4>${icon('terminal')} Variables del port <span class="badge">${entries.length}</span></h4>
-        <p>Cada fila es <code>NOMBRE</code> = <code>valor</code>. Las opciones de la pestaña «Opciones del port» y los presets se reflejan aquí automáticamente (y al revés).</p>
+    <section class="ed-section">
+      ${edSectionHead('terminal', 'Variables del port', 'Cada fila es NOMBRE = valor. Las opciones de la pestaña «Opciones del port» y los presets se reflejan aquí automáticamente (y al revés).', ` <span class="badge">${entries.length}</span>`)}
+      <div class="ed-env-panel">
+        <div class="env-head" aria-hidden="true"><span>Nombre</span><span>Valor</span><span></span></div>
+        <div class="env-rows" id="ed-env-rows">
+          ${entries.length ? entries.map(([k, v]) => envRowHtml(k, v)).join('') : '<div class="env-empty">No hay variables definidas. Añade una con el botón de abajo o usa una sugerencia.</div>'}
+        </div>
       </div>
-      <div class="env-rows" id="ed-env-rows">
-        ${entries.length ? entries.map(([k, v]) => envRowHtml(k, v)).join('') : '<div class="env-empty">No hay variables definidas. Añade una con el botón de abajo o usa una sugerencia.</div>'}
-      </div>
-      <div class="field-row" style="justify-content:flex-start">
+      <div class="ed-env-actions">
         <button type="button" class="btn sm" data-ed-action="add-env">${icon('plus')} Añadir variable</button>
       </div>
       ${suggestions.length ? `
         <div class="suggest-block">
-          <div class="field-label" style="margin-top:6px">Sugerencias del port <span class="opt">haz clic para añadir</span></div>
+          <div class="ed-subhead"><strong>Sugerencias del port</strong><span>Haz clic en una para añadirla con su valor de ejemplo</span></div>
           <div class="suggest-row">
             ${suggestions.map((sug) => `<button type="button" class="suggest-chip" title="${esc(sug.desc || '')}" data-ed-action="add-suggestion" data-name="${esc(sug.name)}" data-value="${esc(sug.example || '')}">＋ <code>${esc(sug.name)}</code>${sug.example ? ` = ${esc(sug.example)}` : ''}</button>`).join('')}
           </div>
           ${suggestions.some((s) => s.desc) ? `<div class="suggest-docs">${suggestions.filter((s) => s.desc).map((s) => `<div><code>${esc(s.name)}</code><span>${esc(s.desc)}</span></div>`).join('')}</div>` : ''}
         </div>` : ''}
-    </div>`;
+    </section>`;
 }
 
 /* --- Pestaña: Controles (bindings.ini de VODKA/LARP) ---------------------- */
@@ -5684,7 +5853,7 @@ function renderEditorControls() {
       const addIcon = single && keys.length ? 'refresh' : 'plus';
       const captureHint = single && keys.length ? 'Pulsa una tecla nueva…' : 'Pulsa una tecla o botón del ratón…';
       return `
-        <div class="kb-row ${capturing ? 'is-capturing' : ''} ${single ? 'is-single' : ''}" data-kb-action="${action.id}">
+        <div class="kb-row ${capturing ? 'is-capturing' : ''} ${single ? 'is-single' : ''}" data-kb-action="${action.id}" data-ed-help-title="${esc(action.label)}" data-ed-help-desc="${esc(action.desc)}" data-ed-help-meta="${esc(`bindings.ini · ${action.id}`)}" data-ed-help-icon="keyboard">
           <div class="kb-info">
             <div class="kb-label">
               <strong>${esc(action.label)}</strong>
@@ -5726,34 +5895,34 @@ function renderEditorAdvanced() {
   const ed = UI.editor;
   const port = ed.portId ? portById(ed.portId) : null;
   return `
-    <div class="ed-section">
-      <div class="ed-section-head"><h4>${icon('monitor')} Ejecución</h4><p>Ajustes poco frecuentes del lanzamiento.</p></div>
-      <div class="editor-grid">
-        <div class="field span-2">
+    <section class="ed-section">
+      ${edSectionHead('monitor', 'Ejecución', 'Ajustes poco frecuentes del lanzamiento.')}
+      <div class="ed-stack">
+        <div class="field ed-field" data-ed-help-title="Directorio de trabajo" data-ed-help-desc="Desde qué carpeta se ejecuta el port. La mayoría usa la suya propia; algunos esperan ejecutarse desde la carpeta del juego ({gameDir})." data-ed-help-icon="folder">
           <label class="field-label" for="ed-workdir">Directorio de trabajo <span class="opt">opcional · por defecto, la carpeta del port</span></label>
-          <div class="field-row">
+          <div class="field-row ed-control-row">
             <input class="input mono" id="ed-workdir" data-ed-field="workDir" value="${esc(ed.form.workDir)}" placeholder="{portDir}  ·  {gameDir}  ·  C:\\ruta" spellcheck="false">
             <button type="button" class="btn sm" data-ed-action="browse-workdir">${icon('folder')} Examinar…</button>
           </div>
           <p class="field-hint">Desde qué carpeta se ejecuta el port. La mayoría usa la suya propia; algunos esperan ejecutarse desde la carpeta del juego (<code>{gameDir}</code>).</p>
         </div>
-        <div class="field span-2">
+        <div class="field ed-field" data-ed-help-title="Carpeta de partidas" data-ed-help-desc="Déjala vacía para que Paddock detecte la carpeta de partidas del port. Si tu port guarda las partidas en otro sitio, indica aquí su carpeta saves." data-ed-help-icon="save">
           <label class="field-label" for="ed-savedir">Carpeta de partidas <span class="opt">opcional · por defecto se detecta sola</span></label>
-          <div class="field-row">
+          <div class="field-row ed-control-row">
             <input class="input mono" id="ed-savedir" data-ed-field="saveDir" value="${esc(ed.form.saveDir)}" placeholder="Automático (p. ej. …\\data\\7952987A\\saves)" spellcheck="false">
             <button type="button" class="btn sm" data-ed-action="browse-savedir">${icon('folder')} Examinar…</button>
           </div>
           <p class="field-hint">Déjalo vacío para que Paddock use la carpeta de partidas del port (se muestra en la pestaña «Partidas»). Si tu port guarda las partidas en otro sitio, indica aquí su carpeta <code>saves</code>.</p>
         </div>
-        <div class="field">
+        <div class="field ed-field" data-ed-help-title="Monograma" data-ed-help-desc="Una o dos letras que se usan como icono de reserva si el port no tiene una imagen propia." data-ed-help-icon="edit">
           <label class="field-label" for="ed-mono">Monograma <span class="opt">1-2 letras · solo si no tiene icono</span></label>
           <input class="input" id="ed-mono" data-ed-field="monogram" value="${esc(ed.form.monogram)}" maxlength="2" placeholder="P">
         </div>
       </div>
-    </div>
-    <div class="ed-section">
-      <div class="ed-section-head"><h4>${icon('file')} Ficha técnica</h4><p>Datos internos del port (solo lectura).</p></div>
-      <div class="kv-grid">
+    </section>
+    <section class="ed-section">
+      ${edSectionHead('file', 'Ficha técnica', 'Datos internos del port (solo lectura).')}
+      <div class="kv-grid ed-kv-grid">
         <div><span>Identificador</span><code>${esc(ed.portId || '(se genera al guardar)')}</code></div>
         <div><span>Origen</span><code>${ed.source === 'builtin' ? 'Catálogo de Paddock' : ed.source === 'imported' ? 'Importado de runners.json' : 'Personalizado'}</code></div>
         <div><span>Opciones propias</span><code>${ed.options.length}</code></div>
@@ -5761,17 +5930,17 @@ function renderEditorAdvanced() {
         ${port ? `<div><span>Tiempo jugado</span><code>${esc(fmtPlaytime(playtimeOf(port.id).seconds))} · ${playtimeOf(port.id).sessions} ${playtimeOf(port.id).sessions === 1 ? 'sesión' : 'sesiones'}</code></div>` : ''}
         ${port && versionOfPort(port) ? `<div><span>Versión instalada</span><code>${esc(verLabel(versionOfPort(port)))}</code></div>` : ''}
       </div>
-    </div>
+    </section>
     ${!ed.isNew && port ? `
-      <div class="ed-section danger-zone">
-        <div class="ed-section-head"><h4>${icon('alert')} Acciones sobre este port</h4><p>Ninguna de estas acciones borra archivos de tu disco.</p></div>
-        <div class="field-row" style="flex-wrap:wrap">
+      <section class="ed-section danger-zone">
+        ${edSectionHead('alert', 'Acciones sobre este port', 'Ninguna de estas acciones borra archivos de tu disco.')}
+        <div class="ed-danger-actions">
           ${port.installed ? `<button type="button" class="btn sm" data-ed-action="close-and" data-action="open-folder" data-id="${esc(port.id)}">${icon('folder')} Abrir su carpeta</button>` : ''}
           ${port.guiPath ? `<button type="button" class="btn sm" data-ed-action="close-and" data-action="open-gui" data-id="${esc(port.id)}">${icon('external')} Abrir su lanzador propio</button>` : ''}
           ${ed.source === 'builtin' ? `<button type="button" class="btn sm" data-ed-action="restore">${icon('refresh')} Restablecer valores del catálogo</button>` : ''}
           <button type="button" class="btn sm danger" data-ed-action="close-and" data-action="delete-port" data-id="${esc(port.id)}">${icon(ed.source === 'builtin' ? 'eyeOff' : 'trash')} ${ed.source === 'builtin' ? 'Ocultar de mis ports' : 'Eliminar port'}</button>
         </div>
-      </div>` : ''}`;
+      </section>` : ''}`;
 }
 
 /* --- Estado, vista previa y guardado -------------------------------------- */
@@ -5810,6 +5979,8 @@ async function refreshEditorPreview() {
       ? `<span class="pv-ok">${icon('check')} Listo para lanzar</span><span class="pv-dim">${n} variable${n === 1 ? '' : 's'} de entorno</span>`
       : `<span class="pv-bad">${icon('alert')} Revisa los avisos de abajo</span>`;
   }
+  updateEditorDirtyIndicator();
+  updateEditorStatsDom();
 }
 
 function applyPreset(index) {
@@ -5913,6 +6084,8 @@ function toggleOptionResetButton(key) {
       chip.remove();
     }
   }
+  updateEditorDirtyIndicator();
+  updateEditorStatsDom();
 }
 
 function updateEditorFieldDom(id, value) {
@@ -7109,6 +7282,25 @@ async function handleModalAction(action, el) {
 /* --------------------------------------------------------------------------
    Eventos
    -------------------------------------------------------------------------- */
+// Ayuda contextual del inspector del editor de configuración al pasar el
+// cursor o enfocar un ajuste, campo, preset o control.
+document.addEventListener('pointerover', (event) => {
+  if (!UI.editor) return;
+  const target = event.target instanceof Element ? event.target.closest('[data-ed-help-title]') : null;
+  if (target) {
+    updateEditorInspectorHelpFrom(target);
+    return;
+  }
+  if (event.target instanceof Element && event.target.closest('#ed-insp-help')) return;
+  resetEditorInspectorHelp();
+});
+
+document.addEventListener('focusin', (event) => {
+  if (!UI.editor) return;
+  const target = event.target instanceof Element ? event.target.closest('[data-ed-help-title]') : null;
+  if (target) updateEditorInspectorHelpFrom(target);
+});
+
 // Si había un repintado pendiente mientras se escribía, se aplica al salir del campo.
 document.addEventListener('focusout', () => {
   if (!UI.pendingStateRender) return;
@@ -7250,6 +7442,8 @@ document.addEventListener('input', (event) => {
   const field = target.closest('[data-ed-field]');
   if (field) {
     UI.editor.form[field.dataset.edField] = field.value;
+    updateEditorDirtyIndicator();
+    updateEditorStatsDom();
     scheduleEditorPreview(180);
     return;
   }
@@ -7259,6 +7453,8 @@ document.addEventListener('input', (event) => {
     if (optInput.value === '') delete UI.editor.env[key];
     else UI.editor.env[key] = optInput.value;
     toggleOptionResetButton(key);
+    updateEditorDirtyIndicator();
+    updateEditorStatsDom();
     scheduleEditorPreview(180);
     return;
   }
@@ -7267,6 +7463,7 @@ document.addEventListener('input', (event) => {
     const row = envValue.closest('.env-row');
     if (row) {
       UI.editor.env[row.dataset.envKey] = envValue.value;
+      updateEditorDirtyIndicator();
       scheduleEditorPreview(180);
     }
   }
