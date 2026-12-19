@@ -6,6 +6,24 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.31.0] - 2026-12-19
+
+- **Progreso (PortWatch) con datos en vivo**: al iniciar la app y al pulsar
+  **Recargar** se consultan PortWatch Lab (`portwatch-vi.xyz`) y PortWatch VI
+  (`portwatchvi.org`) para mostrar etapas, puntuaciones, ranking, FPS, fidelidad
+  gráfica, memoria, probadores y fallos por hora actualizados. No hay sondeo
+  continuo para no consumir recursos.
+- **Estado y respaldo**: indicador de última actualización, estado de carga y
+  avisos si falla total o parcialmente la conexión; caché local y la
+  instantánea incluida como respaldo sin conexión.
+- **Mapeo actualizado**: los ports nuevos de Lab (como Larp More Better) pasan a
+  su clasificación real y los retirados o sin datos se reflejan como
+  corresponda; alias de ReVive, LarpCity, Clancy, Kestrel-Next y Smoothlarp.
+- **Interfaz**: botón **Recargar** en la vista Progreso y traducciones al inglés
+  del nuevo estado, avisos y textos de actualización.
+- **Verificación**: 92 pruebas unitarias Node, E2E de idiomas y comprobación del
+  ejecutable empaquetado con carga en vivo al iniciar y recarga manual.
+
 ## [0.30.2] - 2026-12-18
 
 - **Ventana en blanco corregida (crítico)**: se elimina `--in-process-gpu`,
