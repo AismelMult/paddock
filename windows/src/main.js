@@ -617,7 +617,7 @@ function pullLarpSettingsFromIni() {
   for (const port of cfg.ports) {
     if (!larpSettings.isBridgePort(port)) continue;
     try {
-      const spec = buildLaunchSpec({ port, game: cfg.game, settings: cfg.settings, ctx: c });
+      const spec = buildLaunchSpec({ port, game: cfg.game, settings: cfg.settings, ctx: c, hardware: cfg.hardware });
       if (!spec.ok) continue;
       const dataDir = larpSettings.resolveDataDir(port, spec);
       if (!dataDir) continue;
@@ -991,13 +991,14 @@ function saveGame(patch) {
  * VODKA/LarpCity. Con apply=false (vista previa) no toca disco ni config.
  */
 function buildLaunchWithBridge({ port, game, settings, ctx, runId, apply }) {
-  let spec = buildLaunchSpec({ port, game, settings, ctx, runId });
+  const hardware = cfg ? cfg.hardware : null;
+  let spec = buildLaunchSpec({ port, game, settings, ctx, runId, hardware });
   if (!spec.ok || !larpSettings.isBridgePort(port)) return { spec, bridgeDataDir: '', changedConfig: false };
   const plan = larpSettings.planLaunch({ port, spec });
   if (!plan.applies) return { spec, bridgeDataDir: '', changedConfig: false };
   if (!apply) {
     if (plan.dropEnv.length) {
-      const preview = buildLaunchSpec({ port, game, settings, ctx, runId, omitEnv: plan.dropEnv });
+      const preview = buildLaunchSpec({ port, game, settings, ctx, runId, omitEnv: plan.dropEnv, hardware });
       if (preview.ok) spec = preview;
     }
     return { spec, bridgeDataDir: '', changedConfig: false };
@@ -1005,7 +1006,7 @@ function buildLaunchWithBridge({ port, game, settings, ctx, runId, apply }) {
   const applied = larpSettings.applyPlan({ port, plan });
   if (!applied.ok) return { spec, bridgeDataDir: '', changedConfig: false };
   if (applied.dropEnv.length) {
-    const filtered = buildLaunchSpec({ port, game, settings, ctx, runId, omitEnv: applied.dropEnv });
+    const filtered = buildLaunchSpec({ port, game, settings, ctx, runId, omitEnv: applied.dropEnv, hardware });
     if (filtered.ok) spec = filtered;
   }
   return { spec, bridgeDataDir: plan.dataDir || '', changedConfig: applied.changedConfig };

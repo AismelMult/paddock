@@ -38,7 +38,7 @@ function expandPlaceholders(text, mapping) {
  * @param {string} [options.exePath] ejecutable ya resuelto (opcional)
  * @param {string} [options.runId]
  */
-function buildLaunchSpec({ port, game, settings, ctx, exePath, runId, omitEnv }) {
+function buildLaunchSpec({ port, game, settings, ctx, exePath, runId, omitEnv, hardware }) {
   const errors = [];
   const warnings = [];
   const consoleId = (settings && settings.console) || 'series-s';
@@ -134,18 +134,24 @@ function buildLaunchSpec({ port, game, settings, ctx, exePath, runId, omitEnv })
   // al ejecutable (dlss/, streamline/, fsr/, mfg/MFGUnlocker.dll) se pasan sus
   // rutas por defecto para que DLSS, Frame Generation, Reflex y FSR funcionen,
   // salvo que el usuario ya haya definido esas variables a mano.
+  // MFG Unlocker NO se inyecta por defecto: VODKA 0.8+ usa su DLSS Frame
+  // Generation nativo en RTX 40/50 (y el unlocker propio en RTX 20/30). Solo se
+  // aporta la ruta heredada cuando el hardware detectado es NVIDIA RTX 20/30 sin
+  // DLSS FG nativo; en el resto se evita cargar su overlay.
   const catalogKey = port && (port.catalogId || port.id);
   const vodkaLike = ['vodka', 'vodka-rdna', 'larp'].includes(catalogKey);
   if (vodkaLike && portDir) {
     // Se respeta cualquier LARP_* que ya venga definida en el entorno del
     // usuario (no solo las de port.env/game.env).
     const alreadySet = new Set(Object.keys(env).map((k) => k.toUpperCase()));
+    const gpu = hardware && hardware.detected && hardware.gpu ? hardware.gpu : null;
+    const legacyNvidiaFg = Boolean(gpu && gpu.vendor === 'nvidia' && gpu.rayTracing && !gpu.dlssFg);
     const runtimeDefaults = [
       ['LARP_DLSS_PATH', path.join(portDir, 'dlss'), 'dir'],
       ['LARP_STREAMLINE_DIR', path.join(portDir, 'streamline'), 'dir'],
       ['LARP_FSR_PATH', path.join(portDir, 'fsr'), 'dir'],
-      ['LARP_MFG_UNLOCKER', path.join(portDir, 'mfg', 'MFGUnlocker.dll'), 'file'],
     ];
+    if (legacyNvidiaFg) runtimeDefaults.push(['LARP_MFG_UNLOCKER', path.join(portDir, 'mfg', 'MFGUnlocker.dll'), 'file']);
     for (const [name, candidate, kind] of runtimeDefaults) {
       if (alreadySet.has(name)) continue;
       if (kind === 'dir' ? dirExists(candidate) : fileExists(candidate)) setEnv(name, candidate, 'port');

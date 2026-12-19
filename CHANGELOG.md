@@ -6,6 +6,20 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.32.2] - 2026-12-19
+
+- **VODKA ya no carga MFG Unlocker sin necesidad**: Paddock inyectaba
+  automáticamente `LARP_MFG_UNLOCKER` siempre que existiera
+  `mfg\MFGUnlocker.dll` junto a `vodka.exe`, haciendo que VODKA 0.8 cargara
+  MFG Unlocker y mostrara su overlay incluso en RTX 40/50 con DLSS Frame
+  Generation nativo. Ahora esa ruta heredada solo se añade si el hardware
+  detectado es NVIDIA RTX 20/30 sin DLSS FG nativo; en RTX 40/50 y en equipos
+  sin hardware detectado se deja el camino nativo de VODKA. Si defines
+  `LARP_MFG_UNLOCKER` a mano en el port, se sigue respetando.
+- **Verificación**: 93 pruebas unitarias Node, E2E funcional completo y E2E de
+  idiomas en verde; vista previa de VODKA comprobada en RTX 5070 Ti sin
+  `LARP_MFG_UNLOCKER`.
+
 ## [0.32.1] - 2026-12-19
 
 - **Mods · Biblioteca comunitaria traducida según el idioma**: con la interfaz

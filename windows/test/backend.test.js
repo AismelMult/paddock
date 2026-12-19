@@ -1860,14 +1860,23 @@ test('buildLaunchSpec: pasa las rutas de runtimes de VODKA si existen y respeta 
   assert.equal(spec.env.LARP_DLSS_PATH, path.join(portDir, 'dlss'));
   assert.equal(spec.env.LARP_STREAMLINE_DIR, path.join(portDir, 'streamline'));
   assert.equal(spec.env.LARP_FSR_PATH, path.join(portDir, 'fsr'));
-  assert.equal(spec.env.LARP_MFG_UNLOCKER, path.join(portDir, 'mfg', 'MFGUnlocker.dll'));
+  // MFG Unlocker no se impone en hardware desconocido ni en RTX 40/50 con DLSS FG nativo.
+  assert.equal(spec.env.LARP_MFG_UNLOCKER, undefined);
+  const rtx5070 = { detected: true, gpu: { vendor: 'nvidia', rayTracing: true, dlssFg: true, mfg: true } };
+  const specModern = buildLaunchSpec({ port, game: { exe: '', extraArgs: '', env: {} }, settings: {}, ctx: { portsDir: root }, hardware: rtx5070 });
+  assert.equal(specModern.env.LARP_MFG_UNLOCKER, undefined);
+  // En RTX 20/30 sin DLSS FG nativo sí se aporta la ruta heredada si existe el DLL.
+  const rtx3070 = { detected: true, gpu: { vendor: 'nvidia', rayTracing: true, dlssFg: false, mfg: false } };
+  const specLegacy = buildLaunchSpec({ port, game: { exe: '', extraArgs: '', env: {} }, settings: {}, ctx: { portsDir: root }, hardware: rtx3070 });
+  assert.equal(specLegacy.env.LARP_MFG_UNLOCKER, path.join(portDir, 'mfg', 'MFGUnlocker.dll'));
   // Si el usuario define una ruta a mano, se respeta (no se sobrescribe)
   const custom = catalogPort('vodka');
   custom.folder = portDir;
-  custom.env = { LARP_DLSS_PATH: 'D:\\mis dlss' };
+  custom.env = { LARP_DLSS_PATH: 'D:\\mis dlss', LARP_MFG_UNLOCKER: 'D:\\mi MFGUnlocker.dll' };
   const spec2 = buildLaunchSpec({ port: custom, game: { exe: '', extraArgs: '', env: {} }, settings: {}, ctx: { portsDir: root } });
   assert.equal(spec2.env.LARP_DLSS_PATH, 'D:\\mis dlss');
   assert.equal(spec2.env.LARP_FSR_PATH, path.join(portDir, 'fsr'));
+  assert.equal(spec2.env.LARP_MFG_UNLOCKER, 'D:\\mi MFGUnlocker.dll');
   // Un port que no es VODKA/LarpCity no recibe variables LARP_* por tener esas carpetas
   const other = catalogPort('xcl');
   other.folder = portDir;

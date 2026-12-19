@@ -1,6 +1,6 @@
 # Borradores de lanzamiento · Launch post drafts
 
-Material listo para adaptar y publicar al anunciar **Paddock v0.32.1** (interfaz en inglés por defecto y español disponible en Ajustes → Apariencia → Idioma; Mi PC, Partidas, Ajustes, Inicio, Mods, Progreso, Historial y configuración de ports rediseñados).
+Material listo para adaptar y publicar al anunciar **Paddock v0.32.2** (interfaz en inglés por defecto y español disponible en Ajustes → Apariencia → Idioma; Mi PC, Partidas, Ajustes, Inicio, Mods, Progreso, Historial y configuración de ports rediseñados).
 
 > Reglas de oro al publicar: preséntate como autor/mantenedor, comparte el enlace a la release (no spam de enlaces repetidos), respeta las normas de cada comunidad y nunca uses lenguaje de piratería. Paddock no incluye archivos de juego ni elude protecciones; requiere tu copia legal. Adjunta `docs/social-preview.png` o una captura de `docs/screenshots/en/` cuando la plataforma lo permita.
 
@@ -13,13 +13,13 @@ Material listo para adaptar y publicar al anunciar **Paddock v0.32.1** (interfaz
 
 ## 1) Reddit - English (PC / GTA modding communities)
 
-**Title:** Paddock v0.32.1 - an open-source desktop launcher for GTA VI PC ports (English by default, Spanish included)
+**Title:** Paddock v0.32.2 - an open-source desktop launcher for GTA VI PC ports (English by default, Spanish included)
 
 **Body:**
 
 Hi everyone,
 
-I maintain **Paddock**, a free desktop app (Electron, GPL-3.0-or-later) that organizes PC ports (runners) for GTA VI on Windows. **v0.32.1** is out: the interface is in **English by default** (Spanish in Settings → Appearance → Language) and the main views have been redesigned from scratch.
+I maintain **Paddock**, a free desktop app (Electron, GPL-3.0-or-later) that organizes PC ports (runners) for GTA VI on Windows. **v0.32.2** is out: the interface is in **English by default** (Spanish in Settings → Appearance → Language) and the main views have been redesigned from scratch.
 
 What it does:
 
@@ -45,13 +45,13 @@ Thanks!
 
 ## 2) Reddit / foros - Español
 
-**Título:** Paddock v0.32.1 - launcher de escritorio open source para ports de GTA VI en PC (inglés por defecto, español incluido)
+**Título:** Paddock v0.32.2 - launcher de escritorio open source para ports de GTA VI en PC (inglés por defecto, español incluido)
 
 **Cuerpo:**
 
 Hola a todos,
 
-Soy el mantenedor de **Paddock**, una app de escritorio gratuita (Electron, GPL-3.0-or-later) que organiza los ports (runners) de GTA VI en Windows. La **v0.32.1** ya está publicada: la interfaz viene **en inglés por defecto** (español en Ajustes → Apariencia → Idioma) y las vistas principales se han rediseñado desde cero.
+Soy el mantenedor de **Paddock**, una app de escritorio gratuita (Electron, GPL-3.0-or-later) que organiza los ports (runners) de GTA VI en Windows. La **v0.32.2** ya está publicada: la interfaz viene **en inglés por defecto** (español en Ajustes → Apariencia → Idioma) y las vistas principales se han rediseñado desde cero.
 
 Qué hace:
 
@@ -77,7 +77,7 @@ Repo: https://github.com/AismelMult/paddock
 
 ## 3) X / Twitter - English thread
 
-1/ Paddock v0.32.1 is out — a free, open-source desktop launcher for GTA VI PC ports. The full interface is in **English by default** (Spanish available in Settings → Appearance), and the main views are redesigned. 🏁
+1/ Paddock v0.32.2 is out — a free, open-source desktop launcher for GTA VI PC ports. The full interface is in **English by default** (Spanish available in Settings → Appearance), and the main views are redesigned. 🏁
 
 2/ **My PC** ranks 22 ports for your hardware with an explainable score, estimated real FPS (without Frame Generation) and a Frame Generation simulator. **Progress** shows PortWatch stages and metrics with source/GPU filters.
 
@@ -92,7 +92,7 @@ Feedback and bug reports welcome! 🙌
 
 ## 4) X / Twitter - Español
 
-1/ Sale Paddock v0.32.1: un launcher de escritorio gratuito y open source para ports de GTA VI en PC. Interfaz **en inglés por defecto** (español en Ajustes → Apariencia) y vistas principales rediseñadas. 🏁
+1/ Sale Paddock v0.32.2: un launcher de escritorio gratuito y open source para ports de GTA VI en PC. Interfaz **en inglés por defecto** (español en Ajustes → Apariencia) y vistas principales rediseñadas. 🏁
 
 2/ **Mi PC** ordena 22 ports para tu hardware con una nota explicable, FPS reales estimados (sin Frame Generation) y simulador de Frame Generation. **Progreso** muestra etapas y métricas de PortWatch con filtros por origen y GPU.
 
@@ -109,14 +109,14 @@ Feedback and bug reports welcome! 🙌
 
 **English:**
 
-> **Paddock v0.32.1 - GTA VI port launcher (open source, Windows + Linux core)**
+> **Paddock v0.32.2 - GTA VI port launcher (open source, Windows + Linux core)**
 > Desktop app with a redesigned My PC (ranking + FPS/FG simulator), 3-tab Mods, 3-tab Saves, PortWatch Progress, History with filters and live logs, and a per-port settings editor with live preview and a keyboard/mouse bindings editor (several keys per action). **English by default, Spanish available** in Settings → Appearance. Verified installs/updates (SHA-256 + Defender), save backups, dark/light themes.
 > Free GPL-3.0-or-later, no game files included — bring your own legal copy.
 > Download: https://github.com/AismelMult/paddock/releases/latest · Screenshots & docs: https://github.com/AismelMult/paddock
 
 **Español:**
 
-> **Paddock v0.32.1 - launcher de ports de GTA VI (open source, Windows + núcleo Linux)**
+> **Paddock v0.32.2 - launcher de ports de GTA VI (open source, Windows + núcleo Linux)**
 > App de escritorio con Mi PC rediseñado (ranking + simulador FPS/FG), Mods en 3 pestañas, Partidas en 3 pestañas, Progreso de PortWatch, Historial con filtros y registro en vivo, y configuración de ports con vista previa y editor de controles (varias teclas por acción). **Inglés por defecto y español** en Ajustes → Apariencia. Instalaciones/actualizaciones verificadas (SHA-256 + Defender), copias de partidas, tema claro/oscuro.
 > Gratis GPL-3.0-or-later, sin archivos de juego: usa tu copia legal.
 > Descarga: https://github.com/AismelMult/paddock/releases/latest · Capturas y docs: https://github.com/AismelMult/paddock
@@ -125,14 +125,14 @@ Feedback and bug reports welcome! 🙌
 
 ## 6) Nota para el repositorio / release (opcional, GitHub)
 
-**Título:** Paddock v0.32.1 - redesigned interface (Home, Mods, Progress, History and port settings)
+**Título:** Paddock v0.32.2 - redesigned interface (Home, Mods, Progress, History and port settings)
 
 **Destacado:**
 
 - **Mi PC**, **Partidas** y **Ajustes** rediseñados en pestañas y secciones claras; **Inicio**, **Mods**, **Progreso (PortWatch)**, **Historial** y la **configuración de ports** renovados en la 0.30.0.
 - Interfaz multiidioma: **English** por defecto y **Español** en Ajustes → Apariencia → Idioma (se guarda en `config.json`); todos los textos nuevos traducidos.
 - Doce capturas reales en `docs/screenshots/` (español) y `docs/screenshots/en/` (inglés), incluida la pestaña Controles.
-- Descargas: `Paddock-0.32.1-win-x64.zip`, `paddock_hub-0.32.1-py3-none-any.whl` y `Paddock-0.32.1-SHA256SUMS.txt`.
+- Descargas: `Paddock-0.32.2-win-x64.zip`, `paddock_hub-0.32.2-py3-none-any.whl` y `Paddock-0.32.2-SHA256SUMS.txt`.
 - Requiere tu copia legal del juego; Paddock no incluye archivos de juego ni elude protecciones.
 
 ---
@@ -141,6 +141,6 @@ Feedback and bug reports welcome! 🙌
 
 - [x] Subir `docs/social-preview.png` en GitHub → Settings → Social preview.
 - [x] Revisar la descripción y los topics del repositorio.
-- [x] Comprobar que la release `v0.32.1` tiene los tres assets y que el CI está en verde.
+- [x] Comprobar que la release `v0.32.2` tiene los tres assets y que el CI está en verde.
 - [ ] Publicar primero en comunidades pequeñas o de confianza, responder dudas y no repetir el mismo mensaje en varios sitios a la vez.
 - [ ] Recordar en cada post el aviso legal (sin archivos de juego, copia legal, sin afiliación).
