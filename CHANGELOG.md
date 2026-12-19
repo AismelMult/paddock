@@ -6,6 +6,21 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.32.3] - 2026-12-19
+
+- **Compatibilidad con TrueKeys**: si existe `truekeys.ini` junto al ejecutable
+  del juego, Paddock pide a VODKA/LARP el ratón de la ventana
+  (`LARP_MOUSE_RAW_THREAD=0`) igual que el lanzador oficial de VODKA, para que
+  TrueKeys no choque con el hilo raw del ratón. Si defines esa variable a mano
+  en el port, se respeta.
+- **Editor de Controles**: detecta TrueKeys y avisa de que controla teclado y
+  ratón con `truekeys.ini`/`truekeys.exe`, de que `bindings.ini` no se aplica
+  mientras siga instalado (en vez de mostrar el aviso genérico de
+  «Desactivados en bindings.ini») y de que las armas 1-6 y el resto de ajustes de
+  VODKA siguen funcionando.
+- **Verificación**: 93 pruebas unitarias Node (incluida la detección de TrueKeys
+  en lanzamiento y controles), E2E funcional completo y E2E de idiomas en verde.
+
 ## [0.32.2] - 2026-12-19
 
 - **VODKA ya no carga MFG Unlocker sin necesidad**: Paddock inyectaba

@@ -14,7 +14,7 @@ Paddock is a desktop app that detects your hardware and your game, tells you whi
 
 ![Paddock — Home](docs/screenshots/en/home.png)
 
-**[Download the latest release](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.32.2-win-x64.zip`) · Linux (`paddock_hub-0.32.2-py3-none-any.whl`)
+**[Download the latest release](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.32.3-win-x64.zip`) · Linux (`paddock_hub-0.32.3-py3-none-any.whl`)
 
 > **Legal notice.** Paddock does not distribute or download games, nor does it
 > include keys or bypass protections. Ports (runners) are third-party projects
@@ -50,7 +50,7 @@ Screenshots of the English interface (the default). The app can be switched to S
   - **General**: name, description, notes and status.
   - **Launch**: folder, executable, arguments with placeholders (`{gameExe}`, `{gameDir}`, `{gameRoot}`, `{portDir}`, `{portsDir}`, `{console}`) and console profile.
   - **Port options**: real controls with explanations for the 64 LARP/VODKA options (11 groups, search box and "Modified only" filter), 6 for Darner, 2 for Mandy and presets for CGBJ/ReVIctory. Options supported by `settings.ini` are written there so you can change them live with **F10** inside the game, and anything you change with F10 syncs back to Paddock.
-  - **Controls** (on VODKA/LARP-based ports: VODKA, VODKA RDNA, LarpCity, Larp More Better, larp-amd, larp-xmem and Smoothlarp): reads and saves the port's real `bindings.ini` (next to the executable, in the data folder or in `LARP_MNK_BINDINGS` if it exists). Groups all 39 actions into 4 sections (movement and camera, controller buttons, vehicles and aircraft and native actions) with their current values; supports **several keys per action** with chips (click to capture a key or mouse button, × to remove) and marks the 11 single-key actions. Binds edited in VODKA or with F10 load when opening, the rest of `bindings.ini` settings and unknown lines are preserved, external changes while the editor is open are detected and controls can be reset to defaults.
+  - **Controls** (on VODKA/LARP-based ports: VODKA, VODKA RDNA, LarpCity, Larp More Better, larp-amd, larp-xmem and Smoothlarp): reads and saves the port's real `bindings.ini` (next to the executable, in the data folder or in `LARP_MNK_BINDINGS` if it exists). Groups all 39 actions into 4 sections (movement and camera, controller buttons, vehicles and aircraft and native actions) with their current values; supports **several keys per action** with chips (click to capture a key or mouse button, × to remove) and marks the 11 single-key actions. Binds edited in VODKA or with F10 load when opening, the rest of `bindings.ini` settings and unknown lines are preserved, external changes while the editor is open are detected and controls can be reset to defaults. If TrueKeys is detected (`truekeys.ini` next to the game), it warns that TrueKeys manages the keys and Paddock launches with `LARP_MOUSE_RAW_THREAD=0` so the mouse does not clash.
   - **Environment variables**: validation, suggestions and two-way sync with the options.
   - **Advanced**: optional working directory, monogram, spec sheet and actions.
 - **Updates**: on startup (optional) or via "Check for updates" it queries GitHub with cache/ETag, flags new versions on Home, My ports and Catalog, shows each release's notes automatically translated into Spanish (with "View original") and lets you update one or all with one click without touching saves or settings.
@@ -74,7 +74,7 @@ It also includes a **Linux core** (GTK4/libadwaita GUI and a Python CLI with the
 
 | | |
 |---|---|
-| Version | 0.32.2 |
+| Version | 0.32.3 |
 | Application | **Windows x64**: native launcher in Electron + Node (`windows/`, no Python needed; see [docs/windows.md](docs/windows.md)) · **Linux**: GTK4/libadwaita GUI and Python ≥ 3.11 CLI |
 | Ports | Windows: 22 GTA VI ports · Linux: 3 runners (2 with declared Linux support, 1 experimental) |
 | Download | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` for Windows x64 and `.whl` for Linux |
@@ -94,7 +94,7 @@ this README and `CHANGELOG.md`; every published version is tagged in git as
 
 Ready-to-use binaries are published on
 [Releases](https://github.com/AismelMult/paddock/releases/latest), with their
-SHA-256 hashes in `Paddock-0.32.2-SHA256SUMS.txt`:
+SHA-256 hashes in `Paddock-0.32.3-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<version>-win-x64.zip` → unzip and run
   `Paddock-win\Paddock.exe` (or `Paddock.bat`). Nothing else to install.

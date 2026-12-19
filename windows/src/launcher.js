@@ -156,6 +156,13 @@ function buildLaunchSpec({ port, game, settings, ctx, exePath, runId, omitEnv, h
       if (alreadySet.has(name)) continue;
       if (kind === 'dir' ? dirExists(candidate) : fileExists(candidate)) setEnv(name, candidate, 'port');
     }
+    // TrueKeys (truekeys.ini junto al ejecutable del juego) sustituye el modo de
+    // teclado y ratón de VODKA. Su lanzador oficial pide a VODKA el ratón de la
+    // ventana (LARP_MOUSE_RAW_THREAD=0) para no chocar con el hilo raw.
+    const trueKeysIni = gameDir ? path.join(gameDir, 'truekeys.ini') : '';
+    if (trueKeysIni && fileExists(trueKeysIni) && !alreadySet.has('LARP_MOUSE_RAW_THREAD')) {
+      setEnv('LARP_MOUSE_RAW_THREAD', '0', 'port');
+    }
   }
   // Kestrel-Next usa su propio prefijo KN_*; si los runtimes están junto al
   // ejecutable se pasan sus rutas por defecto (igual que hace su start .ps1).

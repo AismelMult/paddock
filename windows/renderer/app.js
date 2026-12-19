@@ -5240,6 +5240,7 @@ function keybindsStateFromMeta(meta) {
     keys,
     originalKeys: installed && !error && hasBindings ? keybindCloneKeys(keys) : null,
     enabled: hasBindings ? meta.bindings.enabled !== false : true,
+    truekeys: Boolean(meta.truekeys),
     capture: null,
   };
 }
@@ -5893,7 +5894,9 @@ function renderEditorControls() {
           ${kb.exists
     ? `<span class="badge ok">${icon('check')} Archivo detectado</span>`
     : `<span class="badge info">${icon('file')} Se creará al guardar</span>`}
-          ${kb.enabled === false ? `<span class="badge warn">${icon('alert')} Desactivados en bindings.ini</span>` : ''}
+          ${kb.truekeys
+    ? `<span class="badge info">${icon('keyboard')} TrueKeys activo</span>`
+    : kb.enabled === false ? `<span class="badge warn">${icon('alert')} Desactivados en bindings.ini</span>` : ''}
         </div>
         <div class="kb-filebar-path" title="${esc(kb.path)}">${icon('folder')}<code>${esc(kb.path)}</code></div>
       </div>
@@ -5915,7 +5918,10 @@ function renderEditorControls() {
       </div>`;
   }
   const warnings = (kb.warnings || []).map((w) => `<div class="kb-warning">${icon('alert')}<span>${esc(w)}</span></div>`).join('');
-  const disabledNote = kb.enabled === false
+  const truekeysNote = kb.truekeys
+    ? `<div class="kb-warning">${icon('alert')}<span>TrueKeys está activo y controla el teclado y el ratón: las teclas de bindings.ini no se usan mientras siga instalado. Elige tus teclas en truekeys.ini (truekeys.exe); las armas 1-6 y el resto de ajustes de VODKA siguen funcionando.</span></div>`
+    : '';
+  const disabledNote = kb.enabled === false && !kb.truekeys
     ? `<div class="kb-warning">${icon('alert')}<span>El ratón y el teclado están desactivados en bindings.ini (Enabled = 0). Actívalos en VODKA o cambia Enabled a 1 para que estos controles se usen.</span></div>`
     : '';
   const groups = KEYBIND_GROUPS.map((group) => {
@@ -5957,7 +5963,7 @@ function renderEditorControls() {
   return `
     ${pathRow}
     <div class="ed-note">${icon('info')}<div>Estos controles se leen y guardan en bindings.ini, el mismo archivo que usa el menú F10 → Controls del juego. Si cambias las teclas en VODKA o con F10, al volver a abrir esta configuración verás los valores actuales. Pulsa una tecla o botón del ratón para asignarlo; las acciones que admiten varias teclas se muestran separadas por comas.</div></div>
-    ${disabledNote}${warnings}
+    ${truekeysNote}${disabledNote}${warnings}
     ${groups}
     <div class="kb-actions">
       <span class="kb-actions-note">${icon('info')} Los cambios se guardan al pulsar «Guardar cambios».</span>

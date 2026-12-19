@@ -557,6 +557,14 @@ function isDir(p) {
   try { return fs.statSync(p).isDirectory(); } catch { return false; }
 }
 
+/** truekeys.ini junto al ejecutable del juego: TrueKeys controla teclado y ratón. */
+function trueKeysForGame(game) {
+  const gameExe = String((game && game.exe) || '').trim();
+  if (!gameExe) return '';
+  const candidate = path.join(path.dirname(gameExe), 'truekeys.ini');
+  return isFile(candidate) ? path.resolve(candidate) : '';
+}
+
 /** Resuelve qué bindings.ini usa este port, igual que el lanzador de VODKA. */
 function resolveBindingsPath({ port, game, ctx }) {
   const unsupported = { supported: false };
@@ -617,17 +625,18 @@ function resolveBindingsPath({ port, game, ctx }) {
 function infoForPort({ port, game, ctx }) {
   const resolved = resolveBindingsPath({ port, game, ctx });
   if (!resolved.supported) return { supported: false };
+  const truekeys = trueKeysForGame(game);
   const defaults = defaultKeys();
   if (!resolved.installed) {
     return {
-      supported: true, installed: false, path: '', exists: false, digest: null, error: null,
+      supported: true, installed: false, truekeys, path: '', exists: false, digest: null, error: null,
       warnings: [], defaults, bindings: null,
     };
   }
   const target = resolved.path;
   if (!isFile(target)) {
     return {
-      supported: true, installed: true, path: target, exists: false, digest: null, error: null,
+      supported: true, installed: true, truekeys, path: target, exists: false, digest: null, error: null,
       warnings: [], defaults, bindings: defaultBindings(),
     };
   }
@@ -636,7 +645,7 @@ function infoForPort({ port, game, ctx }) {
     raw = fs.readFileSync(target, 'utf8');
   } catch (err) {
     return {
-      supported: true, installed: true, path: target, exists: true, digest: null,
+      supported: true, installed: true, truekeys, path: target, exists: true, digest: null,
       error: `No se pudo leer bindings.ini: ${err.message}`,
       warnings: [], defaults, bindings: defaultBindings(),
     };
@@ -645,12 +654,12 @@ function infoForPort({ port, game, ctx }) {
   try {
     const parsed = parse(raw);
     return {
-      supported: true, installed: true, path: target, exists: true, digest, error: null,
+      supported: true, installed: true, truekeys, path: target, exists: true, digest, error: null,
       warnings: parsed.warnings || [], defaults, bindings: parsed.bindings,
     };
   } catch (err) {
     return {
-      supported: true, installed: true, path: target, exists: true, digest,
+      supported: true, installed: true, truekeys, path: target, exists: true, digest,
       error: err.message || 'bindings.ini no es válido.',
       warnings: [], defaults, bindings: defaultBindings(),
     };

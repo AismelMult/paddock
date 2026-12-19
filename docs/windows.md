@@ -1,6 +1,6 @@
 # Soporte para Windows
 
-Estado: **implementado (0.32.2).** Paddock funciona en Linux x86-64 (CLI + GUI
+Estado: **implementado (0.32.3).** Paddock funciona en Linux x86-64 (CLI + GUI
 GTK, Python) y **también** en Windows x64 mediante un launcher de escritorio
 nativo incluido en `windows/` (Electron + Node, sin Python ni GTK). Linux sigue
 siendo la plataforma principal del núcleo Python; la app de Windows es un
@@ -128,7 +128,10 @@ front-end completo que no lo sustituye.
     una tecla, conserva el resto de ajustes y líneas desconocidas del archivo,
     avisa si cambia fuera mientras el editor está abierto y permite restablecer
     los controles por defecto. Los cambios hechos en VODKA o con F10 se cargan
-    siempre al abrir la configuración.
+    siempre al abrir la configuración. Si detecta TrueKeys (`truekeys.ini` junto
+    al ejecutable del juego), avisa de que TrueKeys controla el teclado y ratón
+    y de que Paddock lanza con `LARP_MOUSE_RAW_THREAD=0` (como el lanzador
+    oficial de VODKA) para no chocar con su ratón.
   - *Variables de entorno*: todas las variables del port (sincronizadas con las
     opciones y los presets), validación y renombrado, sugerencias documentadas.
   - *Avanzado*: directorio de trabajo opcional (`workDir`, admite marcadores como

@@ -1244,6 +1244,13 @@ test('keybinds: resuelve, lee y guarda el bindings.ini del port con control de c
   assert.ok(repaired.includes('Enabled = 0'), 'conserva Enabled = 0');
   assert.ok(repaired.includes('A = Shift, Enter'), 'vuelve a los valores por defecto');
   assert.equal(kb.parse(repaired).bindings.enabled, false);
+  // TrueKeys junto al ejecutable del juego se detecta para avisar en el editor.
+  const truekeysFile = path.join(path.dirname(game.exe), 'truekeys.ini');
+  fs.mkdirSync(path.dirname(truekeysFile), { recursive: true });
+  fs.writeFileSync(truekeysFile, '[options]\nvodka = on\n', 'utf8');
+  assert.equal(kb.infoForPort({ port, game, ctx }).truekeys, path.resolve(truekeysFile));
+  fs.rmSync(truekeysFile);
+  assert.equal(kb.infoForPort({ port, game, ctx }).truekeys, '');
 });
 
 test('mods: firma Ed25519 del indice, cache verificada y rechazo de indice manipulado', async () => {
@@ -1882,6 +1889,21 @@ test('buildLaunchSpec: pasa las rutas de runtimes de VODKA si existen y respeta 
   other.folder = portDir;
   const spec3 = buildLaunchSpec({ port: other, game: { exe: '', extraArgs: '', env: {} }, settings: {}, ctx: { portsDir: root } });
   assert.equal(spec3.env.LARP_DLSS_PATH, undefined);
+  // TrueKeys (truekeys.ini junto al juego): se pide a VODKA el ratón de la ventana
+  // (LARP_MOUSE_RAW_THREAD=0), como hace su lanzador oficial, salvo que el usuario lo fije.
+  const gameDir = path.join(root, 'game');
+  const gameExe = path.join(gameDir, 'game_scarlett_master.exe');
+  touch(gameExe);
+  const specNoTk = buildLaunchSpec({ port, game: { exe: gameExe, extraArgs: '', env: {} }, settings: {}, ctx: { portsDir: root } });
+  assert.equal(specNoTk.env.LARP_MOUSE_RAW_THREAD, undefined);
+  touch(path.join(gameDir, 'truekeys.ini'));
+  const specTk = buildLaunchSpec({ port, game: { exe: gameExe, extraArgs: '', env: {} }, settings: {}, ctx: { portsDir: root } });
+  assert.equal(specTk.env.LARP_MOUSE_RAW_THREAD, '0');
+  const customThread = catalogPort('vodka');
+  customThread.folder = portDir;
+  customThread.env = { LARP_MOUSE_RAW_THREAD: '1' };
+  const specTkUser = buildLaunchSpec({ port: customThread, game: { exe: gameExe, extraArgs: '', env: {} }, settings: {}, ctx: { portsDir: root } });
+  assert.equal(specTkUser.env.LARP_MOUSE_RAW_THREAD, '1');
 });
 
 test('normalizeConfig: horas jugadas por port (playtime) y migración desde el historial', () => {
