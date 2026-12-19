@@ -6,6 +6,24 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.33.0] - 2026-12-19
+
+- **Paddock Weapon Slots (mod nativo)**: añadido en
+  `native/paddock-weapon-slots` un mod derivado de TrueKeys
+  (GPL-3.0-only) que conserva **solo** las ranuras de armas 1-6: 1 arma corta,
+  2/3 armas largas, 4 arma corta (cicla), 5 cuerpo a cuerpo y 6 desarmado, con
+  ciclo al repetir la misma tecla. No instala el teclado/ratón, cámara, menús,
+  mandos ni iconos de TrueKeys y **no toca `bindings.ini`**: VODKA/LARP sigue
+  usando su propio modo de entrada y el F10 guarda y aplica todos los controles
+  del port con normalidad.
+- Compilación con Rust 1.98.1 y `rust-lld` (sin Visual Studio ni Windows SDK),
+  como DLL proxy de `amd_fidelityfx_loader_xbox.dll`; incluye atribución y
+  licencia GPL de TrueKeys.
+- **Verificación**: probado en el juego con VODKA 0.8.1 y RTX 5070 Ti: teclas
+  1-6 detectadas, equipando/desarmando armas y con las ranuras vacías
+  gestionadas; 93 pruebas unitarias Node, E2E funcional completo y E2E de
+  idiomas en verde.
+
 ## [0.32.3] - 2026-12-19
 
 - **Compatibilidad con TrueKeys**: si existe `truekeys.ini` junto al ejecutable

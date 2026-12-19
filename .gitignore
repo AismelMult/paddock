@@ -16,6 +16,9 @@ windows/.icon-preview.png
 windows/.icon-error.txt
 Paddock-win/
 Paddock.lnk
+
+# Mod nativo Paddock Weapon Slots
+native/paddock-weapon-slots/target/
 # Solo la carpeta ports/ de la raíz (ahí se descargan los ports). Con «ports/» a
 # secas también se ignoraban los iconos de windows/assets/ports/.
 /ports/

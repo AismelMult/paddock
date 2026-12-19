@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = ["crates/host", "crates/runtime"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+lto = true
+codegen-units = 1
+debug = false
+strip = true

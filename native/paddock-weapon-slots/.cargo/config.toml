@@ -1,0 +1,19 @@
+# Stand-in proxying the game's FidelityFX loader DLL. The runtime is freestanding: no entry
+# point, no default libraries, no imports other than the original loader DLL and the system
+# loader API. Link flags are here instead of a build script so building only needs rust-lld
+# (no MSVC linker or Windows SDK libraries).
+[build]
+target = "x86_64-pc-windows-msvc"
+
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
+rustflags = [
+  "-C", "link-arg=/NODEFAULTLIB",
+  "-C", "link-arg=/DYNAMICBASE",
+  "-C", "link-arg=/ENTRY:paddock_weapons_dll_main",
+  "-C", "link-arg=/EXPORT:ffxConfigure=paddock_ffx_configure",
+  "-C", "link-arg=/EXPORT:ffxCreateContext=paddock_ffx_create_context",
+  "-C", "link-arg=/EXPORT:ffxDestroyContext=paddock_ffx_destroy_context",
+  "-C", "link-arg=/EXPORT:ffxDispatch=paddock_ffx_dispatch",
+  "-C", "link-arg=/EXPORT:ffxQuery=paddock_ffx_query",
+]

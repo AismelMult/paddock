@@ -1,6 +1,6 @@
 # Soporte para Windows
 
-Estado: **implementado (0.32.3).** Paddock funciona en Linux x86-64 (CLI + GUI
+Estado: **implementado (0.33.0).** Paddock funciona en Linux x86-64 (CLI + GUI
 GTK, Python) y **también** en Windows x64 mediante un launcher de escritorio
 nativo incluido en `windows/` (Electron + Node, sin Python ni GTK). Linux sigue
 siendo la plataforma principal del núcleo Python; la app de Windows es un
@@ -361,3 +361,14 @@ interfaz se generan a partir de esos datos.
   `PADDOCK_SIGN_CERT`/`PADDOCK_SIGN_THUMBPRINT`) y publicación de un instalador
   (Inno Setup/portable).
 - Paridad de funciones con el núcleo Linux (saves, portadas, Steam).
+
+## Mod nativo Paddock Weapon Slots
+
+`native/paddock-weapon-slots` es un mod derivado de TrueKeys 0.6.2 (GPL-3.0-only)
+que conserva solo las ranuras de armas 1-6. Se compila con Rust 1.98.1 y
+`rust-lld` (`cargo build --release`), sin Visual Studio ni Windows SDK, y se
+instala como `amd_fidelityfx_loader_xbox.dll` dejando el loader original como
+`amd_fidelityfx_loader_xbox_original.dll`. No toca `bindings.ini` ni la entrada de
+VODKA/LARP, por lo que el F10 y el editor de Controles siguen funcionando; deja
+un `paddock-weapon-slots.log` peque?o junto al juego. Ver su README y su LICENSE
+(GPL-3.0-only de TrueKeys) en ese directorio.
