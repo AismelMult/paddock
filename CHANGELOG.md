@@ -6,6 +6,21 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.32.1] - 2026-12-19
+
+- **Mods · Biblioteca comunitaria traducida según el idioma**: con la interfaz
+  en español, los resúmenes de las tarjetas de mods se traducen automáticamente
+  (antes solo se traducían al abrir «Detalles»); con la interfaz en inglés se
+  muestran en su idioma original.
+- **Traducción en lote y caché**: los resúmenes pendientes se piden juntos al
+  traductor en vez de una petición por mod, se guardan en la caché de
+  traducciones y los ya traducidos no se vuelven a pedir. Mientras se traducen
+  se muestra «Traduciendo…» y, si el traductor falla, quedan los textos
+  originales sin bloquear la biblioteca. El buscador también encuentra el texto
+  traducido.
+- **Verificación**: 93 pruebas unitarias Node (incluida la traducción en lote,
+  caché y respaldo), E2E funcional completo y E2E de idiomas en verde.
+
 ## [0.32.0] - 2026-12-19
 
 - **Rediseño completo del editor de configuración de ports**: nueva ventana de

@@ -2226,25 +2226,49 @@ async function translateTexts({ ctx, texts, request }) {
   const file = path.join(cacheDir(ctx), 'translations.json');
   const cache = readJsonFile(file, {}) || {};
   let dirty = false;
+  // Agrupa todos los textos sin caché por idioma de origen para traducirlos en
+  // lote (varias entradas por petición) en vez de una petición por texto.
+  const groups = new Map();
   for (const [key, raw] of Object.entries(texts || {})) {
     const text = String(raw == null ? '' : raw).trim();
     if (!text) { out[key] = ''; continue; }
     if (text.length > 20000) { out[key] = text; continue; }
     const hash = crypto.createHash('sha256').update(text).digest('hex');
     if (typeof cache[hash] === 'string') { out[key] = cache[hash]; continue; }
+    const from = translate.detectSourceLang(text);
+    if (from === 'es' || translate.isProbablySpanish(text)) { out[key] = text; continue; }
+    const { text: protectedText, tokens } = translate.protectInline(text);
+    if (!/[A-Za-zÀ-ÿ]/.test(protectedText.replace(/\[\[\s*[CLTUV]\d+\s*\]\]/g, ' '))) { out[key] = text; continue; }
+    let group = groups.get(from);
+    if (!group) {
+      group = { runs: [], entries: [] };
+      groups.set(from, group);
+    }
+    const runIndex = group.runs.length;
+    group.runs.push({ text: protectedText, tokens, original: text });
+    group.entries.push({ key, text, hash, runIndex });
+  }
+  for (const [from, group] of groups) {
     try {
-      // Sin `from` fijo: translateMarkdown detecta el idioma real del texto.
-      const res = await translate.translateMarkdown(text, { to: 'es', ...(request ? { request } : {}) });
-      const translated = res && res.notes ? res.notes : text;
-      // Solo se cachea una traducción real (no originales devueltos por error
-      // ni textos que ya estaban en español).
-      if (res && res.translated) {
-        cache[hash] = translated;
-        dirty = true;
+      const translated = await translate.translateRuns(group.runs, {
+        from,
+        to: 'es',
+        request: request || translate.httpTranslateRequest,
+      });
+      for (const item of group.entries) {
+        const value = typeof translated[item.runIndex] === 'string' && translated[item.runIndex].trim()
+          ? translated[item.runIndex].trim()
+          : item.text;
+        // Solo se cachea una traducción real (no originales devueltos por error
+        // ni textos que ya estaban en español).
+        if (value !== item.text) {
+          cache[item.hash] = value;
+          dirty = true;
+        }
+        out[item.key] = value;
       }
-      out[key] = translated;
     } catch {
-      out[key] = text;
+      for (const item of group.entries) out[item.key] = item.text;
     }
   }
   if (dirty) {

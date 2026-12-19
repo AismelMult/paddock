@@ -4171,6 +4171,77 @@ const MOD_CATEGORY_LABELS = {
   tools: 'Herramientas', camera: 'Cámara', coop: 'Cooperativo', characters: 'Personajes',
 };
 
+// Traducciones al español de los resúmenes de la biblioteca comunitaria.
+// Se piden en lote una sola vez y se reutilizan al filtrar y repintar las fichas.
+const MOD_LIB_TRANSLATIONS = {
+  map: new Map(),
+  attempted: new Set(),
+  loading: false,
+  queued: false,
+  failed: false,
+  retryAfter: 0,
+};
+
+function modSummaryText(m) {
+  const raw = m && typeof m.summary === 'string' ? m.summary : '';
+  if (!raw || uiLang() !== 'es') return raw;
+  return MOD_LIB_TRANSLATIONS.map.get(raw) || raw;
+}
+
+function modSummaryDisplay(m) {
+  const raw = m && typeof m.summary === 'string' ? m.summary.trim() : '';
+  if (!raw) return { text: '', pending: false };
+  if (uiLang() !== 'es') return { text: raw, pending: false };
+  if (MOD_LIB_TRANSLATIONS.map.has(raw)) return { text: MOD_LIB_TRANSLATIONS.map.get(raw), pending: false };
+  if (MOD_LIB_TRANSLATIONS.failed) return { text: raw, pending: false };
+  return { text: '', pending: true };
+}
+
+async function ensureModsLibraryTranslations() {
+  if (uiLang() !== 'es') return;
+  const st = UI.mods;
+  if (!st || st.tab !== 'library' || !st.library || !Array.isArray(st.library.mods)) return;
+  if (MOD_LIB_TRANSLATIONS.loading) {
+    MOD_LIB_TRANSLATIONS.queued = true;
+    return;
+  }
+  if (Date.now() < MOD_LIB_TRANSLATIONS.retryAfter) return;
+  const missing = [];
+  for (const m of st.library.mods) {
+    const raw = m && typeof m.summary === 'string' ? m.summary.trim() : '';
+    if (!raw) continue;
+    if (MOD_LIB_TRANSLATIONS.map.has(raw) || MOD_LIB_TRANSLATIONS.attempted.has(raw)) continue;
+    if (!missing.includes(raw)) missing.push(raw);
+  }
+  if (!missing.length) return;
+  MOD_LIB_TRANSLATIONS.loading = true;
+  MOD_LIB_TRANSLATIONS.failed = false;
+  for (const raw of missing) MOD_LIB_TRANSLATIONS.attempted.add(raw);
+  const texts = {};
+  missing.forEach((raw, i) => { texts[`s${i}`] = raw; });
+  try {
+    const res = await api('mods:translate', { texts });
+    const tr = (res && res.texts) || {};
+    missing.forEach((raw, i) => {
+      const val = tr[`s${i}`];
+      MOD_LIB_TRANSLATIONS.map.set(raw, typeof val === 'string' && val.trim() ? val : raw);
+    });
+    MOD_LIB_TRANSLATIONS.retryAfter = 0;
+  } catch {
+    // Fallo temporal del traductor: se muestra el original y se podrá reintentar.
+    for (const raw of missing) MOD_LIB_TRANSLATIONS.attempted.delete(raw);
+    MOD_LIB_TRANSLATIONS.failed = true;
+    MOD_LIB_TRANSLATIONS.retryAfter = Date.now() + 30000;
+  } finally {
+    MOD_LIB_TRANSLATIONS.loading = false;
+    if (UI.mods && UI.mods.tab === 'library' && UI.mods.library) updateModsLibraryDom();
+    if (MOD_LIB_TRANSLATIONS.queued) {
+      MOD_LIB_TRANSLATIONS.queued = false;
+      ensureModsLibraryTranslations();
+    }
+  }
+}
+
 function modPortIcon(p, size = '') {
   return savePortIcon(p, size);
 }
@@ -4375,7 +4446,7 @@ function filteredLibraryMods() {
     }
     if (q) {
       const cats = (m.categories || []).map((c) => MOD_CATEGORY_LABELS[c] || c).join(' ');
-      const hay = `${m.name} ${m.author} ${m.summary || ''} ${cats} ${m.id}`.toLowerCase();
+      const hay = `${m.name} ${m.author} ${m.summary || ''} ${modSummaryText(m)} ${cats} ${m.id}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -4410,7 +4481,10 @@ function modLibraryCardHtml(m) {
     ? `<div class="mod-card-reqs">Requiere: ${m.requires.map((r) => `<span class="chip">${esc(r.name)}${r.installed ? ' · ya instalado' : ''}</span>`).join(' ')}</div>`
     : '';
   const blocked = !m.installable && m.blockedReason ? `<div class="mod-card-blocked">${icon('alert')} <span>${esc(m.blockedReason)}</span></div>` : '';
-  const summary = m.summary ? (m.summary.length > 170 ? `${m.summary.slice(0, 167)}…` : m.summary) : 'Sin descripción.';
+  const sum = modSummaryDisplay(m);
+  const summary = sum.pending
+    ? 'Traduciendo…'
+    : (sum.text ? (sum.text.length > 170 ? `${sum.text.slice(0, 167)}…` : sum.text) : 'Sin descripción.');
   return `<article class="mod-card ${m.installable ? '' : 'is-blocked'}" data-mod-id="${esc(m.id)}">
     <div class="mod-card-head">
       <div class="mod-card-title"><strong>${esc(m.name)}</strong><span class="mod-card-author">por ${esc(m.author || 'Anónimo')}</span></div>
@@ -4421,7 +4495,7 @@ function modLibraryCardHtml(m) {
       ${catLabels.map((c) => `<span class="badge info">${esc(c)}</span>`).join('')}
       ${m.version ? `<span class="badge">v${esc(m.version)}</span>` : ''}
     </div>
-    <p class="mod-card-summary">${esc(summary)}</p>
+    <p class="mod-card-summary${sum.pending ? ' is-translating' : ''}">${esc(summary)}</p>
     ${reqs}${blocked}
     <div class="mod-card-foot">
       <span class="mod-card-size">${m.size ? fmtBytes(m.size) : ''}</span>
@@ -4544,6 +4618,7 @@ function renderModsLibrary(sel) {
   }
   const lib = st.library;
   const list = filteredLibraryMods();
+  ensureModsLibraryTranslations();
   const cats = ['all', ...Object.keys(MOD_CATEGORY_LABELS)];
   const count = (cat) => {
     const base = (lib.mods || []).filter((m) => {

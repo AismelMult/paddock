@@ -3817,3 +3817,49 @@ test('updates: el estado optimista no lee el CHANGELOG y la cache ignora claves 
   assert.deepEqual(Object.keys(cache.entries), ['p']);
   assert.equal(({}).latestVersion, undefined);
 });
+
+test('mods: las traducciones de la biblioteca se piden en lote, se cachean y caen al original', async () => {
+  const mods = require('../src/mods');
+  const dir = tempDir('mods-translate-');
+  const ctx = { dataDir: dir };
+  let calls = 0;
+  const request = async ({ text, to }) => {
+    calls += 1;
+    assert.equal(to, 'es');
+    return text
+      .replace('Hello', 'Hola')
+      .replace('world', 'mundo')
+      .replace('World', 'Mundo')
+      .replace('peace', 'paz');
+  };
+  try {
+    const out = await mods.translateTexts({
+      ctx,
+      texts: { a: 'Hello world', b: 'World peace', c: 'Texto en español para probar' },
+      request,
+    });
+    assert.equal(calls, 1, 'los dos textos en inglés comparten una sola petición');
+    assert.equal(out.a, 'Hola mundo');
+    assert.equal(out.b, 'Mundo paz');
+    assert.equal(out.c, 'Texto en español para probar');
+    const cacheFile = path.join(dir, 'mods-cache', 'translations.json');
+    assert.ok(fs.existsSync(cacheFile), 'se guarda la caché de traducciones');
+    // La segunda vez sale de la caché sin llamar al traductor.
+    const cached = await mods.translateTexts({
+      ctx,
+      texts: { a: 'Hello world', b: 'World peace' },
+      request: async () => { throw new Error('no debería llamarse'); },
+    });
+    assert.equal(cached.a, 'Hola mundo');
+    assert.equal(cached.b, 'Mundo paz');
+    // Si el traductor falla, se devuelven los originales sin romper la biblioteca.
+    const fallback = await mods.translateTexts({
+      ctx,
+      texts: { d: 'New untranslated summary' },
+      request: async () => { throw new Error('sin red'); },
+    });
+    assert.equal(fallback.d, 'New untranslated summary');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
