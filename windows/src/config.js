@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { CATALOG, CATALOG_BY_ID, catalogPort, paletteFor } = require('./catalog');
-const { deepClone, readJsonFile, writeJsonAtomic, slugify } = require('./util');
+const { deepClone, readJsonFile, writeTextAtomic, writeJsonAtomic, slugify } = require('./util');
 
 function dataDir() {
   if (process.env.PADDOCK_DATA_DIR) return path.resolve(process.env.PADDOCK_DATA_DIR);
@@ -101,17 +101,40 @@ function normalizePlaytime(value, history) {
   return out;
 }
 
+const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 function normalizeEnv(value) {
   const out = {};
   if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
   for (const [key, val] of Object.entries(value)) {
     const name = String(key).trim();
-    if (!name || DANGEROUS_KEYS.has(name)) continue;
-    // Un nombre con «=» o NUL rompe el bloque de entorno de CreateProcess.
-    if (/[\u0000=]/.test(name)) continue;
+    if (!name || DANGEROUS_KEYS.has(name) || !ENV_NAME_RE.test(name)) continue;
     out[name] = val == null ? '' : String(val);
   }
   return out;
+}
+
+/**
+ * Valida variables de entorno con la misma regla estricta en toda la app.
+ * Devuelve { env, errors } sin lanzar para que cada handler decida el mensaje.
+ */
+function validateEnv(value) {
+  const env = {};
+  const errors = [];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { env, errors };
+  for (const [rawKey, rawVal] of Object.entries(value)) {
+    const key = String(rawKey).trim();
+    if (!key) {
+      if (String(rawVal == null ? '' : rawVal).trim() !== '') errors.push({ code: 'missing-name' });
+      continue;
+    }
+    if (DANGEROUS_KEYS.has(key) || !ENV_NAME_RE.test(key)) {
+      errors.push({ code: 'invalid-name', key: String(rawKey) });
+      continue;
+    }
+    env[key] = rawVal == null ? '' : String(rawVal);
+  }
+  return { env, errors };
 }
 
 const SAFE_PORT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -368,7 +391,7 @@ function saveConfig(cfg) {
       const raw = fs.readFileSync(file, 'utf8');
       try {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) fs.writeFileSync(`${file}.bak`, raw, 'utf8');
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) writeTextAtomic(`${file}.bak`, raw, { encoding: 'utf8' });
       } catch {
         /* la configuración actual está corrupta: no se copia */
       }
@@ -412,6 +435,7 @@ module.exports = {
   normalizeConfig,
   normalizePort,
   normalizeEnv,
+  validateEnv,
   normalizePlaytime,
   isValidPortId,
   isExeThere,

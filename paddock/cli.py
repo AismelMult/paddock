@@ -15,7 +15,7 @@ from .detect import detect
 from .health import checks
 from .install import (install, installed_info, list_installed, uninstall, verify)
 from .launch import (build_command, build_game_args, launch, launch_log_path,
-                     missing_requires, runner_options)
+                     missing_requires, runner_options, spawn)
 from .model import Hardware, Runner
 from .recommend import rank
 from .registry import load_registry
@@ -811,11 +811,27 @@ def cmd_setup(args, runners) -> int:
         print(f"cwd: {cwd}")
         print("argv: " + " ".join(argv))
         return 0
-    settings.mark_prepared(runner.id, info.version)
     print(f"Preparando {runner.name} {info.version}...")
-    launch(runner, info, argv_args, args.tool,
-           game_id=game.id if game else None, game_name=game.name if game else None,
-           extra_env=dict(game.env) if game else None)
+    process = spawn(
+        runner, info, argv_args, args.tool,
+        game_id=game.id if game else None, game_name=game.name if game else None,
+        extra_env=dict(game.env) if game else None, inherit_stdio=True)
+    try:
+        code = process.wait()
+    except KeyboardInterrupt:
+        warn("preparación interrumpida; no se marca como preparada")
+        raise
+    finally:
+        if process.poll() is not None:
+            try:
+                runtime.active_runs()
+            except Exception:
+                pass
+    if code != 0:
+        warn(f"{runner.id}: la preparación terminó con código {code}; "
+             "no se marca como preparada")
+        return int(code) if code > 0 else 1
+    settings.mark_prepared(runner.id, info.version)
     return 0
 
 
@@ -1017,6 +1033,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--check", action="store_true", help="solo listar actualizaciones")
     p.add_argument("--upstream", action="store_true",
                    help="comprobar también nuevas releases en GitHub y fijar su SHA-256")
+    _add_yes(p)
     p.set_defaults(func=cmd_update)
 
     p = sub.add_parser("verify", help="verificar archivos instalados")
@@ -1188,6 +1205,9 @@ def main(argv: list[str] | None = None) -> int:
         return int(args.func(args, runners) or 0)
     except PaddockError as exc:
         warn(str(exc))
+        return 1
+    except OSError as exc:
+        warn(f"error: {exc}")
         return 1
     except KeyboardInterrupt:
         return 130

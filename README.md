@@ -14,7 +14,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 
 ![Paddock — Inicio](docs/screenshots/home.png)
 
-**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.33.2-win-x64.zip`) · Linux (`paddock_hub-0.33.2-py3-none-any.whl`)
+**[Descargar la última versión](https://github.com/AismelMult/paddock/releases/latest)** · Windows x64 (`Paddock-0.34.0-win-x64.zip`) · Linux (`paddock_hub-0.34.0-py3-none-any.whl`)
 
 > **Aviso legal.** Paddock no distribuye juegos, no descarga juegos, no incluye
 > claves ni evita protecciones. Los ports (runners) son proyectos de terceros con
@@ -57,7 +57,7 @@ Paddock es una app de escritorio que detecta tu hardware y tu juego, te dice qu�
 - **Mi PC**: organizado en 4 pestañas: **Resumen** (hardware detectado y mejor port para tu PC), **Ranking** (los 22 ports ordenados por nota con sus 7 factores), **Simulador FPS** (FPS reales y Frame Generation en sub-pestañas) y **Cómo se calcula** (factores, pesos y notas). Detecta GPU, VRAM, driver, CPU, RAM, pantalla, disco del juego y sistema operativo.
 - **Progreso (PortWatch)**: resumen con indicadores y líder actual, navegación lateral por origen (Todos / PortWatch Lab / PortWatch VI / Sin datos), filtros de GPU, tarjetas compactas de los 22 ports con etapas superadas, tasa de fotogramas, fidelidad gráfica, memoria, probadores, fallos por hora y enlaces a PortWatch, y acceso directo al ranking de Mi PC. Los datos se cargan en vivo de PortWatch Lab y PortWatch VI al iniciar la app y al pulsar «Recargar» (sin actualizaciones constantes), con aviso de última actualización y respaldo sin conexión.
 - **Mods**: 3 pestañas: **Instalados** (selector de ports instalados, mods activos y detectados, y acciones), **Biblioteca comunitaria** (catálogo firmado Ed25519 con búsqueda, categorías y filtro de compatibilidad) y **Seguridad** (filtro, estado de la biblioteca y Windows Defender). Instalación local o comunitaria, activar/desactivar, dependencias, adopción de mods instalados fuera de Paddock y desinstalación transaccional.
-- **Mod nativo de ranuras de armas (Paddock Weapon Slots)**: en `native/paddock-weapon-slots` (Rust/GPL-3.0, derivado de TrueKeys) a?ade solo las teclas 1-6 de armas sin tocar el teclado/rat?n ni `bindings.ini` de VODKA/LARP; el F10 sigue guardando y aplicando todos los controles del port.
+- **Mod nativo de ranuras de armas (Paddock Weapon Slots)**: en `native/paddock-weapon-slots` (Rust/GPL-3.0, derivado de TrueKeys) añade solo las teclas 1-6 de armas sin tocar el teclado/ratón ni `bindings.ini` de VODKA/LARP; el F10 sigue guardando y aplicando todos los controles del port.
 - **Partidas**: página con 3 pestañas: **Por port** (filtros Con partidas / Instalados / Todos y acciones claras: Importar partida, Crear copia, Copias, Abrir carpeta y Borrar partidas), **Copias** (índice de ports con copias de seguridad) y **Orígenes** (fuentes detectadas). Importa desde otro port o carpeta, guarda copia automática antes de reemplazar, repara ubicaciones y hace borrado seguro.
 - **Historial**: 4 métricas (sesiones, tiempo total jugado, port favorito y última sesión), lista de sesiones con filtros por estado (Todas / Terminadas / Detenidas / En curso / Con error) y panel de registro en vivo por port con copiar, actualizar y abrir carpeta; las sesiones recientes de Inicio abren directamente su registro.
 - **Ajustes**: Juego, perfil de consola por defecto, tema claro/oscuro con cuatro acentos, comportamiento al lanzar, actualizaciones, **exportar/importar configuración**, informe de diagnóstico sanitizado, `runners.json`, restablecer y Acerca de. Atajos de teclado `Ctrl+1…9` y `Ctrl+F`.
@@ -75,7 +75,7 @@ También incluye un **núcleo para Linux** (GUI GTK4/libadwaita y CLI en Python,
 
 | | |
 |---|---|
-| Versión | 0.33.2 |
+| Versión | 0.34.0 |
 | Aplicación | **Windows x64**: launcher nativo en Electron + Node (`windows/`, sin Python; ver [docs/windows.md](docs/windows.md)) · **Linux**: GUI GTK4/libadwaita y CLI en Python ≥ 3.11 |
 | Ports | Windows: 22 ports para GTA VI · Linux: 3 runners (2 con soporte Linux declarado, 1 experimental) |
 | Descarga | [GitHub Releases](https://github.com/AismelMult/paddock/releases/latest): `.zip` para Windows x64 y `.whl` para Linux |
@@ -95,7 +95,7 @@ cuatro archivos y el changelog coinciden con `__version__`.
 ### Descargar (Releases)
 
 En [Releases](https://github.com/AismelMult/paddock/releases/latest) están los
-binarios listos para usar, con sus SHA-256 en `Paddock-0.33.2-SHA256SUMS.txt`:
+binarios listos para usar, con sus SHA-256 en `Paddock-0.34.0-SHA256SUMS.txt`:
 
 - **Windows x64:** `Paddock-<versión>-win-x64.zip` → descomprimir y ejecutar
   `Paddock-win\Paddock.exe` (o `Paddock.bat`). No requiere instalar nada.

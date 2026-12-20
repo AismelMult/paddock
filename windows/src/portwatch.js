@@ -19,7 +19,7 @@
 const http = require('http');
 const https = require('https');
 const path = require('path');
-const { readJsonFile, writeJsonAtomic } = require('./util');
+const { readJsonFile, writeJsonAtomic, readBodyLimited } = require('./util');
 
 const USER_AGENT = `Paddock-Launcher-Windows/${require('../package.json').version}`;
 const LAB_DATA_URL = 'https://portwatch-vi.xyz/data/community.json';
@@ -1080,10 +1080,8 @@ function requestText(targetUrl, { timeoutMs = 12000, redirects = 4 } = {}) {
         reject(new Error(`HTTP ${status} al consultar ${parsed.host}.`));
         return;
       }
-      const chunks = [];
-      res.on('data', (chunk) => chunks.push(chunk));
-      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-      res.on('error', reject);
+      readBodyLimited(res, 4 * 1024 * 1024, { label: 'La respuesta de PortWatch' })
+        .then((buf) => resolve(buf.toString('utf8')), reject);
     });
     req.setTimeout(timeoutMs, () => req.destroy(new Error('Tiempo de espera agotado al consultar PortWatch.')));
     req.on('error', reject);

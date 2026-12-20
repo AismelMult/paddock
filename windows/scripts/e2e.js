@@ -248,11 +248,13 @@ async function main() {
     console.log('1b) Los ports no instalados no se pueden usar y ofrecen instalarse o ubicarse');
     const uiChecks = JSON.parse(await evaluate(`JSON.stringify({
       missingOnHome: Boolean(document.querySelector('.port-card[data-port-id="leila"]')),
-      installedCardRootAction: (document.querySelector('.port-card[data-port-id="vodka"]') || { getAttribute: () => null }).getAttribute('data-action'),
+      installedCardIsArticle: (document.querySelector('.port-card[data-port-id="vodka"]') || { tagName: '' }).tagName === 'ARTICLE',
+      installedCardRootRole: (document.querySelector('.port-card[data-port-id="vodka"]') || { getAttribute: () => null }).getAttribute('role'),
+      nestedInteractive: Boolean(document.querySelector('.port-card[data-port-id="vodka"] [role="button"]')),
       homeInstalledCards: document.querySelectorAll('.port-card[data-port-id]').length,
     })`));
     assert(uiChecks.missingOnHome === false, 'Inicio solo muestra ports instalados (sin duplicar el catálogo)');
-    assert(uiChecks.installedCardRootAction === 'select-port', 'la tarjeta de VODKA (instalada) sí es seleccionable');
+    assert(uiChecks.installedCardIsArticle && uiChecks.installedCardRootRole === null && !uiChecks.nestedInteractive, 'la tarjeta de VODKA ya no es un botón con botones anidados');
     const setActiveLeila = await evaluate('api("ports:setActive", { id: "leila" }).then(() => "ok").catch(e => e.message)');
     assert(/no está instalado/.test(setActiveLeila), `el backend rechaza activar un port no instalado: ${setActiveLeila}`);
     const portsButtons = JSON.parse(await evaluate(`(() => {

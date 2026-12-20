@@ -14,6 +14,7 @@
 
 const http = require('http');
 const https = require('https');
+const { readBodyLimited } = require('./util');
 
 const MAX_CHUNK = 1100;
 const MAX_RUNS_PER_CHUNK = 18;
@@ -68,11 +69,8 @@ function httpTranslateRequest({ text, from = 'en', to = 'es', timeoutMs = 15000 
         reject(new Error('El traductor redirigió la petición de forma inesperada.'));
         return;
       }
-      const chunks = [];
-      res.on('data', (chunk) => chunks.push(chunk));
-      res.on('error', () => reject(new Error('Sin conexión con el servicio de traducción.')));
-      res.on('end', () => {
-        const body = Buffer.concat(chunks).toString('utf8');
+      readBodyLimited(res, 2 * 1024 * 1024, { label: 'La respuesta del traductor' }).then((buf) => {
+        const body = buf.toString('utf8');
         if (status === 429) {
           reject(new Error('El traductor ha limitado las peticiones por ahora; inténtalo de nuevo en unos minutos.'));
           return;
@@ -93,6 +91,9 @@ function httpTranslateRequest({ text, from = 'en', to = 'es', timeoutMs = 15000 
         } catch {
           reject(new Error('El traductor devolvió una respuesta que no se pudo leer.'));
         }
+      }, (err) => {
+        const msg = String((err && err.message) || '');
+        reject(/supera el tamaño máximo/i.test(msg) ? err : new Error('Sin conexión con el servicio de traducción.'));
       });
     });
     req.on('error', (err) => {

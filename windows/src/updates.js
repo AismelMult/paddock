@@ -352,6 +352,7 @@ async function checkAll({ targets = [], cache, fetchRelease, fetchTag }) {
       const id = target && target.port && target.port.id;
       if (!id) continue;
       const cached = activeCache.entries[id] || null;
+      const before = JSON.stringify(cached);
       const result = await checkPort({
         port: target.port,
         entry: target.entry || null,
@@ -359,7 +360,11 @@ async function checkAll({ targets = [], cache, fetchRelease, fetchTag }) {
         fetchRelease,
         fetchTag,
       });
-      activeCache.entries[id] = result;
+      // Si la entrada cambió mientras se consultaba (instalación, traducción o
+      // desinstalación), no se pisa con el resultado antiguo.
+      if (JSON.stringify(activeCache.entries[id] || null) === before) {
+        activeCache.entries[id] = result;
+      }
       results[idx] = result;
     }
   };

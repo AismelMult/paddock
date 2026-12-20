@@ -10,6 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { writeTextAtomic } = require('./util');
 
 function applyLaunchFiles({ port, entry, game, consoleId } = {}) {
   if (!port || !port.folder) return [];
@@ -40,7 +41,7 @@ function applyLaunchFiles({ port, entry, game, consoleId } = {}) {
       const next = `${content}\n`;
       const prev = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
       if (prev !== next && prev !== content) {
-        fs.writeFileSync(target, next, 'utf8');
+        writeTextAtomic(target, next, { encoding: 'utf8' });
         written.push(rel);
       }
     } catch {

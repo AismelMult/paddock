@@ -112,16 +112,18 @@ function readJsonFile(file, fallback = null) {
   }
 }
 
+let atomicUid = 0;
+
 /**
- * Escritura atómica: archivo temporal en la misma carpeta + rename.
- * `pretty` (por defecto true) indenta el JSON; la configuración principal usa
- * JSON compacto para ocupar menos y escribirse antes.
+ * Escritura atómica de texto o Buffer: archivo temporal en la misma carpeta +
+ * rename con reintentos breves ante bloqueos de antivirus/indexador en Windows.
  */
-function writeJsonAtomic(file, data, { pretty = true } = {}) {
+function writeTextAtomic(file, text, { encoding = 'utf8' } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  atomicUid += 1;
+  const tmp = `${file}.${process.pid}.${Date.now()}.${atomicUid}.tmp`;
   try {
-    fs.writeFileSync(tmp, `${JSON.stringify(data, null, pretty ? 2 : 0)}\n`, 'utf8');
+    fs.writeFileSync(tmp, text, encoding);
     let lastErr = null;
     for (let attempt = 0; attempt < 4; attempt += 1) {
       try {
@@ -141,6 +143,39 @@ function writeJsonAtomic(file, data, { pretty = true } = {}) {
     try { fs.rmSync(tmp, { force: true }); } catch { /* ignorar */ }
     throw err;
   }
+}
+
+/**
+ * Escritura atómica de JSON. `pretty` (por defecto true) indenta el JSON; la
+ * configuración principal usa JSON compacto para ocupar menos y escribirse antes.
+ */
+function writeJsonAtomic(file, data, { pretty = true } = {}) {
+  writeTextAtomic(file, `${JSON.stringify(data, null, pretty ? 2 : 0)}\n`, { encoding: 'utf8' });
+}
+
+/**
+ * Lee un cuerpo HTTP completo con tope de bytes (Content-Length y streaming).
+ * Evita que una respuesta enorme agote el heap del proceso principal.
+ */
+async function readBodyLimited(res, maxBytes, { label = 'La respuesta' } = {}) {
+  const limit = Math.max(1, Number(maxBytes) || 0);
+  const declared = Number(res && res.headers && res.headers['content-length']);
+  if (Number.isFinite(declared) && declared > limit) {
+    try { res.destroy(); } catch { /* ignorar */ }
+    throw new Error(`${label} supera el tamaño máximo permitido.`);
+  }
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of res) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > limit) {
+      try { res.destroy(); } catch { /* ignorar */ }
+      throw new Error(`${label} supera el tamaño máximo permitido.`);
+    }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
 }
 
 function formatDuration(totalSeconds) {
@@ -163,6 +198,8 @@ module.exports = {
   fileExists,
   dirExists,
   readJsonFile,
+  writeTextAtomic,
   writeJsonAtomic,
+  readBodyLimited,
   formatDuration,
 };

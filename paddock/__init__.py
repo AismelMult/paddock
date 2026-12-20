@@ -5,4 +5,4 @@ Paddock installs, verifies and launches open-source compatibility runners
 proprietary SDK binaries, and it never bypasses DRM.
 """
 
-__version__ = "0.33.2"
+__version__ = "0.34.0"

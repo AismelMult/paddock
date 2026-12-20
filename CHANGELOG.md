@@ -6,6 +6,57 @@ correcciones suben la revisión (`0.Y.Z`). Cada versión se etiqueta en git como
 `vX.Y.Z` y actualiza `paddock/__init__.py`, `pyproject.toml`,
 `packaging/PKGBUILD` y la tabla de estado de `README.md`.
 
+## [0.34.0] - 2026-12-20
+
+Actualización grande centrada en robustez, i18n seguro, núcleo Linux y
+accesibilidad.
+
+- **Guardado, red y errores en Windows**: `writeTextAtomic` compartida con
+  reintentos para mods, `settings.ini`, archivos de lanzamiento, `.bak` de
+  configuración, exportaciones e informe; límites de tamaño en respuestas HTTP
+  de GitHub, PortWatch y traductor; captura de rechazos de `shell.openExternal`
+  y registro global de `unhandledRejection`/`uncaughtException`.
+- **Seguridad de sesión y validación IPC**: permisos web denegados por defecto
+  salvo portapapeles; normalización de payloads IPC; validación única de
+  variables de entorno; comprobación del resultado de `shell.openPath`; lectura
+  de logs acotada; `app:reveal` restringido a rutas de Paddock/juego;
+  `dialog:pickFolder` saneado; `openOwnLauncher` valida contención y errores de
+  arranque.
+- **Concurrencia y estado**: caché de actualizaciones con instantáneas por
+  entrada y generación (no pisa instalaciones/traducciones/reset en curso);
+  `checkAll` tampoco pisa entradas modificadas durante la consulta;
+  `ports:uninstall` serializado con `withModsLock`; rollback de `cfg` si falla
+  el guardado; deduplicación y generación en `refreshHardware`.
+- **i18n seguro**: las plantillas ya no traducen valores capturados (nombres de
+  ports/mods/rutas/autores…); eliminadas plantillas genéricas que traducían
+  fragmentos desconocidos; datos marcados con `translate="no"`; nuevas claves y
+  plantillas para cadenas dinámicas y errores de backend; errores IPC traducidos
+  en `api()`; toasts de error sin corrupción del traductor del DOM; E2E de
+  idiomas con comprobación de `PaddockI18n.unmatched()`.
+- **Accesibilidad y UX**: modales con `aria-labelledby`, fondo `inert` y foco
+  conservado; `Ctrl+1…9` pide confirmación si el editor tiene cambios; `runSafe`
+  convierte fallos async en toasts; foco preservado al repintar vistas;
+  contraste WCAG AA en tokens de texto; tarjetas de port sin botones anidados;
+  `aria-label` en botones-icono, `aria-current`/`aria-pressed`; Markdown protege
+  URLs con `_`/`*`; validación de iconos/colores; estado de error en logs e
+  inicio; selección de texto en mensajes; splash accesible.
+- **Apariencia**: los diálogos nativos siguen el tema claro/oscuro elegido
+  (`nativeTheme`).
+- **Núcleo Linux**: corregido re-exec de GUI con `--catalog`; detección,
+  comprobaciones de integridad y backup pre-play fuera del hilo GTK; registros
+  de ejecución atómicos y cuarentena de ilegibles; backups atómicos con
+  retención y permisos privados; restore validado y con staging/rollback;
+  límites anti-bomba en tar/zip; `OSError` envuelto como `PaddockError` en CLI,
+  GUI y APIs; `prepared` solo se marca si el setup termina con código 0; informe
+  de diagnóstico sanea rutas del home y redacta credenciales de URL.
+- **CLI y documentación**: `paddock update --yes` acepta `--yes` tras el
+  subcomando; corregidos tres caracteres `?` en la documentación.
+- **CI**: comprobación de sintaxis JS, E2E de idiomas y E2E funcional en
+  GitHub Actions además de las suites Python y Node.
+- **Verificación**: 98 pruebas unitarias Node, E2E funcional completo y E2E de
+  idiomas en verde; suite Python ampliada (re-exec, saneado, atomicidad,
+  retención/restore seguro, límites de extracción y contrato de errores).
+
 ## [0.33.2] - 2026-12-19
 
 - **Rescate de `bindings.ini` cuando VODKA/LARP no puede guardar**: si el

@@ -126,8 +126,27 @@ function esc(value) {
 
 async function api(channel, payload) {
   const res = await API.invoke(channel, payload);
-  if (res && res.__error) throw new Error(res.__error);
+  if (res && res.__error) {
+    // Los errores del backend están en español: se traducen una sola vez en la
+    // frontera IPC para que la UI en inglés los muestre en inglés.
+    const message = window.PaddockI18n ? window.PaddockI18n.t(res.__error) : String(res.__error);
+    throw new Error(message);
+  }
   return res;
+}
+
+/** Ejecuta una acción async/sync de la interfaz y avisa con un toast si falla. */
+function runSafe(fn) {
+  try {
+    const result = fn();
+    if (result && typeof result.catch === 'function') {
+      result.catch((err) => toastError((err && err.message) || String(err)));
+    }
+    return result;
+  } catch (err) {
+    toastError((err && err.message) || String(err));
+    return null;
+  }
 }
 
 function fmtDuration(totalSeconds) {
@@ -211,11 +230,15 @@ function portById(id) {
 }
 
 function portIconHtml(port, size = '') {
-  const c1 = (port.colors && port.colors[0]) || '#ff2d87';
-  const c2 = (port.colors && port.colors[1]) || '#ff8a3d';
+  const colorRe = /^#[0-9a-f]{3,8}$/i;
+  const raw1 = (port.colors && port.colors[0]) || '#ff2d87';
+  const raw2 = (port.colors && port.colors[1]) || '#ff8a3d';
+  const c1 = colorRe.test(String(raw1)) ? raw1 : '#ff2d87';
+  const c2 = colorRe.test(String(raw2)) ? raw2 : '#ff8a3d';
   const mono = esc(port.monogram || (port.name || '?').slice(0, 1).toUpperCase());
-  if (port.icon) {
-    return `<div class="mono-badge has-img ${size}" style="--c1:${esc(c1)};--c2:${esc(c2)}"><img class="port-icon-img" src="../assets/ports/${esc(port.icon)}" alt="" draggable="false"><span class="mono-fallback">${mono}</span></div>`;
+  const iconName = String(port.icon || '');
+  if (/^[A-Za-z0-9][A-Za-z0-9._-]*\.(png|svg|webp)$/i.test(iconName) && !iconName.includes('..')) {
+    return `<div class="mono-badge has-img ${size}" style="--c1:${esc(c1)};--c2:${esc(c2)}"><img class="port-icon-img" src="../assets/ports/${esc(iconName)}" alt="" draggable="false"><span class="mono-fallback">${mono}</span></div>`;
   }
   return `<div class="mono-badge ${size}" style="--c1:${esc(c1)};--c2:${esc(c2)}">${mono}</div>`;
 }
@@ -372,12 +395,14 @@ function activeConsole() {
 /* --------------------------------------------------------------------------
    Toasts, confirmaciones y modales
    -------------------------------------------------------------------------- */
-function toast(message, type = 'info', ms = 3800) {
+function toast(message, type = 'info', ms = 3800, { raw = false } = {}) {
   const root = document.getElementById('toast-root');
   const el = document.createElement('div');
   el.className = `toast ${type}`;
   const ico = type === 'ok' ? 'check' : type === 'err' ? 'alert' : 'info';
-  el.innerHTML = `${icon(ico)}<div>${esc(message)}</div>`;
+  // Los mensajes dinámicos (errores del backend, rutas…) no deben pasar por el
+  // traductor automático del DOM, que podría traducir fragmentos sueltos.
+  el.innerHTML = `${icon(ico)}<div${raw ? ' translate="no" data-i18n-skip' : ''}>${esc(message)}</div>`;
   root.appendChild(el);
   setTimeout(() => {
     el.classList.add('out');
@@ -385,21 +410,87 @@ function toast(message, type = 'info', ms = 3800) {
   }, ms);
 }
 
+/** Toast de error para textos dinámicos: traduce si hay plantilla y no deja que el DOM lo altere. */
+function toastError(message, ms = 5200) {
+  const raw = String(message == null ? '' : message);
+  const translated = window.PaddockI18n ? window.PaddockI18n.t(raw) : raw;
+  toast(translated, 'err', ms, { raw: true });
+}
+
 let modalFocusReturn = null;
+
+/** Aísla el fondo (nav, vista, controles de ventana) mientras hay un modal abierto. */
+function setModalBackgroundInert(inert) {
+  const targets = [
+    document.getElementById('app'),
+    document.querySelector('.window-controls'),
+    document.getElementById('install-dock'),
+  ];
+  for (const el of targets) {
+    if (!el) continue;
+    if (inert) {
+      el.setAttribute('inert', '');
+      el.setAttribute('aria-hidden', 'true');
+    } else {
+      el.removeAttribute('inert');
+      el.removeAttribute('aria-hidden');
+    }
+  }
+}
+
+/** Selector estable para devolver el foco al mismo control tras repintar un modal. */
+function modalFocusKey(el) {
+  if (!el || el.nodeType !== 1) return '';
+  const escAttr = (value) => {
+    const s = String(value == null ? '' : value);
+    if (window.CSS && typeof window.CSS.escape === 'function') return window.CSS.escape(s);
+    return s.replace(/["\\]/g, '\\$&');
+  };
+  if (el.id) return `#${escAttr(el.id)}`;
+  const attrs = ['data-modal-action', 'data-ed-action', 'data-id', 'data-tab', 'data-filter', 'data-category', 'data-action', 'data-section', 'data-language', 'data-pw-source', 'data-save-id'];
+  const parts = [];
+  for (const name of attrs) {
+    if (el.hasAttribute(name)) parts.push(`[${name}="${escAttr(el.getAttribute(name))}"]`);
+  }
+  if (parts.length) return parts.join('');
+  if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
+    if (el.name) return `${el.tagName.toLowerCase()}[name="${escAttr(el.name)}"]`;
+  }
+  return '';
+}
+
 function openModal(html, meta = {}) {
   const root = document.getElementById('modal-root');
   const hadModal = Boolean(UI.modal);
+  const activeBefore = document.activeElement;
+  const focusKey = hadModal && activeBefore && root.contains(activeBefore) ? modalFocusKey(activeBefore) : '';
   if (!hadModal) {
-    const active = document.activeElement;
-    modalFocusReturn = active && active !== document.body ? active : null;
+    modalFocusReturn = activeBefore && activeBefore !== document.body ? activeBefore : null;
   }
   UI.modalSeq = (UI.modalSeq || 0) + 1;
   root.innerHTML = `<div class="modal-backdrop" data-modal-backdrop>${html}</div>`;
   UI.modal = { ...meta, token: UI.modalSeq };
+  setModalBackgroundInert(true);
   const box = root.querySelector('.modal');
   if (box) {
+    // Nombre accesible para lectores de pantalla a partir del primer encabezado.
+    if (!box.hasAttribute('aria-label') && !box.hasAttribute('aria-labelledby')) {
+      const heading = box.querySelector('h1, h2, h3, h4, [data-modal-title]');
+      if (heading) {
+        if (!heading.id) heading.id = `paddock-modal-title-${UI.modalSeq}`;
+        box.setAttribute('aria-labelledby', heading.id);
+      } else {
+        box.setAttribute('aria-label', 'Paddock');
+      }
+    }
     if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
-    if (!hadModal || !root.contains(document.activeElement)) {
+    let restored = null;
+    if (focusKey) {
+      try { restored = root.querySelector(focusKey); } catch { restored = null; }
+    }
+    if (restored) {
+      try { restored.focus({ preventScroll: true }); } catch { /* ignorar */ }
+    } else if (!hadModal || !root.contains(document.activeElement)) {
       const focusable = box.querySelector('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [autofocus]');
       try { (focusable || box).focus({ preventScroll: true }); } catch { /* ignorar */ }
     }
@@ -416,6 +507,7 @@ function closeModal() {
   UI.mods.detail = null;
   UI.saves.import = null;
   UI.saves.backups = null;
+  setModalBackgroundInert(false);
   if (wasOpen && modalFocusReturn && document.contains(modalFocusReturn)) {
     try { modalFocusReturn.focus({ preventScroll: true }); } catch { /* ignorar */ }
   }
@@ -543,7 +635,10 @@ function initWindowControls() {
    -------------------------------------------------------------------------- */
 function renderChrome() {
   document.querySelectorAll('.nav-item').forEach((el) => {
-    el.classList.toggle('active', el.dataset.nav === UI.view);
+    const isActive = el.dataset.nav === UI.view;
+    el.classList.toggle('active', isActive);
+    if (isActive) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
   });
   updateGlobalInstallDock();
   const count = document.getElementById('nav-ports-count');
@@ -558,14 +653,14 @@ function renderChrome() {
     if (active) {
       side.innerHTML = `
         <div class="side-card-row"><span class="dot live"></span>En ejecución</div>
-        <div class="side-card-title">${esc(active.portName)}</div>
+        <div class="side-card-title" translate="no">${esc(active.portName)}</div>
         <div class="side-card-sub">${esc(game.name)} · <span data-since="${esc(active.startedAt)}">00:00:00</span></div>`;
     } else {
       const activePort = portById(S.activePortId);
       const consoleName = activeConsole().name;
       side.innerHTML = `
         <div class="side-card-row"><span class="dot ${game.exists ? 'ok' : 'warn'}"></span>${game.exists ? 'Juego detectado' : 'Juego sin configurar'}</div>
-        <div class="side-card-title">${esc(game.name)}</div>
+        <div class="side-card-title" translate="no">${esc(game.name)}</div>
         <div class="side-card-sub">${activePort && activePort.installed ? `${esc(activePort.name)} · Perfil ${esc(consoleName)}` : 'Sin port instalado · instala o ubica uno'}</div>`;
     }
   }
@@ -658,6 +753,22 @@ function restoreActiveField(view, snap) {
   }
 }
 
+/** Captura el botón/pestaña enfocado dentro de la vista para conservarlo al repintar. */
+function captureActiveControl(view) {
+  const active = document.activeElement;
+  if (!view || !active || !view.contains(active)) return '';
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return '';
+  return modalFocusKey(active);
+}
+
+function restoreActiveControl(view, key) {
+  if (!view || !key) return;
+  let el = null;
+  try { el = view.querySelector(key); } catch { el = null; }
+  if (!el) return;
+  try { el.focus({ preventScroll: true }); } catch { /* ignorar */ }
+}
+
 /** ¿El usuario está escribiendo en un campo de la vista (no en un modal)? */
 function isEditingInView() {
   const active = document.activeElement;
@@ -677,6 +788,7 @@ function render() {
   const scrollTop = UI.keepScroll && main ? main.scrollTop : 0;
   const view = document.getElementById('view');
   const activeSnap = captureActiveField(view);
+  const controlSnap = captureActiveControl(view);
   const gameDraft = UI.skipGameDraft ? [] : captureGameFields(view);
   UI.skipGameDraft = false;
   let html = '';
@@ -695,7 +807,8 @@ function render() {
   restoreGameFields(gameDraft);
   if (main) main.scrollTop = scrollTop;
   UI.keepScroll = false;
-  restoreActiveField(view, activeSnap);
+  if (activeSnap) restoreActiveField(view, activeSnap);
+  else restoreActiveControl(view, controlSnap);
   afterRender();
 }
 
@@ -764,10 +877,10 @@ function renderHero() {
       <div class="hero-art"></div>
       <div class="hero-content">
         <div class="hero-eyebrow">${icon('sparkles')} Tu launcher de ports para GTA VI</div>
-        <h1 class="hero-title">${esc(g.name)}</h1>
+        <h1 class="hero-title" translate="no">${esc(g.name)}</h1>
         <div class="hero-meta">
           <span class="meta-chip ${g.exists ? 'ok' : 'bad'}">${icon(g.exists ? 'check' : 'alert')} ${g.exists ? esc(g.exeName) : 'Ejecutable del juego sin configurar'}</span>
-          ${g.folder ? `<span class="meta-chip path" title="${esc(g.folder)}">${icon('folder')} ${esc(g.folder)}</span>` : ''}
+          ${g.folder ? `<span class="meta-chip path" title="${esc(g.folder)}" translate="no">${icon('folder')} ${esc(g.folder)}</span>` : ''}
         </div>
         <div class="hero-controls">
           <div class="segmented" role="group" aria-label="Perfil de consola">${seg}</div>
@@ -782,7 +895,7 @@ function renderHero() {
         <div class="hero-port-row">
           ${portIconHtml(activePort)}
           <div style="min-width:0">
-            <div class="hero-port-name">${esc(activePort.name)}</div>
+            <div class="hero-port-name" translate="no">${esc(activePort.name)}</div>
             <div class="hero-port-sub">${esc(activePort.tagline || 'Port personalizado')}</div>
           </div>
         </div>
@@ -825,11 +938,14 @@ function renderPortCard(p) {
   const statusText = installed ? 'Instalado' : 'No instalado';
   const statusCls = installed ? 'ok' : 'warn';
   const upd = updateOf(p);
-  const rootAttrs = installed
-    ? `role="button" tabindex="0" data-action="select-port" data-id="${esc(p.id)}" data-port-id="${esc(p.id)}" title="Usar ${esc(p.name)} al pulsar Jugar"`
-    : `data-port-id="${esc(p.id)}" title="${esc(p.name)} no está instalado"`;
+  const rootAttrs = `data-port-id="${esc(p.id)}" data-id="${esc(p.id)}"` + (installed
+    ? ` title="Usar ${esc(p.name)} al pulsar Jugar"`
+    : ` title="${esc(p.name)} no está instalado"`);
+  const selectBtn = installed && !active
+    ? `<button class="btn sm" data-action="select-port" data-id="${esc(p.id)}" title="Usar ${esc(p.name)} al pulsar Jugar">Usar</button>`
+    : '';
   const notesBtn = installed && upd && upd.latestVersion
-    ? `<button class="icon-btn" title="Ver novedades de v${esc(upd.latestVersion)}" data-action="show-update" data-id="${esc(p.id)}">${icon('file')}</button>`
+    ? `<button class="icon-btn" title="Ver novedades de v${esc(upd.latestVersion)}" aria-label="Ver novedades de v${esc(upd.latestVersion)}" data-action="show-update" data-id="${esc(p.id)}">${icon('file')}</button>`
     : '';
   const updateAction = installed && hasUpdate(p)
     ? (canUpdatePort(p)
@@ -837,11 +953,11 @@ function renderPortCard(p) {
       : `<button class="btn sm update-btn" data-action="show-update" data-id="${esc(p.id)}">${icon('file')} Novedades</button>`)
     : '';
   return `
-    <div class="port-card ${active ? 'active' : ''} ${hasUpdate(p) ? 'has-update' : ''} ${installed ? '' : 'missing'}" ${rootAttrs}>
+    <article class="port-card ${active ? 'active' : ''} ${hasUpdate(p) ? 'has-update' : ''} ${installed ? '' : 'missing'}" ${rootAttrs}>
       <div class="port-card-top">
         ${portIconHtml(p)}
         <div class="port-card-titles">
-          <div class="port-name">${esc(p.name)}</div>
+          <div class="port-name" translate="no">${esc(p.name)}</div>
           <div class="port-tagline">${esc(p.tagline || 'Port personalizado')}</div>
         </div>
         <div class="port-card-flags">
@@ -855,13 +971,14 @@ function renderPortCard(p) {
         <span class="status ${statusCls}"><span class="dot"></span>${esc(statusText)}</span>
         ${playtimeBadge(p)}
         <span class="port-card-actions">
+          ${selectBtn}
           ${updateAction}
           ${notesBtn}
           ${installed ? '' : missingPortAction(p, { small: true, installing })}
           <button class="btn sm" data-action="edit-port" data-id="${esc(p.id)}" title="Configuración de ${esc(p.name)}">${icon('edit')} Configuración</button>
         </span>
       </div>
-    </div>`;
+    </article>`;
 }
 
 function renderBestBanner() {
@@ -892,7 +1009,7 @@ function renderBestBanner() {
         <div class="best-main">
           ${portIconHtml(port, 'lg')}
           <div class="best-titles">
-            <div class="best-name">${esc(port.name)} <span class="best-grade">${esc(best.grade)}</span></div>
+            <div class="best-name"><span translate="no">${esc(port.name)}</span> <span class="best-grade">${esc(best.grade)}</span></div>
             <div class="best-sub">${esc(best.reasons[0] || '')}${best.reasons[1] ? ` · ${esc(best.reasons[1])}` : ''}</div>
           </div>
           <div class="best-score ${scoreTone(best.score)}" title="${esc(scoreNote)}"><strong>${best.score}</strong><small>/100</small></div>
@@ -954,7 +1071,7 @@ function renderUpdatesNotice() {
           const u = updateOf(p);
           const busy = installBusy(p.id);
           return `<div class="updates-banner-row">
-            <span class="upd-name">${esc(p.name)}</span>
+            <span class="upd-name" translate="no">${esc(p.name)}</span>
             <span class="upd-ver">${esc(verLabel(u.currentVersion))} → ${esc(verLabel(u.latestVersion))}</span>
             ${u.canAutoUpdate
     ? `<button class="btn primary sm" data-action="update-port" data-id="${esc(p.id)}" ${busy ? 'disabled' : ''}>${icon('download')} ${busy ? 'Actualizando…' : 'Actualizar'}</button>`
@@ -986,7 +1103,7 @@ function renderPlaytimeList() {
     const live = Boolean(S.activeRun && S.activeRun.portId === p.id);
     const hide = !showAll && !isPlayed(p);
     return `<div class="playtime-row ${pt.seconds > 0 || live ? '' : 'zero'}" ${hide ? 'hidden' : ''}>
-      <span class="playtime-name">${esc(p.name)}</span>
+      <span class="playtime-name" translate="no">${esc(p.name)}</span>
       <span class="playtime-sessions">${pt.sessions ? `${pt.sessions} ${pt.sessions === 1 ? 'sesión' : 'sesiones'}` : 'sin partidas'}</span>
       <span class="playtime-val">${esc(fmtPlaytime(pt.seconds))}${playtimeLiveHtml(p.id)}</span>
     </div>`;
@@ -1244,7 +1361,7 @@ function renderPortRow(p) {
       ${portIconHtml(p, 'lg')}
       <div class="port-row-main">
         <div class="port-row-head">
-          <span class="port-row-name">${esc(p.name)}</span>
+          <span class="port-row-name" translate="no">${esc(p.name)}</span>
           ${p.isActive ? `<span class="badge active">${icon('check')} Activo</span>` : ''}
           <span class="badge">${esc(sourceLabel)}</span>
           ${installed ? '' : '<span class="badge warn">No instalado</span>'}
@@ -1256,8 +1373,8 @@ function renderPortRow(p) {
         <div class="port-row-tagline">${esc(p.tagline || 'Port personalizado')}</div>
         <p class="port-row-desc">${esc(p.description || 'Sin descripción.')}</p>
         <div class="port-row-path">
-          <span><span class="k">Carpeta</span> ${esc(p.folder || 'sin indicar')}</span>
-          <span><span class="k">Ejecutable</span> ${esc(p.exe || 'sin indicar')}</span>
+          <span><span class="k">Carpeta</span> ${p.folder ? `<span translate="no">${esc(p.folder)}</span>` : esc(t('sin indicar'))}</span>
+          <span><span class="k">Ejecutable</span> ${p.exe ? `<span translate="no">${esc(p.exe)}</span>` : esc(t('sin indicar'))}</span>
         </div>
         ${playtimeLine}
         ${updateInfo}
@@ -1268,13 +1385,13 @@ function renderPortRow(p) {
         <span class="status ${installed ? 'ok' : 'warn'}"><span class="dot"></span>${installed ? 'Instalado' : 'No instalado'}</span>
         <div class="port-row-actions">${actions}</div>
         <div class="port-row-actions">
-          ${installed ? `<button class="icon-btn" title="Abrir la carpeta del port" data-action="open-folder" data-id="${esc(p.id)}">${icon('folder')}</button>` : ''}
+          ${installed ? `<button class="icon-btn" title="Abrir la carpeta del port" aria-label="Abrir la carpeta del port" data-action="open-folder" data-id="${esc(p.id)}">${icon('folder')}</button>` : ''}
           ${p.guiPath ? `<button class="btn ghost sm" title="Abrir el lanzador propio de ${esc(p.name)}" data-action="open-gui" data-id="${esc(p.id)}">${icon('external')} Su lanzador</button>` : ''}
-          ${p.repo ? `<button class="icon-btn" title="Abrir la web del proyecto" data-action="open-repo" data-url="${esc(p.repo)}">${icon('external')}</button>` : ''}
+          ${p.repo ? `<button class="icon-btn" title="Abrir la web del proyecto" aria-label="Abrir la web del proyecto" data-action="open-repo" data-url="${esc(p.repo)}">${icon('external')}</button>` : ''}
           ${p.source === 'builtin'
-    ? `<button class="icon-btn" title="Restablecer ${esc(p.name)} a los valores del catálogo" data-action="restore-port" data-id="${esc(p.id)}">${icon('refresh')}</button>
-             <button class="icon-btn danger" title="Ocultar de mis ports (puedes volver a añadirlo desde Catálogo)" data-action="delete-port" data-id="${esc(p.id)}">${icon('eyeOff')}</button>`
-    : `<button class="icon-btn danger" title="Eliminar este port de la lista" data-action="delete-port" data-id="${esc(p.id)}">${icon('trash')}</button>`}
+    ? `<button class="icon-btn" title="Restablecer ${esc(p.name)} a los valores del catálogo" aria-label="Restablecer ${esc(p.name)} a los valores del catálogo" data-action="restore-port" data-id="${esc(p.id)}">${icon('refresh')}</button>
+             <button class="icon-btn danger" title="Ocultar de mis ports (puedes volver a añadirlo desde Catálogo)" aria-label="Ocultar de mis ports (puedes volver a añadirlo desde Catálogo)" data-action="delete-port" data-id="${esc(p.id)}">${icon('eyeOff')}</button>`
+    : `<button class="icon-btn danger" title="Eliminar este port de la lista" aria-label="Eliminar este port de la lista" data-action="delete-port" data-id="${esc(p.id)}">${icon('trash')}</button>`}
         </div>
       </div>
     </div>`;
@@ -1318,12 +1435,12 @@ function renderPortRowCompact(p) {
       ${portIconHtml(p, 'sm')}
       <div class="port-row-main">
         <div class="port-row-head">
-          <span class="port-row-name">${esc(p.name)}</span>
+          <span class="port-row-name" translate="no">${esc(p.name)}</span>
           ${rank ? `<span class="badge info" title="Puesto ${rank.rank} para tu PC · nota ${rank.score}/100">${icon('trophy')} Nº ${rank.rank} · ${rank.score}/100</span>` : ''}
           <span class="badge">${esc(sourceLabel)}</span>
           ${installed ? '' : '<span class="badge warn">No instalado</span>'}
         </div>
-        <div class="port-row-tagline">${esc(p.tagline || 'Port personalizado')}${p.folder ? ` · <span class="mono">${esc(p.folder)}</span>` : ''}</div>
+        <div class="port-row-tagline">${esc(p.tagline || 'Port personalizado')}${p.folder ? ` · <span class="mono" translate="no">${esc(p.folder)}</span>` : ''}</div>
         ${showProgress ? `<div class="row-install">${renderInstallBox(p.id)}</div>` : ''}
       </div>
       <div class="port-row-side">
@@ -1331,8 +1448,8 @@ function renderPortRowCompact(p) {
           ${missingPortAction(p, { small: true, installing })}
           <button class="btn sm" data-action="edit-port" data-id="${esc(p.id)}">${icon('edit')} Configurar</button>
           ${p.source === 'builtin'
-    ? `<button class="icon-btn" title="Ocultar de mis ports (puedes volver a añadirlo desde Catálogo)" data-action="delete-port" data-id="${esc(p.id)}">${icon('eyeOff')}</button>`
-    : `<button class="icon-btn danger" title="Eliminar este port de la lista" data-action="delete-port" data-id="${esc(p.id)}">${icon('trash')}</button>`}
+    ? `<button class="icon-btn" title="Ocultar de mis ports (puedes volver a añadirlo desde Catálogo)" aria-label="Ocultar de mis ports (puedes volver a añadirlo desde Catálogo)" data-action="delete-port" data-id="${esc(p.id)}">${icon('eyeOff')}</button>`
+    : `<button class="icon-btn danger" title="Eliminar este port de la lista" aria-label="Eliminar este port de la lista" data-action="delete-port" data-id="${esc(p.id)}">${icon('trash')}</button>`}
         </div>
       </div>
     </div>`;
@@ -1528,7 +1645,7 @@ function renderCatalogRow(entry) {
       ${portIconHtml(entry)}
       <div class="cat-row-main">
         <div class="cat-row-title">
-          <span class="catalog-name">${esc(entry.name)}</span>
+          <span class="catalog-name" translate="no">${esc(entry.name)}</span>
           <span class="catalog-tagline">${esc(entry.tagline || '')}</span>
         </div>
         <div class="catalog-badges">${badges.join('')}${kind}</div>
@@ -1612,7 +1729,7 @@ function openCatalogDetail(catalogId) {
     <div class="modal cat-detail-modal" role="dialog" aria-modal="true">
       <div class="modal-head">
         ${portIconHtml(entry, 'lg')}
-        <div><h3>${esc(entry.name)}</h3><p>${esc(entry.tagline || '')}</p></div>
+        <div><h3 translate="no">${esc(entry.name)}</h3><p>${esc(entry.tagline || '')}</p></div>
       </div>
       <div class="modal-body cat-detail-body">
         <div class="catalog-badges">${badges.join('')}</div>
@@ -1666,7 +1783,7 @@ function renderCatalog() {
         <input class="input" id="catalog-search" type="search" placeholder="Buscar port por nombre, repo o descripción…" value="${esc(st.query || '')}" autocomplete="off" aria-label="Buscar en el catálogo">
       </div>
       <div class="cat-filters">
-        ${filters.map((f) => `<button class="pw-pill ${st.filter === f.id ? 'active' : ''}" data-action="catalog-filter" data-filter="${f.id}">${esc(f.label)}<span class="pw-pill-count">${f.count}</span></button>`).join('')}
+        ${filters.map((f) => `<button class="pw-pill ${st.filter === f.id ? 'active' : ''}" data-action="catalog-filter" data-filter="${f.id}" aria-pressed="${st.filter === f.id ? 'true' : 'false'}">${esc(f.label)}<span class="pw-pill-count">${f.count}</span></button>`).join('')}
       </div>
       <span class="cat-count" id="catalog-count">${list.length} de ${all.length} ports</span>
     </div>
@@ -1870,7 +1987,7 @@ function renderPortwatchCard(entry) {
           <div class="pwx-who">
             ${portIconHtml(c)}
             <div class="pwx-who-text">
-              <h3 class="pwx-name">${esc(entry.name)}</h3>
+              <h3 class="pwx-name" translate="no">${esc(entry.name)}</h3>
               <div class="pwx-repo">${esc(repoText || 'PortWatch')}</div>
             </div>
           </div>
@@ -1978,7 +2095,7 @@ function renderPortwatch() {
   const toolbar = `<div class="pwx-toolbar card">
     <div class="pwx-gpu">
       <span class="pwx-filter-label">GPU</span>
-      ${vendors.map((v) => `<button type="button" class="pw-pill ${st.vendor === v ? 'active' : ''}" data-action="pw-filter" data-group="vendor" data-value="${v}">${v === 'all' ? 'Todas' : esc(PW_VENDOR_LABEL[v])}<span class="pw-pill-count">${countByVendor(v)}</span></button>`).join('')}
+      ${vendors.map((v) => `<button type="button" class="pw-pill ${st.vendor === v ? 'active' : ''}" data-action="pw-filter" data-group="vendor" data-value="${v}" aria-pressed="${st.vendor === v ? 'true' : 'false'}">${v === 'all' ? 'Todas' : esc(PW_VENDOR_LABEL[v])}<span class="pw-pill-count">${countByVendor(v)}</span></button>`).join('')}
     </div>
     <div class="pwx-toolbar-right">
       <span class="pwx-result-count">${visible.length} de ${entries.length} ports</span>
@@ -1998,7 +2115,7 @@ function renderPortwatch() {
   const about = `
     <div class="callout pwx-about">
       ${icon('info')}
-      <div><strong>Datos de PortWatch.</strong> ${esc(pw.rules || '')} <strong>PortWatch Lab</strong> puntúa el avance por etapas (0-30 para llegar a «Jugable») y el resto valora tasa de fotogramas, fidelidad gráfica y uso de memoria. <strong>PortWatch VI</strong> aporta la referencia de los ports que Lab aún no puntúa o están retirados. ${esc(aboutSource)}
+      <div><strong>Datos de PortWatch.</strong> ${esc(pw.rules || '')} <strong>PortWatch Lab</strong> puntúa el avance por etapas (0-30 para llegar a «Jugable») y el resto valora tasa de fotogramas, fidelidad gráfica y uso de memoria. <strong>PortWatch VI</strong> <span>aporta la referencia de los ports que Lab aún no puntúa o están retirados.</span> <span>${esc(aboutSource)}</span>
         <button class="link-btn" data-action="open-repo" data-url="${esc((pw.links && pw.links.lab) || 'https://portwatch-vi.xyz/')}">portwatch-vi.xyz</button> y
         <button class="link-btn" data-action="open-repo" data-url="${esc((pw.links && pw.links.vi) || 'https://portwatchvi.org/builds')}">portwatchvi.org</button>.
       </div>
@@ -2120,20 +2237,23 @@ async function startInstall(catalogId, { update = false, allowUnscanned = false 
    -------------------------------------------------------------------------- */
 function inlineMarkdown(raw) {
   let out = esc(String(raw == null ? '' : raw));
-  const codes = [];
-  out = out.replace(/`([^`]+)`/g, (_, code) => {
-    codes.push(code);
-    return `\u0000${codes.length - 1}\u0000`;
-  });
+  const tokens = [];
+  const stash = (html) => {
+    tokens.push(html);
+    return `\u0000${tokens.length - 1}\u0000`;
+  };
+  out = out.replace(/`([^`]+)`/g, (_, code) => stash(`<code>${code}</code>`));
+  // Los enlaces se apartan antes de aplicar énfasis: así los _ o * de una URL
+  // no se convierten en <em>/<strong> dentro del atributo data-url.
   out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => (
-    `<button type="button" class="notes-link" data-action="open-repo" data-url="${url}">${label}</button>`
+    stash(`<button type="button" class="notes-link" data-action="open-repo" data-url="${url}">${label}</button>`)
   ));
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
   out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
   out = out.replace(/(^|[^\w_])_([^_\n]+)_(?![\w_])/g, '$1<em>$2</em>');
   out = out.replace(/~~([^~]+)~~/g, '<s>$1</s>');
-  out = out.replace(/\u0000(\d+)\u0000/g, (_, idx) => `<code>${codes[Number(idx)]}</code>`);
+  out = out.replace(/\u0000(\d+)\u0000/g, (_, idx) => tokens[Number(idx)]);
   return out;
 }
 
@@ -2210,7 +2330,7 @@ function renderReleaseNotes(markdown) {
     out.push(`<p>${para.map(inlineMarkdown).join('<br>')}</p>`);
   }
   closeLists();
-  return `<div class="release-notes">${out.join('')}</div>`;
+  return `<div class="release-notes" translate="no">${out.join('')}</div>`;
 }
 
 function renderUpdateNotesArea() {
@@ -2288,7 +2408,7 @@ function openUpdateModal(info) {
           <h3>Novedades de ${esc(info.portName)}</h3>
           <p>${esc(info.latestName || (hasLatest ? `Versión ${verLabel(info.latestVersion)}` : 'Última versión'))}${published ? ` · publicada el ${esc(published)}` : ''}${sourceTag ? ` · ${esc(sourceTag)}` : ''}</p>
         </div>
-        <button type="button" class="icon-btn" data-modal-action="close" title="Cerrar (Esc)">${icon('x')}</button>
+        <button type="button" class="icon-btn" data-modal-action="close" title="Cerrar (Esc)" aria-label="Cerrar (Esc)">${icon('x')}</button>
       </div>
       <div class="modal-body update-body">
         <div class="update-versions">
@@ -2478,7 +2598,7 @@ function renderPcBestCard(adv) {
         ${portIconHtml(port, 'lg')}
         <div class="grow">
           <div class="best-card-kicker">${icon('trophy')} Nº 1 · ${esc(best.grade)}</div>
-          <div class="best-card-name">${esc(port.name)}</div>
+          <div class="best-card-name" translate="no">${esc(port.name)}</div>
           <div class="best-card-tag">${esc(port.tagline || 'Port personalizado')}</div>
         </div>
         <div class="score-dial ${scoreTone(best.score)}" title="Nota conjunta para tu equipo"><strong>${best.score}</strong><span>/100</span></div>
@@ -2568,7 +2688,7 @@ function renderFpsResults() {
         <div class="fps-port">
           ${portIconHtml(port, 'sm')}
           <div class="fps-port-text">
-            <div class="fps-name">${esc(port.name)} ${!port.installed ? '<span class="fps-uninstalled">no instalado</span>' : ''}</div>
+            <div class="fps-name"><span translate="no">${esc(port.name)}</span> ${!port.installed ? '<span class="fps-uninstalled">no instalado</span>' : ''}</div>
             <div class="fps-tags">${tags.map((t) => `<span>${esc(t.trim())}</span>`).join('')}</div>
           </div>
         </div>
@@ -2734,7 +2854,7 @@ function renderFgResults() {
         <div class="fps-port">
           ${portIconHtml(port, 'sm')}
           <div class="fps-port-text">
-            <div class="fps-name">${esc(port.name)} ${!port.installed ? '<span class="fps-uninstalled">no instalado</span>' : ''}</div>
+            <div class="fps-name"><span translate="no">${esc(port.name)}</span> ${!port.installed ? '<span class="fps-uninstalled">no instalado</span>' : ''}</div>
             <div class="fps-tags">${tags.join('')}</div>
           </div>
         </div>
@@ -3207,7 +3327,7 @@ function renderSaves() {
           ${savePortIcon(p, 'lg')}
           <div class="save-main">
             <div class="save-head">
-              <span class="save-name">${esc(p.name)}</span>
+              <span class="save-name" translate="no">${esc(p.name)}</span>
               ${p.installed ? '' : '<span class="badge warn">No instalado</span>'}
               ${p.isOverride ? '<span class="badge info">Carpeta personalizada</span>' : ''}
               ${p.backupsCount ? `<span class="badge">${p.backupsCount} copia${p.backupsCount === 1 ? '' : 's'}</span>` : ''}
@@ -3260,8 +3380,8 @@ function renderSaves() {
             <div class="save-source-item">
               ${saveSourceBadge(src.kind)}
               <div class="grow">
-                <div class="save-source-label">${esc(src.label)}</div>
-                <div class="save-source-meta">${esc(src.detail || '')}${src.detail ? ' · ' : ''}${src.slots} ranura${src.slots === 1 ? '' : 's'} · ${src.files} archivos · ${fmtBytes(src.bytes)}${src.newest ? ` · ${esc(fmtDate(src.newest))}` : ''}</div>
+                <div class="save-source-label" translate="no">${esc(src.label)}</div>
+                <div class="save-source-meta">${src.detail ? `<span>${esc(src.detail)}</span> · ` : ''}${src.slots} ranura${src.slots === 1 ? '' : 's'} · ${src.files} archivos · ${fmtBytes(src.bytes)}${src.newest ? ` · ${esc(fmtDate(src.newest))}` : ''}</div>
               </div>
             </div>`).join('')}
         </div>
@@ -3351,8 +3471,8 @@ function renderImportModal() {
     <button type="button" class="import-source ${id === st.selectedId ? 'active' : ''}" data-modal-action="import-select" data-id="${esc(id)}">
       <span class="import-radio">${id === st.selectedId ? '<span class="dot-active"></span>' : ''}</span>
       <span class="grow import-source-body">
-        <span class="import-source-top">${saveSourceBadge(src.kind || 'external')}<strong>${esc(src.label)}</strong></span>
-        <span class="import-source-detail">${esc(src.detail || '')}${src.detail ? ' · ' : ''}${src.slots} ranura${src.slots === 1 ? '' : 's'} · ${src.files} archivos · ${fmtBytes(src.bytes)}${src.newest ? ` · ${esc(fmtDate(src.newest))}` : ''}</span>
+        <span class="import-source-top">${saveSourceBadge(src.kind || 'external')}<strong${id === 'custom' ? '' : ' translate="no"'}>${esc(src.label)}</strong></span>
+        <span class="import-source-detail">${src.detail ? `<span>${esc(src.detail)}</span> · ` : ''}${src.slots} ranura${src.slots === 1 ? '' : 's'} · ${src.files} archivos · ${fmtBytes(src.bytes)}${src.newest ? ` · ${esc(fmtDate(src.newest))}` : ''}</span>
         <code class="import-source-path">${esc(src.savesDir || src.path || '')}</code>
       </span>
     </button>`;
@@ -3379,11 +3499,11 @@ function renderImportModal() {
       <div class="modal-head">
         ${savePortIcon(target, 'sm')}
         <div class="grow"><h3>Importar partida en ${esc(target.name)}</h3><p>Elige qué partida quieres meter en este port</p></div>
-        <button type="button" class="icon-btn" data-modal-action="close" title="Cerrar (Esc)">${icon('x')}</button>
+        <button type="button" class="icon-btn" data-modal-action="close" title="Cerrar (Esc)" aria-label="Cerrar (Esc)">${icon('x')}</button>
       </div>
       <div class="modal-body">${body}</div>
       <div class="modal-foot">
-        <span class="import-selected">${selected ? `${icon('check')} ${esc(selected.label)}` : 'Selecciona un origen'}</span>
+        <span class="import-selected">${selected ? `${icon('check')} <span${selected.id === 'custom' ? '' : ' translate="no"'}>${esc(selected.label)}</span>` : 'Selecciona un origen'}</span>
         <button type="button" class="btn ghost" data-modal-action="close">Cancelar</button>
         <button type="button" class="btn primary" data-modal-action="import-confirm" ${selected && !st.busy ? '' : 'disabled'}>${icon('download')} ${st.busy ? 'Importando…' : 'Importar partida'}</button>
       </div>
@@ -3423,14 +3543,14 @@ function renderBackupsModal() {
         <div class="backup-meta">${b.createdAt ? esc(fmtDate(b.createdAt)) : ''} · ${b.slots} ranura${b.slots === 1 ? '' : 's'} · ${b.files} archivos · ${fmtBytes(b.bytes)}</div>
       </div>
       <button type="button" class="btn sm" data-modal-action="backup-restore" data-id="${esc(b.id)}" ${locked ? 'disabled' : ''} title="${locked ? 'Cierra el juego antes de restaurar partidas' : ''}">${icon('refresh')} Restaurar</button>
-      <button type="button" class="icon-btn danger" data-modal-action="backup-delete" data-id="${esc(b.id)}" title="Eliminar esta copia">${icon('trash')}</button>
+      <button type="button" class="icon-btn danger" data-modal-action="backup-delete" data-id="${esc(b.id)}" title="Eliminar esta copia" aria-label="Eliminar esta copia">${icon('trash')}</button>
     </div>`).join('');
   openModal(`
     <div class="modal wide" role="dialog" aria-modal="true">
       <div class="modal-head">
         ${savePortIcon(target, 'sm')}
         <div class="grow"><h3>Copias de seguridad de ${esc(target.name)}</h3><p>Se guardan en %APPDATA%\\paddock\\save-backups\\${esc(target.portId)}</p></div>
-        <button type="button" class="icon-btn" data-modal-action="close" title="Cerrar (Esc)">${icon('x')}</button>
+        <button type="button" class="icon-btn" data-modal-action="close" title="Cerrar (Esc)" aria-label="Cerrar (Esc)">${icon('x')}</button>
       </div>
       <div class="modal-body">
         <div class="ed-note">${icon('info')}<div>Al restaurar una copia, Paddock guarda antes una copia automática de las partidas actuales del port, por si quieres volver atrás. Se conservan hasta 10 copias por port.${locked ? ' <strong>Cierra el juego para restaurar o crear copias nuevas.</strong>' : ''}</div></div>
@@ -3578,9 +3698,9 @@ function renderHistory() {
               <div class="path" id="log-path">${logPortId ? `${esc(S.app.logsDir)}\\${esc(logPortId)}\\launch.log` : 'Sin port seleccionado'}</div>
             </div>
             <div class="log-actions">
-              <button class="icon-btn" title="Copiar registro" data-action="copy-log">${icon('copy')}</button>
-              <button class="icon-btn" title="Actualizar ahora" data-action="refresh-log">${icon('refresh')}</button>
-              <button class="icon-btn" title="Abrir carpeta de registros" data-action="open-log-folder">${icon('folder')}</button>
+              <button class="icon-btn" title="Copiar registro" aria-label="Copiar registro" data-action="copy-log">${icon('copy')}</button>
+              <button class="icon-btn" title="Actualizar ahora" aria-label="Actualizar ahora" data-action="refresh-log">${icon('refresh')}</button>
+              <button class="icon-btn" title="Abrir carpeta de registros" aria-label="Abrir carpeta de registros" data-action="open-log-folder">${icon('folder')}</button>
             </div>
           </div>
           ${logMeta}
@@ -3621,7 +3741,14 @@ async function refreshLog() {
   let res;
   try {
     res = await api('logs:get', { portId, maxBytes: 128 * 1024 });
-  } catch {
+  } catch (err) {
+    if (seq === UI.logSeq && UI.view === 'history' && UI.selectedRunId === selectedRunId) {
+      const target = document.getElementById('log-view');
+      if (target) {
+        target.innerHTML = `<span class="log-empty">${esc(t('No se pudo cargar el registro. Se reintentará automáticamente.'))}</span>`;
+        target.dataset.loaded = '0';
+      }
+    }
     return false;
   }
   // Descarta respuestas antiguas si cambió la sesión seleccionada o la vista.
@@ -4480,14 +4607,14 @@ function modLibraryCardHtml(m) {
   const reqs = (m.requires || []).length
     ? `<div class="mod-card-reqs">Requiere: ${m.requires.map((r) => `<span class="chip">${esc(r.name)}${r.installed ? ' · ya instalado' : ''}</span>`).join(' ')}</div>`
     : '';
-  const blocked = !m.installable && m.blockedReason ? `<div class="mod-card-blocked">${icon('alert')} <span>${esc(m.blockedReason)}</span></div>` : '';
+  const blocked = !m.installable && m.blockedReason ? `<div class="mod-card-blocked" translate="no">${icon('alert')} <span>${esc(m.blockedReason)}</span></div>` : '';
   const sum = modSummaryDisplay(m);
   const summary = sum.pending
     ? 'Traduciendo…'
     : (sum.text ? (sum.text.length > 170 ? `${sum.text.slice(0, 167)}…` : sum.text) : 'Sin descripción.');
   return `<article class="mod-card ${m.installable ? '' : 'is-blocked'}" data-mod-id="${esc(m.id)}">
     <div class="mod-card-head">
-      <div class="mod-card-title"><strong>${esc(m.name)}</strong><span class="mod-card-author">por ${esc(m.author || 'Anónimo')}</span></div>
+      <div class="mod-card-title"><strong translate="no">${esc(m.name)}</strong><span class="mod-card-author">por ${esc(m.author || t('Anónimo'))}</span></div>
       ${modFitBadge(m.fit)}
     </div>
     <div class="mod-card-badges">
@@ -4495,7 +4622,7 @@ function modLibraryCardHtml(m) {
       ${catLabels.map((c) => `<span class="badge info">${esc(c)}</span>`).join('')}
       ${m.version ? `<span class="badge">v${esc(m.version)}</span>` : ''}
     </div>
-    <p class="mod-card-summary${sum.pending ? ' is-translating' : ''}">${esc(summary)}</p>
+    <p class="mod-card-summary${sum.pending ? ' is-translating' : ''}" translate="no">${esc(summary)}</p>
     ${reqs}${blocked}
     <div class="mod-card-foot">
       <span class="mod-card-size">${m.size ? fmtBytes(m.size) : ''}</span>
@@ -4559,13 +4686,13 @@ function renderModsInstalled(sel) {
         : '';
       return `<div class="mod-item ${rec.enabled ? '' : 'is-off'}">
         <div class="mod-item-main">
-          <div class="mod-item-top"><strong>${esc(rec.name)}</strong>${versionBadge}${sourceBadge}${scanBadge}${rec.enabled ? '' : '<span class="badge warn">Desactivado</span>'}</div>
+          <div class="mod-item-top"><strong translate="no">${esc(rec.name)}</strong>${versionBadge}${sourceBadge}${scanBadge}${rec.enabled ? '' : '<span class="badge warn">Desactivado</span>'}</div>
           <div class="mod-item-meta">${rec.author ? `${esc(rec.author)} · ` : ''}${rec.files} archivo${rec.files === 1 ? '' : 's'} · ${fmtBytes(rec.bytes)}${depText}</div>
         </div>
         <div class="mod-item-actions">
           ${updateBtn}
           <button class="switch ${rec.enabled ? 'on' : ''}" data-action="mods-toggle" data-key="${esc(rec.key)}" title="${rec.enabled ? 'Desactivar' : 'Activar'} (se aplica al próximo lanzamiento)" aria-label="${rec.enabled ? 'Desactivar' : 'Activar'} ${esc(rec.name)}" ${locked ? 'disabled' : ''}></button>
-          <button class="icon-btn danger" data-action="mods-uninstall" data-key="${esc(rec.key)}" title="Desinstalar ${esc(rec.name)}" ${locked ? 'disabled' : ''}>${icon('trash')}</button>
+          <button class="icon-btn danger" data-action="mods-uninstall" data-key="${esc(rec.key)}" title="Desinstalar ${esc(rec.name)}" aria-label="Desinstalar ${esc(rec.name)}" ${locked ? 'disabled' : ''}>${icon('trash')}</button>
         </div>
       </div>`;
     }).join('')}</div>`;
@@ -4586,7 +4713,7 @@ function renderModsInstalled(sel) {
           : '';
         return `<div class="mod-item detected-item ${g.enabled ? '' : 'is-off'}">
           <div class="mod-item-main">
-            <div class="mod-item-top"><strong>${esc(g.name)}</strong>${badges.join('')}</div>
+            <div class="mod-item-top"><strong translate="no">${esc(g.name)}</strong>${badges.join('')}</div>
             <div class="mod-item-meta">${g.author ? `${esc(g.author)} · ` : ''}${g.files.length} archivo${g.files.length === 1 ? '' : 's'} · ${fmtBytes(g.bytes || 0)}${g.matched ? '' : ' · instalado fuera de Paddock'}</div>
           </div>
           <div class="mod-item-actions">
@@ -4723,7 +4850,7 @@ function renderMods() {
     const meta = p.modsCount ? `${p.modsCount} mod${p.modsCount === 1 ? '' : 's'} · ${p.enabledCount} activo${p.enabledCount === 1 ? '' : 's'}` : 'Sin mods todavía';
     return `<button type="button" class="mods-port ${active ? 'active' : ''}" data-action="mods-select-port" data-id="${esc(p.portId)}" aria-pressed="${active}">
             ${modPortIcon(p, 'sm')}
-            <span class="mods-port-info"><strong>${esc(p.name)}</strong><span>${esc(meta)}</span></span>
+            <span class="mods-port-info"><strong translate="no">${esc(p.name)}</strong><span>${esc(meta)}</span></span>
             ${active ? `<span class="mods-port-check">${icon('check')}</span>` : ''}
           </button>`;
   }).join('')}
@@ -4741,7 +4868,7 @@ function renderMods() {
       <div class="mods-panel-head">
         ${modPortIcon(selPort, 'lg')}
         <div class="grow">
-          <div class="mods-panel-title"><h2>${esc(sel.name)}</h2>${portBadge}${sel.nativeLoader ? '<span class="badge ok">Carga nativa .dll/.asi</span>' : ''}</div>
+          <div class="mods-panel-title"><h2 translate="no">${esc(sel.name)}</h2>${portBadge}${sel.nativeLoader ? '<span class="badge ok">Carga nativa .dll/.asi</span>' : ''}</div>
           <div class="save-path" title="${esc(sel.modsDir)}">${icon('folder')}<span>${esc(sel.modsDir)}</span></div>
         </div>
         <div class="mods-panel-actions">
@@ -4772,7 +4899,7 @@ function renderModDetailModal() {
   if (!d) return;
   const port = UI.mods.data && UI.mods.data.ports.find((p) => p.portId === UI.mods.portId);
   const portName = port ? port.name : 'el port';
-  const closeBtn = `<button type="button" class="icon-btn" data-modal-action="close" title="Cerrar (Esc)">${icon('x')}</button>`;
+  const closeBtn = `<button type="button" class="icon-btn" data-modal-action="close" title="Cerrar (Esc)" aria-label="Cerrar (Esc)">${icon('x')}</button>`;
   if (d.loading) {
     openModal(`<div class="modal wide" role="dialog" aria-modal="true">
       <div class="modal-head"><div class="mono-badge sm" style="--c1:#22d3ee;--c2:#3b82f6">…</div><div class="grow"><h3>Cargando mod…</h3></div>${closeBtn}</div>
@@ -4796,14 +4923,14 @@ function renderModDetailModal() {
   const changes = tr.changelog || m.changelog || '';
   const catLabels = (m.categories || []).map((c) => MOD_CATEGORY_LABELS[c] || c);
   const translatingBadge = d.translating && uiLang() === 'es' ? '<span class="badge info">Traduciendo al español…</span>' : '';
-  const blocked = !m.installable ? `<div class="mod-detail-callout warn">${icon('alert')} <span>${esc(m.blockedReason || 'No disponible para este port.')}</span></div>` : '';
+  const blocked = !m.installable ? `<div class="mod-detail-callout warn">${icon('alert')} <span>${m.blockedReason ? `<span translate="no">${esc(m.blockedReason)}</span>` : esc(t('No disponible para este port.'))}</span></div>` : '';
   const fitNote = modFitWarning(m.fit);
   const reqHtml = (m.requires || []).length ? `<div class="mod-detail-sec"><h4>${icon('box')} Qué necesita</h4><div class="mod-detail-reqs">${m.requires.map((r) => {
     const status = !r.found ? '<span class="badge err">No está en la biblioteca</span>'
       : !r.ok ? '<span class="badge err">No disponible</span>'
       : r.installed ? `<span class="badge ok">${icon('check')} Ya instalado${r.enabled === false ? ' (desactivado)' : ''}</span>`
       : '<span class="badge info">Se instalará como dependencia</span>';
-    return `<div class="mod-detail-req"><strong>${esc(r.name)}</strong>${r.min ? `<span class="mod-detail-req-min">v${esc(r.min)} o superior</span>` : ''}${status}</div>`;
+    return `<div class="mod-detail-req"><strong translate="no">${esc(r.name)}</strong>${r.min ? `<span class="mod-detail-req-min">v${esc(r.min)} o superior</span>` : ''}${status}</div>`;
   }).join('')}</div></div>` : '';
   const detectedInstalled = Boolean(m.installed && m.installed.detected);
   const installedText = m.installed ? `${detectedInstalled ? 'Detectado' : 'Instalado'}${m.installed.version ? ` v${m.installed.version}` : ''}${m.installed.enabled === false ? ' (desactivado)' : ''}` : '';
@@ -4822,26 +4949,26 @@ function renderModDetailModal() {
       ${installedText ? `<span class="badge ok">${icon('check')} ${esc(installedText)}</span>` : ''}
       ${translatingBadge}
     </div>
-    ${lead ? `<p class="mod-detail-lead">${esc(lead)}</p>` : ''}
+    ${lead ? `<p class="mod-detail-lead" translate="no">${esc(lead)}</p>` : ''}
     ${blocked}
     ${detectedInstalled ? `<div class="mod-detail-callout">${icon('info')} <span>Este mod ya está instalado en <strong>${esc(portName)}</strong> fuera de Paddock. Pulsa <strong>Adoptar</strong> para gestionarlo desde aquí (actualizar, desactivar o desinstalar) sin mover archivos.</span></div>` : ''}
     ${fitNote ? `<div class="mod-detail-callout">${icon('info')} <span>${esc(fitNote)}</span></div>` : ''}
-    ${desc && desc !== lead ? `<div class="mod-detail-sec"><h4>${icon('file')} Descripción</h4><div class="mod-detail-text">${esc(desc)}</div></div>` : ''}
-    ${how ? `<div class="mod-detail-sec"><h4>${icon('play')} Cómo se usa</h4><div class="mod-detail-text">${esc(how)}</div></div>` : ''}
-    ${changes ? `<div class="mod-detail-sec"><h4>${icon('sparkles')} Novedades de esta versión</h4><div class="mod-detail-text mod-detail-changelog">${esc(changes)}</div></div>` : ''}
+    ${desc && desc !== lead ? `<div class="mod-detail-sec"><h4>${icon('file')} Descripción</h4><div class="mod-detail-text" translate="no">${esc(desc)}</div></div>` : ''}
+    ${how ? `<div class="mod-detail-sec"><h4>${icon('play')} Cómo se usa</h4><div class="mod-detail-text" translate="no">${esc(how)}</div></div>` : ''}
+    ${changes ? `<div class="mod-detail-sec"><h4>${icon('sparkles')} Novedades de esta versión</h4><div class="mod-detail-text mod-detail-changelog" translate="no">${esc(changes)}</div></div>` : ''}
     ${reqHtml}
     <div class="mod-detail-sec mod-detail-sec-box">
       <h4>${icon('shield')} Seguridad y procedencia</h4>
       <div class="mod-detail-security">
         ${securityRows.map((row) => `<div>${icon('check')} <span>${esc(row)}</span></div>`).join('')}
         ${m.versionInfo && m.versionInfo.sha256 ? `<div class="mod-detail-hash">${icon('data')} <span>SHA-256: <code title="${esc(m.versionInfo.sha256)}">${esc(String(m.versionInfo.sha256).slice(0, 24))}…</code> · ${fmtBytes(Number(m.versionInfo.size) || 0)}</span></div>` : ''}
-        ${m.author ? `<div>${icon('star')} <span>Autor: <strong>${esc(m.author)}</strong>${m.license ? ` · Licencia: ${esc(m.license)}` : ''}</span></div>` : ''}
+        ${m.author ? `<div>${icon('star')} <span>Autor: <strong translate="no">${esc(m.author)}</strong>${m.license ? ` · Licencia: ${esc(m.license)}` : ''}</span></div>` : ''}
       </div>
     </div>`;
   openModal(`<div class="modal wide mod-detail-modal" role="dialog" aria-modal="true">
     <div class="modal-head">
       <div class="mono-badge sm" style="--c1:#a855f7;--c2:#ec4899">${esc((m.name || '?').slice(0, 1).toUpperCase())}</div>
-      <div class="grow"><h3>${esc(m.name)}</h3><p>por ${esc(m.author || 'Anónimo')} · ${m.kind === 'framework' ? 'Framework' : 'Mod comunitario'}</p></div>
+      <div class="grow"><h3 translate="no">${esc(m.name)}</h3><p>por ${esc(m.author || t('Anónimo'))} · ${m.kind === 'framework' ? 'Framework' : 'Mod comunitario'}</p></div>
       ${closeBtn}
     </div>
     <div class="modal-body">${body}</div>
@@ -5004,7 +5131,7 @@ async function installLocalFromUi(portId, files, allowUnscanned) {
   if (needsConfirm) {
     openConfirm({
       title: 'Windows Defender no está disponible',
-      message: `<p>No se pudo analizar el mod con Windows Defender (${esc(needsConfirm.message || 'no disponible')}). El filtro estático sí se ha aplicado, pero sin antivirus no se puede garantizar al 100% que el archivo esté limpio.</p>
+      message: `<p>No se pudo analizar el mod con Windows Defender (${esc(needsConfirm.message || t('no disponible'))}). El filtro estático sí se ha aplicado, pero sin antivirus no se puede garantizar al 100% que el archivo esté limpio.</p>
         <p>¿Quieres instalarlo de todas formas bajo tu responsabilidad?</p>`,
       confirmLabel: 'Instalar de todas formas',
       danger: true,
@@ -5354,7 +5481,7 @@ function renderEditorModal() {
           ${headerIcon}
           <div class="ed-head-text">
             <div class="ed-overline">${esc(overline)}</div>
-            <h3>${esc(title)}</h3>
+            <h3${ed.isNew ? '' : ' translate="no"'}>${esc(title)}</h3>
             <p>${esc(sub)}</p>
           </div>
         </div>
@@ -5675,7 +5802,7 @@ function renderOptionControl(opt, env) {
   const id = optionId(opt);
   const has = optionModified(opt, env);
   const key = esc(id);
-  const resetBtn = `<button type="button" class="icon-btn opt-reset" title="Volver al valor por defecto (quitar ${esc(id)})" data-ed-action="opt-reset" data-key="${key}" ${has ? '' : 'hidden'}>${icon('refresh')}</button>`;
+  const resetBtn = `<button type="button" class="icon-btn opt-reset" title="Volver al valor por defecto (quitar ${esc(id)})" aria-label="Volver al valor por defecto (quitar ${esc(id)})" data-ed-action="opt-reset" data-key="${key}" ${has ? '' : 'hidden'}>${icon('refresh')}</button>`;
   if (opt.type === 'toggle') {
     const on = optionIsOn(opt, env);
     return `<div class="opt-control">${resetBtn}<button type="button" class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(opt.label)}" data-ed-action="opt-toggle" data-key="${key}"></button><span class="opt-state">${on ? 'Sí' : 'No'}</span></div>`;
@@ -5709,7 +5836,7 @@ function renderOptionRow(opt, env) {
   return `
     <div class="opt-row" data-opt-row="${esc(id)}" data-modified="${has ? '1' : '0'}" data-search="${esc(search)}" data-ed-help-title="${esc(opt.label)}" data-ed-help-desc="${esc(opt.desc || '')}" data-ed-help-meta="${esc(envNames.join(' · '))}${has ? ` · ${t('modificada')}` : ''}" data-ed-help-icon="settings">
       <div class="opt-info">
-        <div class="opt-label">${esc(opt.label)} ${envNames.map((n) => `<code class="opt-key" title="Variable de entorno que usa esta opción">${esc(n)}</code>`).join('')}${has ? '<span class="opt-chip">modificada</span>' : ''}</div>
+        <div class="opt-label">${esc(opt.label)} ${envNames.map((n) => `<code class="opt-key" title="${esc(t('Variable de entorno que usa esta opción'))}">${esc(n)}</code>`).join('')}${has ? '<span class="opt-chip">modificada</span>' : ''}</div>
         <div class="opt-desc">${esc(opt.desc || '')}</div>
       </div>
       ${renderOptionControl(opt, env)}
@@ -5938,7 +6065,7 @@ function renderEditorControls() {
           <div class="kb-info">
             <div class="kb-label">
               <strong>${esc(action.label)}</strong>
-              <code class="opt-key" title="Nombre de la acción en bindings.ini">${action.id}</code>
+              <code class="opt-key" title="${esc(t('Nombre de la acción en bindings.ini'))}">${action.id}</code>
               ${single ? '<span class="kb-single" title="Esta acción solo admite una tecla">1 tecla</span>' : ''}
             </div>
             <div class="kb-desc">${esc(action.desc)}</div>
@@ -6005,7 +6132,7 @@ function renderEditorAdvanced() {
       ${edSectionHead('file', 'Ficha técnica', 'Datos internos del port (solo lectura).')}
       <div class="kv-grid ed-kv-grid">
         <div><span>Identificador</span><code>${esc(ed.portId || '(se genera al guardar)')}</code></div>
-        <div><span>Origen</span><code>${ed.source === 'builtin' ? 'Catálogo de Paddock' : ed.source === 'imported' ? 'Importado de runners.json' : 'Personalizado'}</code></div>
+        <div><span>Origen</span><code>${ed.source === 'builtin' ? t('Catálogo de Paddock') : ed.source === 'imported' ? t('Importado de runners.json') : t('Personalizado')}</code></div>
         <div><span>Opciones propias</span><code>${ed.options.length}</code></div>
         <div><span>Presets disponibles</span><code>${ed.presets.length}</code></div>
         ${port ? `<div><span>Tiempo jugado</span><code>${esc(fmtPlaytime(playtimeOf(port.id).seconds))} · ${playtimeOf(port.id).sessions} ${playtimeOf(port.id).sessions === 1 ? 'sesión' : 'sesiones'}</code></div>` : ''}
@@ -6030,7 +6157,7 @@ function envRowHtml(name = '', value = '') {
     <div class="env-row" data-env-key="${esc(name)}">
       <input class="input sm env-name" placeholder="NOMBRE" value="${esc(name)}" spellcheck="false" data-env-name aria-label="Nombre de la variable">
       <input class="input sm env-value" placeholder="valor" value="${esc(value)}" spellcheck="false" data-env-value aria-label="Valor de ${esc(name)}">
-      <button type="button" class="icon-btn danger" title="Quitar variable" data-ed-action="remove-env" data-key="${esc(name)}">${icon('x')}</button>
+      <button type="button" class="icon-btn danger" title="Quitar variable" aria-label="Quitar variable" data-ed-action="remove-env" data-key="${esc(name)}">${icon('x')}</button>
     </div>`;
 }
 
@@ -7201,7 +7328,13 @@ async function handleModalAction(action, el) {
       // El modal se cierra siempre antes de ejecutar la confirmación: si no,
       // acciones como «Lanzar ahora» dejaban el diálogo abierto encima del juego.
       closeModal();
-      if (cb) await cb();
+      if (cb) {
+        try {
+          await cb();
+        } catch (err) {
+          toastError((err && err.message) || String(err));
+        }
+      }
       break;
     }
     case 'edit-port':
@@ -7420,24 +7553,24 @@ document.addEventListener('click', (event) => {
   const modalActionEl = event.target.closest('[data-modal-action]');
   if (modalActionEl) {
     event.preventDefault();
-    handleModalAction(modalActionEl.dataset.modalAction, modalActionEl);
+    runSafe(() => handleModalAction(modalActionEl.dataset.modalAction, modalActionEl));
     return;
   }
   const edActionEl = event.target.closest('[data-ed-action]');
   if (edActionEl) {
     event.preventDefault();
-    handleEditorAction(edActionEl.dataset.edAction, edActionEl);
+    runSafe(() => handleEditorAction(edActionEl.dataset.edAction, edActionEl));
     return;
   }
   const navEl = event.target.closest('[data-nav]');
   if (navEl) {
-    go(navEl.dataset.nav);
+    runSafe(() => go(navEl.dataset.nav));
     return;
   }
   const actionEl = event.target.closest('[data-action]');
   if (actionEl) {
     event.preventDefault();
-    handleAction(actionEl.dataset.action, actionEl, event);
+    runSafe(() => handleAction(actionEl.dataset.action, actionEl, event));
   }
 });
 
@@ -7453,7 +7586,12 @@ document.addEventListener('keydown', (event) => {
   const mod = event.ctrlKey || event.metaKey;
   if (mod && !event.altKey && !event.shiftKey && /^[1-9]$/.test(event.key)) {
     event.preventDefault();
-    if (UI.modal) closeModal();
+    if (UI.modal) {
+      modalCancel();
+      // Si sigue habiendo un modal (p. ej. confirmar descarte de cambios sin
+      // guardar), no se navega: el usuario debe decidir primero.
+      if (UI.modal) return;
+    }
     go(NAV_SHORTCUTS[Number(event.key) - 1]);
     return;
   }
@@ -7759,7 +7897,12 @@ async function init() {
       S = UI.earlyState;
       UI.earlyState = null;
     } else {
-      document.getElementById('view').innerHTML = `<div class="empty-state">${icon('alert')}<strong>No se pudo iniciar Paddock</strong><span>${esc(err.message)}</span></div>`;
+      const view = document.getElementById('view');
+      view.innerHTML = `<div class="empty-state">${icon('alert')}<strong>No se pudo iniciar Paddock</strong><span>${esc(err.message)}</span></div>`;
+      if (window.PaddockI18n) {
+        window.PaddockI18n.setLanguage('en');
+        window.PaddockI18n.localizeTree(view);
+      }
       return;
     }
   }

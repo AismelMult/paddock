@@ -20,6 +20,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { writeTextAtomic } = require('./util');
 
 const SETTINGS_DIR = '7952987A';
 const SETTINGS_FILE = 'settings.ini';
@@ -226,17 +227,6 @@ function applyIniChanges(text, changes) {
   }
 
   return `${bom}${lines.join(newline)}${newline}`;
-}
-
-function writeAtomic(file, text) {
-  const tmp = `${file}.paddock-tmp-${process.pid}-${Date.now()}`;
-  try {
-    fs.writeFileSync(tmp, text, 'utf8');
-    fs.renameSync(tmp, file);
-  } catch (err) {
-    try { fs.rmSync(tmp, { force: true }); } catch { /* ignorar */ }
-    throw err;
-  }
 }
 
 function syncedDiffers(prev, next) {
@@ -549,7 +539,7 @@ function applyPlan({ port, plan }) {
       const before = fs.existsSync(plan.settingsPath) ? fs.readFileSync(plan.settingsPath, 'utf8') : '';
       const after = applyIniChanges(before, changes);
       if (after !== before) {
-        writeAtomic(plan.settingsPath, after);
+        writeTextAtomic(plan.settingsPath, after, { encoding: 'utf8' });
         written = true;
       }
     } catch (err) {

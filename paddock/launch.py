@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -26,6 +27,57 @@ def _prepare_log(runner_id: str) -> Path:
     except OSError:
         pass
     return log_path
+
+
+def _start_log(runner_id: str, argv: list[str]) -> Path:
+    try:
+        log_path = _prepare_log(runner_id)
+        with open(log_path, "ab", buffering=0) as handle:
+            handle.write(
+                f"\n=== {datetime.now().isoformat(timespec='seconds')} "
+                f"{' '.join(argv)}\n".encode()
+            )
+    except OSError as exc:
+        raise PaddockError(
+            f"{runner_id}: no se pudo abrir el registro de lanzamiento: {exc}"
+        ) from exc
+    return log_path
+
+
+def _signal_group(pid: int, sig: int) -> bool:
+    killpg = getattr(os, "killpg", None)
+    if killpg is None:
+        return False
+    try:
+        killpg(pid, sig)
+        return True
+    except (ProcessLookupError, PermissionError, OSError):
+        return False
+
+
+def _terminate_process(process: subprocess.Popen, grace: float = 5.0) -> None:
+    """Stop a freshly spawned process group after a failed bookkeeping step."""
+    if process.poll() is not None:
+        return
+    if not _signal_group(process.pid, signal.SIGTERM):
+        try:
+            process.terminate()
+        except OSError:
+            pass
+    try:
+        process.wait(timeout=grace)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    if not _signal_group(process.pid, signal.SIGKILL):
+        try:
+            process.kill()
+        except OSError:
+            pass
+    try:
+        process.wait(timeout=2.0)
+    except (subprocess.TimeoutExpired, OSError):
+        pass
 
 
 def _mapping(runner: Runner, info: Installed) -> dict[str, str]:
@@ -155,14 +207,24 @@ def launch(runner: Runner, info: Installed, args: list[str] | None = None,
     env_extra[runtime.TREE_ENV] = tag
     argv, env, cwd = build_command(runner, info, args, tool, env_extra,
                                    gamescope=gamescope, mangohud=mangohud)
-    log_path = _prepare_log(runner.id)
-    with open(log_path, "ab", buffering=0) as handle:
-        handle.write(f"\n=== {datetime.now().isoformat(timespec='seconds')} {' '.join(argv)}\n".encode())
-    runtime.record_run(tag=tag, runner_id=runner.id, version=info.version,
-                       pid=os.getpid(), command=argv, log=log_path,
-                       game_id=game_id, game_name=game_name)
-    os.chdir(cwd)
-    os.execvpe(argv[0], argv, env)
+    log_path = _start_log(runner.id, argv)
+    try:
+        runtime.record_run(tag=tag, runner_id=runner.id, version=info.version,
+                           pid=os.getpid(), command=argv, log=log_path,
+                           game_id=game_id, game_name=game_name)
+    except OSError as exc:
+        raise PaddockError(
+            f"{runner.id}: no se pudo registrar la ejecución: {exc}"
+        ) from exc
+    try:
+        os.chdir(cwd)
+        os.execvpe(argv[0], argv, env)
+    except OSError as exc:
+        try:
+            runtime.record_path(tag).unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise PaddockError(f"{runner.id}: no se pudo lanzar {argv[0]}: {exc}") from exc
 
 
 def launch_log_path(runner_id: str) -> Path:
@@ -172,7 +234,8 @@ def launch_log_path(runner_id: str) -> Path:
 def spawn(runner: Runner, info: Installed, args: list[str] | None = None,
           tool: str | None = None, *, game_id: str | None = None,
           game_name: str | None = None, extra_env: dict[str, str] | None = None,
-          gamescope: bool = False, mangohud: bool = False) -> subprocess.Popen:
+          gamescope: bool = False, mangohud: bool = False,
+          inherit_stdio: bool = False) -> subprocess.Popen:
     """Start a runner without replacing the current process.
 
     stdout/stderr go to ``~/.cache/paddock/<id>/launch.log`` so a graphical
@@ -184,19 +247,41 @@ def spawn(runner: Runner, info: Installed, args: list[str] | None = None,
     env_extra[runtime.TREE_ENV] = tag
     argv, env, cwd = build_command(runner, info, args, tool, env_extra,
                                    gamescope=gamescope, mangohud=mangohud)
-    log_path = _prepare_log(runner.id)
-    with open(log_path, "ab", buffering=0) as handle:
-        handle.write(
-            f"\n=== {datetime.now().isoformat(timespec='seconds')} "
-            f"{' '.join(argv)}\n".encode()
-        )
-        process = subprocess.Popen(
-            argv, env=env, cwd=cwd,
-            stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-    record = runtime.record_run(
-        tag=tag, runner_id=runner.id, version=info.version, pid=process.pid,
-        command=argv, log=log_path, game_id=game_id, game_name=game_name)
+    log_path = _start_log(runner.id, argv)
+    try:
+        if inherit_stdio:
+            process = subprocess.Popen(
+                argv, env=env, cwd=cwd,
+                stdin=None, stdout=None, stderr=None,
+                start_new_session=False,
+            )
+        else:
+            try:
+                handle = open(log_path, "ab", buffering=0)
+            except OSError as exc:
+                raise PaddockError(
+                    f"{runner.id}: no se pudo abrir el registro de lanzamiento: {exc}"
+                ) from exc
+            with handle:
+                process = subprocess.Popen(
+                    argv, env=env, cwd=cwd,
+                    stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+    except OSError as exc:
+        raise PaddockError(f"{runner.id}: no se pudo lanzar {argv[0]}: {exc}") from exc
+    try:
+        record = runtime.record_run(
+            tag=tag, runner_id=runner.id, version=info.version, pid=process.pid,
+            command=argv, log=log_path, game_id=game_id, game_name=game_name)
+    except BaseException as exc:
+        _terminate_process(process)
+        if isinstance(exc, PaddockError):
+            raise
+        if isinstance(exc, OSError):
+            raise PaddockError(
+                f"{runner.id}: no se pudo registrar la ejecución: {exc}"
+            ) from exc
+        raise
     process.paddock_run = record  # type: ignore[attr-defined]
     return process

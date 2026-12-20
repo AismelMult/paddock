@@ -20,8 +20,11 @@
 
   const ATTRS = ['title', 'placeholder', 'aria-label'];
   const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE', 'SVG']);
-  // Elementos que nunca se traducen (nombres propios, logs, etc.).
-  const SKIP_SELECTORS = '[translate="no"],[data-i18n-skip],.log-view,.preview-cmd,.preview-env,.release-notes pre,.notes-code';
+  // Elementos que nunca se traducen (nombres propios, datos externos, logs…).
+  const SKIP_SELECTORS = '[translate="no"],[data-i18n-skip],.log-view,.preview-cmd,.preview-env,.release-notes,.release-notes pre,.notes-code,.mod-card-summary,.mod-card-blocked,.mod-detail-lead,.mod-detail-text';
+  // Solo se registran textos que parecen español; así unmatched() no se llena
+  // de nombres propios, números ni descripciones externas ya en inglés.
+  const SPANISH_HINT = /[áéíóúüñ¿¡]|\b(?:de|la|las|los|que|para|por|una|uno|del|al|más|pero|sus|esta|este|desde|hasta|entre|cuando|puedes|debes|hay|está|están|todavía|también|cada|solo|sólo|muy|nuestro|nuestra|tus|aún|hacer|usar|abrir|cerrar|guardar|cargar|jugar|partida|partidas|puerto|puertos|ajuste|ajustes|opción|opciones|instalado|instalada|instalar|desinstalar|actualizar|versión|archivo|archivos|carpeta|carpetas|borrar|crear|copia|copias|fallo|ningún|ninguna|detectado|detectada|ejecutable|cargando|listo|lista|ventana|descargar|descarga|progreso|historial|configuración|seguridad|biblioteca|comunidad|controles|guardadas|reciente|última|primera|nuevo|nueva|mejor|peor|reintentar|volver|seguir|debe|puede|tiene|tienen|hace|mientras|porque|donde|aquí|allí|esto|eso|estos|estas|otro|otra|otros|otras|mismo|misma|todo|toda|todos|todas)\b/i;
 
   let lang = null;
   const unmatched = new Map();
@@ -30,6 +33,8 @@
 
   function record(text) {
     if (!text || text.length > 400) return;
+    if (!HAS_LETTERS.test(text) || !SPANISH_HINT.test(text)) return;
+    if (!/[a-záéíóúüñ]/.test(text)) return; // siglas/nombres propios en mayúsculas
     unmatched.set(text, (unmatched.get(text) || 0) + 1);
   }
 
@@ -39,12 +44,10 @@
   }
 
   function localizeValue(value) {
-    const raw = String(value == null ? '' : value);
-    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw);
-    const inner = m[2].replace(/\s+/g, ' ').trim();
-    if (!inner) return raw;
-    if (Object.prototype.hasOwnProperty.call(EN, inner)) return m[1] + EN[inner] + m[3];
-    return localizeNumber(raw);
+    // Solo se localizan los números de los valores capturados. Los valores son
+    // datos (nombres de ports/mods, rutas, autores…): traducirlos por coincidir
+    // con una palabra del diccionario corrompería esos nombres.
+    return localizeNumber(String(value == null ? '' : value));
   }
 
   function applyTemplate(tpl, norm) {

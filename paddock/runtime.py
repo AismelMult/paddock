@@ -22,6 +22,10 @@ from .util import cache_root, config_root, is_relative_to
 
 TREE_ENV = "PADDOCK_TREE"
 _HISTORY_LIMIT = 500
+# Un registro ilegible recién creado puede ser una escritura en curso de otro
+# proceso (aunque ahora se escribe de forma atómica): no se borra ni se aparta
+# hasta pasado este margen.
+_RECORD_GRACE_SECONDS = 30.0
 
 
 @dataclass(frozen=True)
@@ -79,7 +83,20 @@ def record_run(*, tag: str, runner_id: str, version: str, pid: int,
     }
     if run.starttime is not None:
         payload["starttime"] = run.starttime
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    handle = tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=directory, prefix=f".{tag}-",
+        suffix=".json.tmp", delete=False)
+    temp_name = handle.name
+    try:
+        with handle:
+            handle.write(json.dumps(payload, indent=2) + "\n")
+        os.replace(temp_name, path)
+    except BaseException:
+        try:
+            Path(temp_name).unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     return run
 
 
@@ -213,6 +230,14 @@ def history_path() -> Path:
     return config_root() / "history.json"
 
 
+def _quarantine_record(path: Path) -> None:
+    try:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        path.replace(path.with_name(f"{path.name}.corrupt-{stamp}"))
+    except OSError:
+        pass
+
+
 def _quarantine_history(path: Path) -> None:
     try:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -335,7 +360,12 @@ def active_runs(cleanup: bool = True) -> list[ActiveRun]:
         record = _load_record(path)
         if record is None:
             if cleanup:
-                path.unlink(missing_ok=True)
+                try:
+                    age = time.time() - path.stat().st_mtime
+                except OSError:
+                    continue
+                if age >= _RECORD_GRACE_SECONDS:
+                    _quarantine_record(path)
             continue
         pids = members(record.tag, record.pid, record.starttime)
         if not pids:

@@ -21,7 +21,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const installer = require('./installer');
-const { readJsonFile, nowIso } = require('./util');
+const { readJsonFile, nowIso, writeTextAtomic } = require('./util');
 
 const OFFICIAL_INDEX_URL = 'https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/published/index.json';
 // Clave pública Ed25519 del índice oficial de aVIary Registry.
@@ -74,15 +74,7 @@ function uid() {
 }
 
 function writeFileAtomic(file, data) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.paddock-${process.pid}-${uid()}.tmp`;
-  try {
-    fs.writeFileSync(tmp, data);
-    fs.renameSync(tmp, file);
-  } catch (err) {
-    try { fs.rmSync(tmp, { force: true }); } catch { /* ignorar */ }
-    throw err;
-  }
+  writeTextAtomic(file, data);
 }
 
 function lowerPath(p) {

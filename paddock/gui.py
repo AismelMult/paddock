@@ -43,10 +43,10 @@ def _reexec_with_system_python(catalog_paths: list[Path] | None) -> bool:
     env["PYTHONPATH"] = str(package_parent) + (f":{existing}" if existing else "")
     env[REEXEC_FLAG] = "1"
 
-    argv = [str(SYSTEM_PYTHON)]
+    argv = [str(SYSTEM_PYTHON), "-m", "paddock"]
     for path in catalog_paths or []:
         argv += ["--catalog", str(path)]
-    argv += ["-m", "paddock", "gui"]
+    argv.append("gui")
     os.execvpe(str(SYSTEM_PYTHON), argv, env)
     return False  # pragma: no cover - exec only returns on failure
 

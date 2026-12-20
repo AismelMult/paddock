@@ -174,6 +174,91 @@ async function main() {
     const back = await evaluate('(document.querySelector(\'.nav-item[data-nav="home"]\') || {}).innerText.replace(/\\s+/g, " ").trim() || ""');
     assert(back === 'Home', `la navegación vuelve a inglés: ${back}`);
     assert(readConfig().settings.language === 'en', 'el idioma inglés persiste en config.json');
+
+    console.log('4) Traducción segura de datos y errores');
+    const tr = JSON.parse(await evaluate(`JSON.stringify({
+      preserveName: window.PaddockI18n.t('Configuración de Copia'),
+      preserveTitle: window.PaddockI18n.t('Usar Copia al pulsar Jugar'),
+      notInstalled: window.PaddockI18n.t('Copia no está instalado'),
+      unknown: window.PaddockI18n.t('Fallo de prueba runSafe'),
+      checked: window.PaddockI18n.t('Comprobado: Dec 17, 03:12 PM'),
+      updateTo: window.PaddockI18n.t('Actualizar a v9.9.9'),
+      backend: window.PaddockI18n.t('No se pudo crear el port: datos no válidos.'),
+      size: window.PaddockI18n.t('La respuesta de GitHub supera el tamaño máximo permitido.'),
+    })`));
+    assert(tr.preserveName === 'Copia settings', `la plantilla conserva el nombre del port: ${tr.preserveName}`);
+    assert(tr.preserveTitle === 'Use Copia when pressing Play', `el título conserva el nombre del port: ${tr.preserveTitle}`);
+    assert(tr.notInstalled === 'Copia is not installed', `plantilla de port no instalado: ${tr.notInstalled}`);
+    assert(tr.unknown === 'Fallo de prueba runSafe', `un texto desconocido no se traduce a medias: ${tr.unknown}`);
+    assert(tr.checked === 'Checked: Dec 17, 03:12 PM', `cadena dinámica de actualizaciones: ${tr.checked}`);
+    assert(tr.updateTo === 'Update to v9.9.9', `cadena dinámica de versión: ${tr.updateTo}`);
+    assert(tr.backend === 'Could not create the port: invalid data.', `error del backend traducido: ${tr.backend}`);
+    assert(tr.size === 'The GitHub response exceeds the maximum allowed size.', `error de tamaño traducido: ${tr.size}`);
+
+    const probe = JSON.parse(await evaluate(`(() => {
+      const host = document.createElement('div');
+      host.innerHTML = '<span class="port-row-name" translate="no">Copia</span><span id="i18n-probe-src">Configuración de Copia</span>';
+      document.body.appendChild(host);
+      window.PaddockI18n.localizeTree(host);
+      const out = [host.querySelector('.port-row-name').textContent, host.querySelector('#i18n-probe-src').textContent];
+      host.remove();
+      return JSON.stringify(out);
+    })()`));
+    assert(probe[0] === 'Copia', `translate="no" protege el dato en el DOM: ${probe[0]}`);
+    assert(probe[1] === 'Copia settings', `la plantilla en el DOM conserva el dato: ${probe[1]}`);
+
+    const uiChecks = JSON.parse(await evaluate(`JSON.stringify({
+      md: inlineMarkdown('[repo](https://github.com/foo/bar__baz__qux) **negrita**'),
+      badIcon: portIconHtml({ name: 'X', icon: '../evil.png', colors: ['red;position:fixed', 'url(x)'] }),
+      goodIcon: portIconHtml({ name: 'X', icon: 'vodka.png', colors: ['#112233', '#445566'] }),
+    })`));
+    assert(uiChecks.md.includes('data-url="https://github.com/foo/bar__baz__qux"') && uiChecks.md.includes('<strong>negrita</strong>'), 'inlineMarkdown conserva la URL con guiones bajos');
+    assert(!uiChecks.badIcon.includes('../evil.png') && !uiChecks.badIcon.includes('position:fixed'), 'portIconHtml sanea icono y colores');
+    assert(uiChecks.goodIcon.includes('assets/ports/vodka.png'), 'portIconHtml acepta iconos válidos');
+    await evaluate('go("catalog")');
+    await sleep(300);
+    const a11yChecks = JSON.parse(await evaluate(`(() => {
+      const btn = document.querySelector('[data-action="catalog-filter"][data-filter="installed"]');
+      btn.focus();
+      render();
+      const nav = [...document.querySelectorAll('.nav-item[aria-current="page"]')].map((e) => e.dataset.nav);
+      const unnamed = [...document.querySelectorAll('#view button, #view [role="button"]')].filter((el) => {
+        if (el.offsetParent === null || el.disabled) return false;
+        return !((el.getAttribute('aria-label') || el.innerText || el.getAttribute('title') || '').trim());
+      }).length;
+      return JSON.stringify({
+        focusKept: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.filter : '',
+        nav,
+        unnamed,
+        pressed: document.querySelector('[data-action="catalog-filter"][data-filter="all"]').getAttribute('aria-pressed'),
+      });
+    })()`));
+    assert(a11yChecks.focusKept === 'installed', `el foco se conserva al repintar la vista (${a11yChecks.focusKept})`);
+    assert(a11yChecks.nav.length === 1 && a11yChecks.nav[0] === 'catalog', `nav marca aria-current (${a11yChecks.nav})`);
+    assert(a11yChecks.pressed === 'true', 'los filtros marcan aria-pressed');
+    assert(a11yChecks.unnamed === 0, 'controles visibles con nombre accesible');
+
+    console.log('5) Cobertura de textos sin traducir');
+    await evaluate('window.PaddockI18n.resetUnmatched()');
+    for (const view of ['home', 'ports', 'catalog', 'mods', 'pc', 'portwatch', 'saves', 'history', 'settings']) {
+      await evaluate(`go(${JSON.stringify(view)})`);
+      await sleep(300);
+    }
+    await evaluate('go("settings"); document.querySelector(\'[data-action="settings-section"][data-section="appearance"]\')?.click()');
+    await sleep(250);
+    for (const tab of ['ranking', 'simulator', 'how']) {
+      await evaluate(`go("pc"); document.querySelector('[data-action="pc-tab"][data-tab="${tab}"]')?.click()`);
+      await sleep(200);
+    }
+    await evaluate('go("ports"); openPortEditor("vodka")');
+    await sleep(400);
+    await evaluate('document.querySelector(\'[data-ed-action="tab"][data-tab="options"]\')?.click()');
+    await sleep(200);
+    await evaluate('document.querySelector(\'[data-ed-action="tab"][data-tab="env"]\')?.click()');
+    await sleep(200);
+    await evaluate('if (UI.modal) closeModal()');
+    const leftover = JSON.parse(await evaluate('JSON.stringify(window.PaddockI18n.unmatched())'));
+    assert(leftover.length === 0, `sin textos en español sin traducir (${leftover.slice(0, 6).map((x) => x.text).join(' | ')})`);
     console.log('I18N E2E OK');
   } finally {
     try { if (cdp) cdp.close(); } catch { /* ignorar */ }

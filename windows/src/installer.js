@@ -8,6 +8,10 @@ const https = require('https');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const security = require('./security');
+const { readBodyLimited } = require('./util');
+
+const MAX_JSON_BYTES = 16 * 1024 * 1024;
+const MAX_TEXT_BYTES = 8 * 1024 * 1024;
 
 const USER_AGENT = `Paddock-Launcher-Windows/${require('../package.json').version}`;
 // La base de la API se puede cambiar con PADDOCK_GITHUB_API para pruebas locales.
@@ -69,16 +73,14 @@ function request(url, { headers = {}, redirects = 5, timeoutMs = 30000, allow = 
 
 async function fetchJson(url) {
   const res = await request(url, { headers: { Accept: 'application/vnd.github+json' }, timeoutMs: 20000 });
-  const chunks = [];
-  for await (const chunk of res) chunks.push(chunk);
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const body = await readBodyLimited(res, MAX_JSON_BYTES, { label: 'La respuesta de GitHub' });
+  return JSON.parse(body.toString('utf8'));
 }
 
 async function fetchText(url) {
   const res = await request(url, { timeoutMs: 20000 });
-  const chunks = [];
-  for await (const chunk of res) chunks.push(chunk);
-  return Buffer.concat(chunks).toString('utf8');
+  const body = await readBodyLimited(res, MAX_TEXT_BYTES, { label: 'La respuesta de GitHub' });
+  return body.toString('utf8');
 }
 
 async function getLatestRelease(repo, { prerelease = false } = {}) {

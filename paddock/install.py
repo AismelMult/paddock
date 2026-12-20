@@ -29,6 +29,13 @@ from .util import (USER_AGENT, PaddockError, cache_root, human_size,
 
 _UA = {"User-Agent": USER_AGENT}
 _CHUNK = 1 << 20
+# Límites anti-bomba para archivos descargados (tar/zip). Se pueden ajustar
+# (también en tests) antes de llamar a install().
+MAX_EXTRACT_MEMBERS = 20000
+MAX_EXTRACT_FILE_BYTES = 2 * 1024 * 1024 * 1024
+MAX_EXTRACT_TOTAL_BYTES = 8 * 1024 * 1024 * 1024
+MAX_COMPRESSION_RATIO = 250
+_RATIO_MIN_BYTES = 64 * 1024
 
 
 def runner_root(runner_id: str) -> Path:
@@ -174,19 +181,62 @@ def _strip(name: str, count: int) -> str:
     return str(Path(*parts[count:])) if len(parts) > count else ""
 
 
+def _copy_limited(source, handle, limit: int, total_seen: int,
+                  total_limit: int, archive_name: str) -> int:
+    """Stream a member while enforcing per-file and total extraction limits."""
+    written = 0
+    while True:
+        block = source.read(_CHUNK)
+        if not block:
+            break
+        written += len(block)
+        total_seen += len(block)
+        if written > limit:
+            raise PaddockError(
+                f"archive member exceeds the size limit: {archive_name!r}")
+        if total_seen > total_limit:
+            raise PaddockError("archive extraction exceeds the total size limit")
+        handle.write(block)
+    return total_seen
+
+
 def _extract(archive: Path, dest: Path, strip: int) -> dict[str, str]:
     dest.mkdir(parents=True, exist_ok=True)
     hashes: dict[str, str] = {}
 
     if archive.name.endswith((".tar.gz", ".tgz", ".tar.xz", ".tar")):
+        compressed_size = (archive.stat().st_size
+                           if archive.name.endswith((".tar.gz", ".tgz", ".tar.xz"))
+                           else 0)
         with tarfile.open(archive) as bundle:
-            for member in bundle.getmembers():
+            members = bundle.getmembers()
+            if len(members) > MAX_EXTRACT_MEMBERS:
+                raise PaddockError("archive has too many members")
+            declared_total = 0
+            for member in members:
                 if member.isdir():
                     continue
                 if not member.isfile():
                     raise PaddockError(
                         f"refusing non-regular archive member: {member.name!r}"
                     )
+                if member.size < 0:
+                    raise PaddockError(
+                        f"invalid archive member size: {member.name!r}")
+                if member.size > MAX_EXTRACT_FILE_BYTES:
+                    raise PaddockError(
+                        f"archive member exceeds the size limit: {member.name!r}")
+                declared_total += member.size
+                if declared_total > MAX_EXTRACT_TOTAL_BYTES:
+                    raise PaddockError(
+                        "archive extraction exceeds the total size limit")
+            if (compressed_size and declared_total > _RATIO_MIN_BYTES
+                    and declared_total / compressed_size > MAX_COMPRESSION_RATIO):
+                raise PaddockError("archive looks like a compression bomb")
+            extracted_total = 0
+            for member in members:
+                if member.isdir():
+                    continue
                 name = _strip(member.name, strip)
                 if not name:
                     continue
@@ -196,7 +246,9 @@ def _extract(archive: Path, dest: Path, strip: int) -> dict[str, str]:
                 if source is None:
                     raise PaddockError(f"cannot read archive member: {member.name!r}")
                 with source, open(target, "wb") as handle:
-                    shutil.copyfileobj(source, handle, _CHUNK)
+                    extracted_total = _copy_limited(
+                        source, handle, MAX_EXTRACT_FILE_BYTES, extracted_total,
+                        MAX_EXTRACT_TOTAL_BYTES, member.name)
                 if member.mode & 0o111:
                     target.chmod(0o755)
                 hashes[name] = sha256_file(target)
@@ -204,7 +256,11 @@ def _extract(archive: Path, dest: Path, strip: int) -> dict[str, str]:
 
     if archive.name.endswith(".zip"):
         with zipfile.ZipFile(archive) as bundle:
-            for info in bundle.infolist():
+            infos = bundle.infolist()
+            if len(infos) > MAX_EXTRACT_MEMBERS:
+                raise PaddockError("archive has too many members")
+            declared_total = 0
+            for info in infos:
                 if info.is_dir():
                     continue
                 mode = (info.external_attr >> 16) & 0xFFFF
@@ -212,13 +268,39 @@ def _extract(archive: Path, dest: Path, strip: int) -> dict[str, str]:
                     raise PaddockError(
                         f"refusing symlink archive member: {info.filename!r}"
                     )
+                if info.file_size < 0:
+                    raise PaddockError(
+                        f"invalid archive member size: {info.filename!r}")
+                if info.file_size > MAX_EXTRACT_FILE_BYTES:
+                    raise PaddockError(
+                        f"archive member exceeds the size limit: {info.filename!r}")
+                if info.file_size > 0 and info.compress_size <= 0:
+                    raise PaddockError(
+                        f"archive member looks like a compression bomb: "
+                        f"{info.filename!r}")
+                if (info.file_size > _RATIO_MIN_BYTES and info.compress_size > 0
+                        and info.file_size / info.compress_size > MAX_COMPRESSION_RATIO):
+                    raise PaddockError(
+                        f"archive member looks like a compression bomb: "
+                        f"{info.filename!r}")
+                declared_total += info.file_size
+                if declared_total > MAX_EXTRACT_TOTAL_BYTES:
+                    raise PaddockError(
+                        "archive extraction exceeds the total size limit")
+            extracted_total = 0
+            for info in infos:
+                if info.is_dir():
+                    continue
+                mode = (info.external_attr >> 16) & 0xFFFF
                 name = _strip(info.filename, strip)
                 if not name:
                     continue
                 target = _safe_target(dest, name)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with bundle.open(info) as source, open(target, "wb") as handle:
-                    shutil.copyfileobj(source, handle, _CHUNK)
+                    extracted_total = _copy_limited(
+                        source, handle, MAX_EXTRACT_FILE_BYTES, extracted_total,
+                        MAX_EXTRACT_TOTAL_BYTES, info.filename)
                 if mode & 0o111:
                     target.chmod(0o755)
                 hashes[name] = sha256_file(target)
@@ -324,5 +406,8 @@ def uninstall(runner_id: str) -> bool:
     root = runner_root(runner_id)
     if not root.is_dir():
         return False
-    shutil.rmtree(root)
+    try:
+        shutil.rmtree(root)
+    except OSError as exc:
+        raise PaddockError(f"{runner_id}: no se pudo desinstalar: {exc}") from exc
     return True

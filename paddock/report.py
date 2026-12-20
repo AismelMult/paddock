@@ -13,6 +13,7 @@ import platform
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from . import __version__, covers, detect, games, runtime, settings, upstream
 from .health import checks
@@ -23,6 +24,10 @@ from .util import PaddockError, cache_root, config_root, data_root
 
 _LOG_LINES = 60
 _HISTORY_LINES = 12
+_SENSITIVE_QUERY_HINTS = (
+    "token", "secret", "password", "passwd", "pwd", "pass", "key", "auth",
+    "sig", "credential", "session", "jwt",
+)
 
 
 def _clean(value: object, home: str) -> str:
@@ -30,6 +35,52 @@ def _clean(value: object, home: str) -> str:
     if home:
         text = text.replace(home, "~")
     return text
+
+
+def _sensitive_query_key(key: str) -> bool:
+    lowered = key.lower()
+    return any(hint in lowered for hint in _SENSITIVE_QUERY_HINTS)
+
+
+def _redact_query(query: str) -> str:
+    if not query:
+        return ""
+    try:
+        pairs = parse_qsl(query, keep_blank_values=True)
+    except ValueError:
+        return "***"
+    if not pairs:
+        return "***"
+    redacted = [
+        (key, "***" if _sensitive_query_key(key) else value)
+        for key, value in pairs
+    ]
+    return urlencode(redacted, doseq=True, safe="*")
+
+
+def _redact_url(value: object) -> str:
+    """Hide credentials and sensitive query values from a URL for reports."""
+    text = str(value)
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return text
+    if not parts.scheme or not parts.netloc:
+        return text
+    netloc = parts.netloc
+    if "@" in netloc:
+        netloc = "***@" + netloc.rsplit("@", 1)[1]
+    query = _redact_query(parts.query) if parts.query else ""
+    fragment = parts.fragment
+    if fragment:
+        if "=" in fragment:
+            fragment = _redact_query(fragment)
+        elif any(hint in fragment.lower() for hint in _SENSITIVE_QUERY_HINTS):
+            fragment = "***"
+    try:
+        return urlunsplit((parts.scheme, netloc, parts.path, query, fragment))
+    except ValueError:
+        return "***"
 
 
 def _tail(path: Path, lines: int, home: str) -> list[str]:
@@ -79,7 +130,7 @@ def collect(runners: dict[str, Runner]) -> list[str]:
     pins = upstream.pins_path()
     add(f"  catálogo remoto: {'sí (' + _clean(remote, home) + ')' if remote.is_file() else 'no'}")
     add(f"  fijaciones propias: {'sí (' + _clean(pins, home) + ')' if pins.is_file() else 'no'}")
-    add(f"  URL remota: {settings.catalog_url()}")
+    add(f"  URL remota: {_redact_url(settings.catalog_url())}")
     for runner_id in sorted(runners):
         runner = runners[runner_id]
         info = installed.get(runner_id)
@@ -155,10 +206,10 @@ def collect(runners: dict[str, Runner]) -> list[str]:
     add()
 
     add("[Rutas]")
-    add(f"  datos:    {data_root()}")
-    add(f"  caché:    {cache_root()}")
-    add(f"  config:   {config_root()}")
-    add(f"  historial: {runtime.history_path()}")
+    add(f"  datos:    {_clean(data_root(), home)}")
+    add(f"  caché:    {_clean(cache_root(), home)}")
+    add(f"  config:   {_clean(config_root(), home)}")
+    add(f"  historial: {_clean(runtime.history_path(), home)}")
     return out
 
 

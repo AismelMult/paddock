@@ -8,7 +8,7 @@ const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 
-const { tokenizeArgs, formatCommandLine, expandVars, quoteArg } = require('../src/util');
+const { tokenizeArgs, formatCommandLine, expandVars, quoteArg, writeTextAtomic, readBodyLimited } = require('../src/util');
 const { catalogPort, CATALOG } = require('../src/catalog');
 const configModule = require('../src/config');
 const detect = require('../src/detect');
@@ -2119,6 +2119,21 @@ test('updates: checkAll, caché en disco, markInstalled y releaseDetails', async
   assert.ok(cache.checkedAt);
   assert.equal(cache.entries.vodka.latestVersion, '0.7.6');
 
+  // Una entrada modificada durante la consulta (p. ej. una traducción nueva) no
+  // se pisa con el resultado calculado antes del await.
+  const raceCache = updates.defaultCache();
+  raceCache.entries.eco = { portId: 'eco', repo: 'a/b', latestVersion: '1.0.0', notes: 'old', translations: {} };
+  await updates.checkAll({
+    targets: [{ port: { id: 'eco', folder: tempDir() }, entry: { repo: 'a/b' } }],
+    cache: raceCache,
+    fetchRelease: async () => {
+      raceCache.entries.eco = { ...raceCache.entries.eco, translations: { es: { hash: 'h', notes: 'traducido', at: 'now', provider: 'x' } } };
+      return { tag: 'v2.0.0', name: 'Eco', htmlUrl: '', publishedAt: null, notes: 'new', etag: '' };
+    },
+  });
+  assert.equal(raceCache.entries.eco.notes, 'old');
+  assert.equal(raceCache.entries.eco.translations.es.notes, 'traducido');
+
   updates.saveCache(root, cache);
   assert.ok(fs.existsSync(updates.cachePath(root)));
   const loaded = updates.loadCache(root);
@@ -3781,6 +3796,8 @@ test('i18n: diccionario y plantillas de la interfaz en inglés', () => {
       const m = re.exec(norm);
       if (!m) continue;
       let i = 0;
+      // Los valores capturados son datos (nombres, rutas…): solo se localizan
+      // sus números, nunca se traducen por coincidir con el diccionario.
       return out.replace(/\{\}/g, () => (m[++i] == null ? '' : m[i]).replace(/(\d),(\d)/g, '$1.$2'));
     }
     return null;
@@ -3806,6 +3823,37 @@ test('i18n: diccionario y plantillas de la interfaz en inglés', () => {
   assert.equal(tr('2 ranuras · 13 archivos · 1.3 MB · Dec 17, 03:12 PM'), '2 slots · 13 files · 1.3 MB · Dec 17, 03:12 PM');
   assert.equal(tr('Estabilidad: 0,3 fallos por hora.'), 'Stability: 0.3 crashes per hour.');
   assert.ok(TPL.some(([re]) => re.test('64 ajustes · 8 modificados')), 'plantilla de ajustes modificados');
+  // Los nombres/datos capturados por plantillas no se traducen.
+  assert.equal(tr('Configuración de Copia'), 'Copia settings');
+  assert.equal(tr('Usar Copia al pulsar Jugar'), 'Use Copia when pressing Play');
+  assert.equal(tr('Copia no está instalado'), 'Copia is not installed');
+  assert.equal(tr('Copia no está instalado: no se puede usar hasta que lo instales o ubiques su carpeta.'), 'Copia is not installed: you cannot use it until you install it or locate its folder.');
+  assert.equal(tr('Fallo de prueba runSafe'), null);
+  // Cadenas dinámicas y errores del backend traducidos.
+  assert.equal(tr('Comprobado: Dec 17, 03:12 PM'), 'Checked: Dec 17, 03:12 PM');
+  assert.equal(tr('No se pudo comprobar en GitHub: HTTP 500'), 'Could not check GitHub: HTTP 500');
+  assert.equal(tr('Actualizar a v9.9.9'), 'Update to v9.9.9');
+  assert.equal(tr('Detectado v1.2.3 (desactivado)'), 'Detected v1.2.3 (disabled)');
+  assert.equal(tr('Instalado v1.2.3'), 'Installed v1.2.3');
+  assert.equal(tr('Juego detectado en C:\\Games\\GTA VI'), 'Game detected in C:\\Games\\GTA VI');
+  assert.equal(tr('Informe guardado en C:\\Users\\me\\diagnostico.md'), 'Report saved to C:\\Users\\me\\diagnostico.md');
+  assert.equal(tr('Configuración exportada en C:\\Users\\me\\config.json'), 'Configuration exported to C:\\Users\\me\\config.json');
+  assert.equal(tr('No se pudo crear el port: datos no válidos.'), 'Could not create the port: invalid data.');
+  assert.equal(tr('La respuesta de GitHub supera el tamaño máximo permitido.'), 'The GitHub response exceeds the maximum allowed size.');
+  assert.equal(tr('HTTP 500 al consultar portwatch-vi.xyz.'), 'HTTP 500 while querying portwatch-vi.xyz.');
+  assert.equal(tr('Instantánea del Dec 17, 2026; los datos en vivo están en'), 'Snapshot from Dec 17, 2026; live data is at');
+});
+
+test('config: validateEnv aplica la misma regla estricta que el resto de la app', () => {
+  const raw = JSON.parse('{"OK_VAR":"1","BAD-NAME":"x","FOO BAR":"y","__proto__":"z","":"valor"}');
+  const res = configModule.validateEnv(raw);
+  assert.deepEqual(res.env, { OK_VAR: '1' });
+  assert.ok(res.errors.some((e) => e.code === 'missing-name'));
+  assert.ok(res.errors.some((e) => e.code === 'invalid-name' && e.key === 'BAD-NAME'));
+  assert.ok(res.errors.some((e) => e.code === 'invalid-name' && e.key === 'FOO BAR'));
+  assert.ok(res.errors.some((e) => e.code === 'invalid-name' && e.key === '__proto__'));
+  const raw2 = JSON.parse('{"OK_VAR":1,"BAD-NAME":"x","FOO BAR":"y","__proto__":"z"}');
+  assert.deepEqual(configModule.normalizeEnv(raw2), { OK_VAR: '1' });
 });
 
 test('config: ids de port no seguros y claves peligrosas se descartan', () => {
@@ -3931,5 +3979,61 @@ test('mods: las traducciones de la biblioteca se piden en lote, se cachean y cae
     assert.equal(fallback.d, 'New untranslated summary');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('util: writeTextAtomic escribe texto/Buffer y reintenta si el rename está bloqueado', () => {
+  const root = tempDir('atomic-');
+  const file = path.join(root, 'sub', 'datos.txt');
+  const realRename = fs.renameSync;
+  let failures = 1;
+  fs.renameSync = (...args) => {
+    if (failures > 0) {
+      failures -= 1;
+      const err = new Error('busy');
+      err.code = 'EBUSY';
+      throw err;
+    }
+    return realRename(...args);
+  };
+  try {
+    writeTextAtomic(file, 'hola', { encoding: 'utf8' });
+    assert.equal(fs.readFileSync(file, 'utf8'), 'hola');
+    writeTextAtomic(file, Buffer.from([1, 2, 3]));
+    assert.deepEqual(fs.readFileSync(file), Buffer.from([1, 2, 3]));
+    assert.equal(failures, 0);
+    assert.deepEqual(fs.readdirSync(path.dirname(file)).filter((name) => name.endsWith('.tmp')), []);
+  } finally {
+    fs.renameSync = realRename;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('util: readBodyLimited corta respuestas que superan el máximo', async () => {
+  const { Readable } = require('stream');
+  const ok = Readable.from([Buffer.from('abc'), Buffer.from('def')]);
+  assert.equal((await readBodyLimited(ok, 10)).toString('utf8'), 'abcdef');
+  const big = Readable.from([Buffer.alloc(6), Buffer.alloc(6)]);
+  await assert.rejects(() => readBodyLimited(big, 10, { label: 'La respuesta de prueba' }), /supera el tamaño máximo/);
+  const declared = Readable.from([Buffer.from('x')]);
+  declared.headers = { 'content-length': '999' };
+  await assert.rejects(() => readBodyLimited(declared, 10), /supera el tamaño máximo/);
+});
+
+test('installer: fetchJson rechaza respuestas con Content-Length desmesurado', async () => {
+  const http = require('http');
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': String(64 * 1024 * 1024) });
+    res.write('[');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  try {
+    await assert.rejects(
+      () => installer.fetchJson(`http://127.0.0.1:${port}/grande`),
+      /supera el tamaño máximo/,
+    );
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });

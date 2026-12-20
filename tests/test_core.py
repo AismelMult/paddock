@@ -16,7 +16,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from paddock import cli, covers, desktop, games, launch, runtime, settings, steam, upstream
+from paddock import (cli, covers, desktop, games, gui, launch, report,
+                     runtime, saves, settings, steam, upstream)
 from paddock.detect import Hardware
 from paddock.health import checks
 from paddock.install import install, installed_info, list_installed, uninstall, verify
@@ -378,6 +379,11 @@ class SavesTests(TempEnv):
 
 
 class CliTests(TempEnv):
+    def test_update_accepts_yes_after_subcommand(self) -> None:
+        from paddock.cli import build_parser
+        args = build_parser().parse_args(["update", "--yes"])
+        self.assertTrue(args.yes)
+
     def test_settings_remember_the_game_path(self) -> None:
         from paddock import settings
         self.assertIsNone(settings.game_path("demo"))
@@ -1052,6 +1058,451 @@ env = {{ DEMO = "1" }}
             code = cli.main(["history", "--json"])
         self.assertEqual(code, 0)
         self.assertIsInstance(json.loads(out.getvalue()), list)
+
+
+class GuiReexecTests(TempEnv):
+    def _invoke(self, catalog_paths):
+        from unittest import mock
+        fake_python = self.tmp / "python3"
+        fake_python.write_text("#!/bin/sh\n", encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k != gui.REEXEC_FLAG}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(gui, "SYSTEM_PYTHON", fake_python), \
+                mock.patch.object(gui.sys, "prefix", "/venv"), \
+                mock.patch.object(gui.sys, "base_prefix", "/usr"), \
+                mock.patch("paddock.gui.os.execvpe") as execvpe:
+            result = gui._reexec_with_system_python(catalog_paths)
+        self.assertFalse(result)
+        return execvpe.call_args.args
+
+    def test_reexec_without_catalogs(self) -> None:
+        program, argv, _env = self._invoke(None)
+        expected = str(self.tmp / "python3")
+        self.assertEqual(program, expected)
+        self.assertEqual(argv, [expected, "-m", "paddock", "gui"])
+
+    def test_reexec_with_catalogs_puts_global_options_before_gui(self) -> None:
+        catalogs = [self.tmp / "a.toml", self.tmp / "b.toml"]
+        program, argv, env = self._invoke(catalogs)
+        expected = str(self.tmp / "python3")
+        self.assertEqual(program, expected)
+        self.assertEqual(argv, [
+            expected, "-m", "paddock",
+            "--catalog", str(catalogs[0]),
+            "--catalog", str(catalogs[1]),
+            "gui",
+        ])
+        self.assertEqual(env[gui.REEXEC_FLAG], "1")
+
+
+class ReportSanitizationTests(TempEnv):
+    def test_report_sanitizes_home_paths_and_catalog_url(self) -> None:
+        from unittest import mock
+        home = Path.home()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")}
+        secret_url = (
+            "https://alice:topsecret@example.invalid/catalog.toml"
+            "?token=abc123&ref=main"
+        )
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch("paddock.report.detect.detect",
+                           return_value=Hardware(distro="Test", kernel="1", cpu="cpu",
+                                                 session="wayland")), \
+                mock.patch("paddock.report.checks", return_value=[]), \
+                mock.patch("paddock.report.list_installed", return_value={}), \
+                mock.patch("paddock.report.games.list_games", return_value=[]), \
+                mock.patch("paddock.report.runtime.active_runs", return_value=[]), \
+                mock.patch("paddock.report.runtime.list_history", return_value=[]), \
+                mock.patch("paddock.report.settings.catalog_url",
+                           return_value=secret_url):
+            text = "\n".join(report.collect({}))
+        normalized = text.replace("\\", "/")
+        self.assertNotIn(str(home), text)
+        self.assertIn("~/.local/share/paddock", normalized)
+        self.assertIn("~/.cache/paddock", normalized)
+        self.assertIn("~/.config/paddock", normalized)
+        self.assertIn("history.json", normalized)
+        self.assertNotIn("alice", text)
+        self.assertNotIn("topsecret", text)
+        self.assertNotIn("abc123", text)
+        self.assertIn("example.invalid", text)
+        self.assertIn("token=***", text)
+        self.assertIn("ref=main", text)
+
+    def test_redact_url_redacts_userinfo_and_sensitive_query(self) -> None:
+        redacted = report._redact_url(
+            "https://user:pass@example.invalid/a?api_key=xyz&page=2#section")
+        self.assertNotIn("user", redacted)
+        self.assertNotIn("pass", redacted)
+        self.assertNotIn("xyz", redacted)
+        self.assertIn("example.invalid/a", redacted)
+        self.assertIn("api_key=***", redacted)
+        self.assertIn("page=2", redacted)
+        local = str(self.tmp / "catalog.toml")
+        self.assertEqual(report._redact_url(local), local)
+
+
+class RuntimeHardeningTests(TempEnv):
+    def test_record_run_is_atomic_and_cleans_temp_on_error(self) -> None:
+        from unittest import mock
+        log = self.tmp / "run.log"
+        run = runtime.record_run(tag="oktag", runner_id="demo", version="1",
+                                 pid=os.getpid(), command=["demo"], log=log)
+        self.assertEqual(run.tag, "oktag")
+        path = runtime.record_path("oktag")
+        self.assertIsNotNone(runtime._load_record(path))
+        self.assertEqual(list(runtime.runs_dir().glob("*.tmp")), [])
+        with mock.patch("paddock.runtime.os.replace", side_effect=OSError("full")):
+            with self.assertRaises(OSError):
+                runtime.record_run(tag="badtag", runner_id="demo", version="1",
+                                   pid=os.getpid(), command=["demo"], log=log)
+        self.assertFalse(runtime.record_path("badtag").exists())
+        self.assertEqual(list(runtime.runs_dir().glob("*.tmp")), [])
+
+    def test_recent_unreadable_record_is_preserved_then_quarantined(self) -> None:
+        directory = runtime.runs_dir()
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / "partial.json"
+        path.write_text("{", encoding="utf-8")
+        self.assertEqual(runtime.active_runs(), [])
+        self.assertTrue(path.is_file())
+        old = time.time() - 120
+        os.utime(path, (old, old))
+        self.assertEqual(runtime.active_runs(), [])
+        self.assertFalse(path.exists())
+        self.assertTrue(list(directory.glob("partial.json.corrupt-*")))
+
+
+class LaunchErrorTests(TempEnv):
+    def _runner(self):
+        archive = make_tar(self.tmp / "pkg.tar.gz", {
+            "pkg/run.sh": (b"#!/bin/sh\nexec sleep 120\n", 0o755),
+        })
+        runner = self.url_runner(archive, argv=["./run.sh"])
+        return runner, install(runner)
+
+    def test_launch_wraps_oserror_and_cleans_record(self) -> None:
+        from unittest import mock
+        runner, info = self._runner()
+        old_cwd = os.getcwd()
+        self.addCleanup(os.chdir, old_cwd)
+        with mock.patch("paddock.launch.os.execvpe",
+                        side_effect=OSError("exec denied")):
+            with self.assertRaises(PaddockError) as ctx:
+                launch.launch(runner, info)
+        self.assertIn("exec denied", str(ctx.exception))
+        self.assertEqual(list(runtime.runs_dir().glob("*.json")), [])
+
+    def test_launch_wraps_log_preparation_error(self) -> None:
+        from unittest import mock
+        runner, info = self._runner()
+        with mock.patch("paddock.launch._prepare_log",
+                        side_effect=OSError("log denied")):
+            with self.assertRaises(PaddockError) as ctx:
+                launch.launch(runner, info)
+        self.assertIn("log denied", str(ctx.exception))
+        self.assertEqual(list(runtime.runs_dir().glob("*.json")), [])
+
+    def test_spawn_wraps_oserror_from_popen(self) -> None:
+        from unittest import mock
+        runner, info = self._runner()
+        with mock.patch("paddock.launch.subprocess.Popen",
+                        side_effect=OSError("no exec")):
+            with self.assertRaises(PaddockError) as ctx:
+                spawn(runner, info)
+        self.assertIn("no exec", str(ctx.exception))
+        self.assertEqual(list(runtime.runs_dir().glob("*.json")), [])
+
+    def test_spawn_terminates_process_when_record_run_fails(self) -> None:
+        from unittest import mock
+        runner, info = self._runner()
+        real_popen = launch.subprocess.Popen
+        created = []
+
+        def fake_popen(*args, **kwargs):
+            process = real_popen(*args, **kwargs)
+            created.append(process)
+            return process
+
+        with mock.patch("paddock.runtime.record_run",
+                        side_effect=OSError("record denied")), \
+                mock.patch("paddock.launch.subprocess.Popen", side_effect=fake_popen):
+            with self.assertRaises(PaddockError) as ctx:
+                spawn(runner, info)
+        self.assertIn("record denied", str(ctx.exception))
+        self.assertEqual(len(created), 1)
+        self.assertIsNotNone(created[0].poll())
+
+
+class SavesHardeningTests(TempEnv):
+    def _runner_and_data(self):
+        data = Path(os.environ["XDG_DATA_HOME"]) / "paddock/data/demo/saves"
+        data.mkdir(parents=True, exist_ok=True)
+        (data / "slot1.sav").write_bytes(b"progress")
+        runner = Runner(
+            id="demo", name="Demo", summary="", home="", license="MIT",
+            release=Release(provider="url", asset="a", sha256="0" * 64,
+                            url="file:///a"),
+            data_dirs=("{data}/saves",),
+        )
+        return runner, data
+
+    def test_backup_retention_is_atomic_and_private(self) -> None:
+        from unittest import mock
+        runner, _data = self._runner_and_data()
+        with mock.patch("paddock.saves.MAX_BACKUPS_KEPT", 3):
+            archives = [backup(runner, note=f"n{i}") for i in range(5)]
+        remaining = list_backups("demo")
+        self.assertEqual(len(remaining), 3)
+        self.assertEqual(remaining[-1], archives[-1])
+        self.assertNotIn(archives[0], remaining)
+        self.assertNotIn(archives[1], remaining)
+        self.assertEqual([p for p in archives[-1].parent.iterdir()
+                          if p.name.endswith(".tmp")], [])
+        if os.name != "nt":
+            self.assertEqual(archives[-1].parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(archives[-1].stat().st_mode & 0o777, 0o600)
+
+    def test_restore_rejects_symlink_before_creating_pre_restore(self) -> None:
+        runner, data = self._runner_and_data()
+        archive = self.tmp / "evil-link.tar.gz"
+        with tarfile.open(archive, "w:gz") as bundle:
+            info = tarfile.TarInfo("demo/link")
+            info.type = tarfile.SYMTYPE
+            info.linkname = "/etc/passwd"
+            bundle.addfile(info)
+        with self.assertRaises(PaddockError):
+            restore(runner, archive)
+        self.assertEqual((data / "slot1.sav").read_bytes(), b"progress")
+        self.assertEqual(list_backups("demo"), [])
+
+    def test_restore_rejects_path_traversal(self) -> None:
+        runner, data = self._runner_and_data()
+        archive = self.tmp / "evil-path.tar.gz"
+        with tarfile.open(archive, "w:gz") as bundle:
+            info = tarfile.TarInfo("demo/../../escape.txt")
+            info.size = 1
+            bundle.addfile(info, io.BytesIO(b"x"))
+        with self.assertRaises(PaddockError):
+            restore(runner, archive)
+        self.assertFalse((self.tmp / "escape.txt").exists())
+        self.assertEqual((data / "slot1.sav").read_bytes(), b"progress")
+        self.assertEqual(list_backups("demo"), [])
+
+    def test_restore_rejects_file_outside_declared_dirs(self) -> None:
+        runner, data = self._runner_and_data()
+        archive = self.tmp / "outside.tar.gz"
+        outside = self.tmp / "outside-target.txt"
+        arcname = f"demo/{str(outside).lstrip('/')}"
+        with tarfile.open(archive, "w:gz") as bundle:
+            info = tarfile.TarInfo(arcname)
+            info.size = 1
+            bundle.addfile(info, io.BytesIO(b"x"))
+        with self.assertRaises(PaddockError) as ctx:
+            restore(runner, archive)
+        self.assertIn("outside", str(ctx.exception).lower())
+        self.assertFalse(outside.exists())
+        self.assertEqual((data / "slot1.sav").read_bytes(), b"progress")
+        self.assertEqual(list_backups("demo"), [])
+
+    def test_restore_protects_source_and_pre_restore_from_pruning(self) -> None:
+        from unittest import mock
+        runner, data = self._runner_and_data()
+        archives = [backup(runner, note=f"old{i}") for i in range(3)]
+        (data / "slot1.sav").write_bytes(b"current")
+        with mock.patch("paddock.saves.MAX_BACKUPS_KEPT", 1):
+            restore(runner, archives[0])
+        self.assertTrue(archives[0].is_file())
+        self.assertEqual((data / "slot1.sav").read_bytes(), b"progress")
+        self.assertTrue(any("pre-restore" in p.name
+                            for p in list_backups("demo")))
+
+    def test_backup_and_restore_wrap_oserror_and_preserve_live_data(self) -> None:
+        from unittest import mock
+        runner, data = self._runner_and_data()
+        with mock.patch("paddock.saves.os.replace",
+                        side_effect=OSError("no space")):
+            with self.assertRaises(PaddockError) as ctx:
+                backup(runner)
+        self.assertIn("no space", str(ctx.exception))
+        self.assertEqual([p for p in (saves.backups_dir() / "demo").glob("*.tmp")], [])
+        archive = backup(runner, note="orig")
+        (data / "slot1.sav").write_bytes(b"current")
+        with mock.patch("paddock.saves.shutil.copy2",
+                        side_effect=OSError("disk full")):
+            with self.assertRaises(PaddockError) as ctx:
+                restore(runner, archive)
+        self.assertIn("disk full", str(ctx.exception))
+        self.assertEqual((data / "slot1.sav").read_bytes(), b"current")
+        self.assertEqual(list(data.parent.glob(".*paddock-*")), [])
+
+    def test_transfer_wraps_oserror(self) -> None:
+        from unittest import mock
+        data_home = Path(os.environ["XDG_DATA_HOME"])
+        source_dir = data_home / "a-data"
+        target_dir = data_home / "b-data"
+        source_dir.mkdir(parents=True)
+        target_dir.mkdir(parents=True)
+        (source_dir / "slot.sav").write_bytes(b"save")
+        (target_dir / "old.sav").write_bytes(b"old")
+        source = Runner(
+            id="a", name="A", summary="", home="", license="MIT",
+            release=Release(provider="url", asset="a", sha256="0" * 64, url="file:///a"),
+            data_dirs=(str(source_dir),),
+        )
+        target = Runner(
+            id="b", name="B", summary="", home="", license="MIT",
+            release=Release(provider="url", asset="a", sha256="0" * 64, url="file:///a"),
+            data_dirs=(str(target_dir),),
+        )
+        with mock.patch("paddock.saves.shutil.copy2",
+                        side_effect=OSError("disk full")):
+            with self.assertRaises(PaddockError) as ctx:
+                transfer(source, target)
+        self.assertIn("disk full", str(ctx.exception))
+
+
+class InstallLimitTests(TempEnv):
+    def test_tar_limits_abort_and_clean_staging(self) -> None:
+        from unittest import mock
+        archive = make_tar(self.tmp / "pkg.tar.gz", {
+            "pkg/a.bin": (b"a" * 50, 0o644),
+            "pkg/b.bin": (b"b" * 50, 0o644),
+        })
+        runner = self.url_runner(archive)
+        root = Path(os.environ["XDG_DATA_HOME"]) / "paddock/runners/demo"
+        with mock.patch("paddock.install.MAX_EXTRACT_MEMBERS", 1):
+            with self.assertRaises(PaddockError):
+                install(runner)
+        self.assertEqual(list_installed(), {})
+        self.assertEqual(list(root.glob(".staging-*")), [])
+        with mock.patch("paddock.install.MAX_EXTRACT_FILE_BYTES", 40):
+            with self.assertRaises(PaddockError):
+                install(runner)
+        self.assertEqual(list_installed(), {})
+        with mock.patch("paddock.install.MAX_EXTRACT_TOTAL_BYTES", 80):
+            with self.assertRaises(PaddockError):
+                install(runner)
+        self.assertEqual(list_installed(), {})
+        self.assertEqual(list(root.glob(".staging-*")), [])
+
+    def test_zip_declared_size_and_compression_bomb_refused(self) -> None:
+        from unittest import mock
+        archive = make_zip(self.tmp / "pkg.zip", {
+            "pkg/a.txt": (b"a" * 100, 0o644),
+        })
+        runner = self.url_runner(archive, strip=1)
+        with mock.patch("paddock.install.MAX_EXTRACT_FILE_BYTES", 10):
+            with self.assertRaises(PaddockError) as ctx:
+                install(runner)
+        self.assertIn("size limit", str(ctx.exception))
+        self.assertEqual(list_installed(), {})
+
+        bomb = self.tmp / "bomb.zip"
+        with zipfile.ZipFile(bomb, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            info = zipfile.ZipInfo("pkg/zeros.bin")
+            info.external_attr = 0o644 << 16
+            bundle.writestr(info, b"\0" * (512 * 1024))
+        bomb_runner = self.url_runner(bomb, strip=1, asset="bomb.zip")
+        with self.assertRaises(PaddockError) as ctx:
+            install(bomb_runner)
+        self.assertIn("compression bomb", str(ctx.exception))
+        self.assertEqual(list_installed(), {})
+
+
+class ErrorContractTests(TempEnv):
+    def test_desktop_api_wraps_oserror(self) -> None:
+        from unittest import mock
+        with mock.patch("paddock.desktop.shutil.copy2",
+                        side_effect=OSError("no space")):
+            with self.assertRaises(PaddockError) as ctx:
+                desktop.install()
+        self.assertIn("no space", str(ctx.exception))
+        desktop.install()
+        with mock.patch.object(Path, "unlink", side_effect=OSError("denied")):
+            with self.assertRaises(PaddockError) as ctx:
+                desktop.remove()
+        self.assertIn("denied", str(ctx.exception))
+        desktop.remove()
+        game = games.Game(id="errgame", name="Err Game", path=self.tmp)
+        with mock.patch.object(Path, "mkdir", side_effect=OSError("readonly")):
+            with self.assertRaises(PaddockError) as ctx:
+                desktop.install_game_shortcut(game)
+        self.assertIn("readonly", str(ctx.exception))
+
+    def test_uninstall_wraps_oserror(self) -> None:
+        from unittest import mock
+        archive = make_tar(self.tmp / "pkg.tar.gz", {"pkg/x": (b"x", 0o644)})
+        runner = self.url_runner(archive)
+        install(runner)
+        with mock.patch("paddock.install.shutil.rmtree",
+                        side_effect=OSError("busy")):
+            with self.assertRaises(PaddockError) as ctx:
+                uninstall("demo")
+        self.assertIn("busy", str(ctx.exception))
+
+    def test_cli_main_reports_oserror_cleanly(self) -> None:
+        import contextlib
+        from unittest import mock
+        err = io.StringIO()
+        with mock.patch("paddock.cli.load_registry",
+                        side_effect=OSError("disco ilegible")), \
+                contextlib.redirect_stderr(err):
+            code = cli.main(["list"])
+        self.assertEqual(code, 1)
+        self.assertIn("disco ilegible", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+
+class PreparedTrackingTests(TempEnv):
+    def _setup_runner(self):
+        archive = make_tar(self.tmp / "pkg.tar.gz", {
+            "pkg/run.sh": (b"#!/bin/sh\n", 0o755),
+        })
+        runner = self.url_runner(archive, argv=["./run.sh"])
+        runner = Runner(**{**runner.__dict__, "setup_arg": "--setup"})
+        info = install(runner)
+        return runner, info
+
+    def test_cli_setup_marks_prepared_only_on_exit_zero(self) -> None:
+        import contextlib
+        import types
+        from unittest import mock
+        runner, info = self._setup_runner()
+        args = types.SimpleNamespace(id="demo", game=None, exe=None,
+                                     dry_run=False, tool=None)
+
+        class FakeProcess:
+            def __init__(self, code: int) -> None:
+                self.code = code
+
+            def wait(self) -> int:
+                return self.code
+
+            def poll(self):
+                return self.code
+
+        with mock.patch("paddock.cli.spawn", return_value=FakeProcess(1)), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            code = cli.cmd_setup(args, {"demo": runner})
+        self.assertEqual(code, 1)
+        self.assertIsNone(settings.prepared("demo"))
+
+        with mock.patch("paddock.cli.spawn",
+                        side_effect=PaddockError("no launch")), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(PaddockError):
+                cli.cmd_setup(args, {"demo": runner})
+        self.assertIsNone(settings.prepared("demo"))
+
+        with mock.patch("paddock.cli.spawn",
+                        return_value=FakeProcess(0)) as fake_spawn, \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = cli.cmd_setup(args, {"demo": runner})
+        self.assertEqual(code, 0)
+        self.assertEqual(settings.prepared("demo")["version"], info.version)
+        fake_spawn.assert_called_once()
 
 
 if __name__ == "__main__":

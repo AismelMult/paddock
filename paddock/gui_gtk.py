@@ -30,7 +30,7 @@ from .install import (install, installed_info, list_installed, uninstall,  # noq
                       verify)
 from .launch import (build_command, build_game_args, launch_log_path,  # noqa: E402
                      missing_requires, runner_options, spawn)
-from .model import Runner  # noqa: E402
+from .model import Hardware, Runner  # noqa: E402
 from .recommend import rank  # noqa: E402
 from .registry import load_registry  # noqa: E402
 from .saves import backup, data_paths, list_backups, prune_backups, restore, transfer  # noqa: E402
@@ -341,6 +341,14 @@ PAGES = (
 )
 
 
+def _set_accessible_label(widget, label: str) -> None:
+    """Best-effort accessible name for icon-only widgets across GTK versions."""
+    try:
+        widget.update_property([Gtk.AccessibleProperty.LABEL], [label])
+    except (AttributeError, TypeError):
+        pass
+
+
 def _fmt_time(value: str | None) -> str:
     if not value:
         return "nunca"
@@ -427,7 +435,14 @@ class PaddockWindow(Adw.ApplicationWindow):
         self.games: list[games.Game] = []
         self.active_runs: list[runtime.ActiveRun] = []
         self.upstream_available: dict[str, upstream.UpstreamRelease] = {}
-        self.hardware = detect()
+        self.hardware = Hardware()
+        self._hardware_loaded = False
+        self._detect_running = False
+        self._checks: list = []
+        self._checks_ready = False
+        self._checks_error = ""
+        self._checks_running = False
+        self._checks_pending = False
         self.stack: Gtk.Stack | None = None
         self.current_page = "library"
         self._run_signature: tuple = ()
@@ -437,7 +452,7 @@ class PaddockWindow(Adw.ApplicationWindow):
 
         try:
             self.runners = load_registry(catalog_paths)
-        except PaddockError as exc:
+        except (PaddockError, OSError) as exc:
             self.runners = {}
             self._startup_error = str(exc)
         else:
@@ -472,7 +487,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             return []
         try:
             return games.scan_and_add()
-        except PaddockError:
+        except (PaddockError, OSError):
             return []
 
     def _fetch_covers_background(self, added: list[games.Game]) -> None:
@@ -510,12 +525,15 @@ class PaddockWindow(Adw.ApplicationWindow):
         actions = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         self.refresh_button = Gtk.Button(icon_name="view-refresh-symbolic")
         self.refresh_button.set_tooltip_text("Redetectar hardware y releer el estado")
+        _set_accessible_label(self.refresh_button, "Redetectar hardware y releer el estado")
         self.refresh_button.add_css_class("flat")
         self.refresh_button.connect("clicked", lambda *_: self.refresh())
         actions.append(self.refresh_button)
 
         self.update_button = Gtk.Button(icon_name="software-update-available-symbolic")
         self.update_button.set_tooltip_text("Buscar y aplicar actualizaciones del catálogo")
+        _set_accessible_label(
+            self.update_button, "Buscar y aplicar actualizaciones del catálogo")
         self.update_button.connect("clicked", lambda *_: self._update_all())
         actions.append(self.update_button)
         topbar.append(actions)
@@ -687,11 +705,10 @@ class PaddockWindow(Adw.ApplicationWindow):
         try:
             self.runners = load_registry(self.catalog_paths)
             self._startup_error = ""
-        except PaddockError as exc:
+        except (PaddockError, OSError) as exc:
             self._startup_error = str(exc)
 
     def refresh(self) -> None:
-        self.hardware = detect()
         self.installed = list_installed()
         self.games = games.list_games()
         self.active_runs = runtime.active_runs()
@@ -702,6 +719,85 @@ class PaddockWindow(Adw.ApplicationWindow):
             runner = self.runners.get(record.runner_id)
             label = record.game_name or (runner.name if runner else record.runner_id)
             self._run_info[record.tag] = (label, record.started)
+        self._start_hardware_refresh()
+        if self._hardware_loaded:
+            self._start_checks_refresh()
+        self._render_pages()
+
+    def _start_hardware_refresh(self) -> None:
+        if self._detect_running:
+            return
+        self._detect_running = True
+
+        def worker() -> None:
+            try:
+                hardware = detect()
+            except Exception as exc:  # noqa: BLE001 - never kill the UI loop
+                GLib.idle_add(self._hardware_failed, exc)
+            else:
+                GLib.idle_add(self._hardware_ready, hardware)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _hardware_ready(self, hardware: Hardware) -> bool:
+        self._detect_running = False
+        self._hardware_loaded = True
+        self.hardware = hardware
+        self._start_checks_refresh()
+        self._render_pages()
+        return GLib.SOURCE_REMOVE
+
+    def _hardware_failed(self, exc: Exception) -> bool:
+        self._detect_running = False
+        self._hardware_loaded = True
+        self._start_checks_refresh()
+        self._render_pages()
+        return GLib.SOURCE_REMOVE
+
+    def _start_checks_refresh(self) -> None:
+        if self._checks_running:
+            self._checks_pending = True
+            return
+        self._checks_running = True
+        self._checks_pending = False
+        hardware = self.hardware
+        runners = dict(self.runners)
+
+        def worker() -> None:
+            try:
+                result = checks(hardware, runners)
+            except Exception as exc:  # noqa: BLE001 - never kill the UI loop
+                GLib.idle_add(self._checks_failed_callback, exc)
+            else:
+                GLib.idle_add(self._checks_ready_callback, result)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _checks_ready_callback(self, result: list) -> bool:
+        self._checks_running = False
+        if self._checks_pending:
+            self._checks_pending = False
+            self._start_checks_refresh()
+            return GLib.SOURCE_REMOVE
+        self._checks = result
+        self._checks_ready = True
+        self._checks_error = ""
+        self._render_pages()
+        return GLib.SOURCE_REMOVE
+
+    def _checks_failed_callback(self, exc: Exception) -> bool:
+        self._checks_running = False
+        if self._checks_pending:
+            self._checks_pending = False
+            self._start_checks_refresh()
+            return GLib.SOURCE_REMOVE
+        self._checks = []
+        self._checks_ready = True
+        self._checks_error = str(exc)
+        self._render_pages()
+        return GLib.SOURCE_REMOVE
+
+    def _render_pages(self) -> None:
         previous = self.current_page
 
         stack = Gtk.Stack()
@@ -1150,6 +1246,8 @@ class PaddockWindow(Adw.ApplicationWindow):
         button = Gtk.MenuButton(icon_name="view-more-symbolic")
         button.set_popover(popover)
         button.add_css_class("flat")
+        button.set_tooltip_text("Acciones del juego")
+        _set_accessible_label(button, "Acciones del juego")
         return button
 
     def _avatar(self, name: str, size: int = 44) -> Gtk.Widget:
@@ -1541,18 +1639,26 @@ class PaddockWindow(Adw.ApplicationWindow):
         checks_card = self._card(spacing=10)
         checks_card.append(self._section_header(
             "Comprobaciones", "Dependencias, integridad de lo instalado y espacio libre."))
-        for check in checks(self.hardware, self.runners):
-            row = Gtk.Box(spacing=10)
-            icon = Gtk.Image(icon_name="emblem-ok-symbolic" if check.ok
-                             else "dialog-warning-symbolic")
-            icon.add_css_class("check-ok" if check.ok else "check-warn")
-            icon.set_valign(Gtk.Align.START)
-            row.append(icon)
-            label = Gtk.Label(label=check.label, xalign=0, wrap=True)
-            label.set_hexpand(True)
-            label.add_css_class("tiny")
-            row.append(label)
-            checks_card.append(row)
+        if self._checks_error:
+            checks_card.append(Gtk.Label(
+                label=f"No se pudieron calcular las comprobaciones: {self._checks_error}",
+                xalign=0, wrap=True))
+        elif not self._checks_ready:
+            checks_card.append(Gtk.Label(
+                label="Comprobando dependencias e integridad…", xalign=0, wrap=True))
+        else:
+            for check in self._checks:
+                row = Gtk.Box(spacing=10)
+                icon = Gtk.Image(icon_name="emblem-ok-symbolic" if check.ok
+                                 else "dialog-warning-symbolic")
+                icon.add_css_class("check-ok" if check.ok else "check-warn")
+                icon.set_valign(Gtk.Align.START)
+                row.append(icon)
+                label = Gtk.Label(label=check.label, xalign=0, wrap=True)
+                label.set_hexpand(True)
+                label.add_css_class("tiny")
+                row.append(label)
+                checks_card.append(row)
         page.append(checks_card)
 
         appearance_card = self._card(spacing=12)
@@ -1574,7 +1680,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                 return
             try:
                 settings.set_theme(value)
-            except PaddockError as exc:
+            except (PaddockError, OSError) as exc:
                 self._error(exc)
                 return
             apply_theme(value)
@@ -1773,6 +1879,8 @@ class PaddockWindow(Adw.ApplicationWindow):
         button = Gtk.MenuButton(icon_name="view-more-symbolic")
         button.set_popover(popover)
         button.add_css_class("flat")
+        button.set_tooltip_text("Acciones del runner")
+        _set_accessible_label(button, "Acciones del runner")
         return button
 
     # --------------------------------------------------------------- games UI
@@ -1788,7 +1896,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             else str(game_id_or_game)
         try:
             game = games.get_game(game_id)
-        except PaddockError as exc:
+        except (PaddockError, OSError) as exc:
             self._error(exc)
             return
 
@@ -1911,7 +2019,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                     target = self.runners.get(runner_id)
                     if target and target.consoles and updated.console not in target.consoles:
                         games.update_game(game.id, console=None)
-            except PaddockError as exc:
+            except (PaddockError, OSError) as exc:
                 self._error(exc)
             self.refresh()
             window.close()
@@ -1937,7 +2045,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                     return
                 try:
                     games.update_game(game.id, console=console)
-                except PaddockError as exc:
+                except (PaddockError, OSError) as exc:
                     self._error(exc)
                 self.refresh()
                 window.close()
@@ -1965,7 +2073,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                 return
             try:
                 games.update_game(game.id, args=parsed)
-            except PaddockError as exc:
+            except (PaddockError, OSError) as exc:
                 self._error(exc)
                 return
             self._toast("Argumentos guardados")
@@ -2039,7 +2147,7 @@ class PaddockWindow(Adw.ApplicationWindow):
         def on_name_apply(row) -> None:
             try:
                 games.update_game(game.id, name=row.get_text())
-            except PaddockError as exc:
+            except (PaddockError, OSError) as exc:
                 self._error(exc)
                 return
             self._toast("Nombre actualizado")
@@ -2156,7 +2264,7 @@ class PaddockWindow(Adw.ApplicationWindow):
     def _toggle_backup(self, game: games.Game, row: Adw.SwitchRow) -> None:
         try:
             games.update_game(game.id, backup=row.get_active())
-        except PaddockError as exc:
+        except (PaddockError, OSError) as exc:
             self._error(exc)
             return
         self._toast("Copia previa activada" if row.get_active() else "Copia previa desactivada")
@@ -2166,7 +2274,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                           field: str) -> None:
         try:
             games.update_game(game.id, **{field: row.get_active()})
-        except PaddockError as exc:
+        except (PaddockError, OSError) as exc:
             self._error(exc)
             return
         label = {"gamescope": "Gamescope", "mangohud": "MangoHud"}.get(field, field)
@@ -2181,7 +2289,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             else:
                 path = desktop.install_game_shortcut(games.get_game(game.id))
                 self._toast(f"Acceso directo creado: {path.name}")
-        except PaddockError as exc:
+        except (PaddockError, OSError) as exc:
             self._error(exc)
             return
         self.refresh()
@@ -2197,7 +2305,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             else:
                 _path, result, _appid = steam.add_game(fresh)
                 self._toast(f"Steam: atajo {result} · reinicia Steam si estaba abierto")
-        except PaddockError as exc:
+        except (PaddockError, OSError) as exc:
             self._error(exc)
             return
         self.refresh()
@@ -2279,7 +2387,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                 env[key] = value
             try:
                 games.update_game(game.id, env=env)
-            except PaddockError as exc:
+            except (PaddockError, OSError) as exc:
                 self._error(exc)
                 return
             self._toast("Variables del juego guardadas")
@@ -2345,7 +2453,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             report("buscando portada…")
             try:
                 covers.fetch_cover(game)
-            except PaddockError:
+            except (PaddockError, OSError):
                 pass
             return games.get_game(game.id)
 
@@ -2361,7 +2469,7 @@ class PaddockWindow(Adw.ApplicationWindow):
     def _on_folder_chosen(self, dialog, result) -> None:
         try:
             folder = dialog.select_folder_finish(result)
-        except GLib.Error:
+        except (GLib.Error, OSError):
             return
         if folder is None:
             return
@@ -2400,12 +2508,12 @@ class PaddockWindow(Adw.ApplicationWindow):
                         try:
                             game = games.add_game(candidate.path, exe=candidate.exe,
                                                   name=candidate.name)
-                        except PaddockError:
+                        except (PaddockError, OSError):
                             continue
                         report(f"buscando portada de {game.name}…")
                         try:
                             covers.fetch_cover(game)
-                        except PaddockError:
+                        except (PaddockError, OSError):
                             pass
                         added.append(game)
                     return added
@@ -2422,7 +2530,12 @@ class PaddockWindow(Adw.ApplicationWindow):
 
     def _remove_game(self, game: games.Game) -> None:
         def callback() -> None:
-            if games.remove_game(game.id):
+            try:
+                removed = games.remove_game(game.id)
+            except (PaddockError, OSError) as exc:
+                self._error(exc)
+                return
+            if removed:
                 self._toast(f"{game.name} quitado de la biblioteca")
                 self.refresh()
 
@@ -2462,14 +2575,14 @@ class PaddockWindow(Adw.ApplicationWindow):
         def on_open(file_dialog, result) -> None:
             try:
                 file = file_dialog.open_finish(result)
-            except GLib.Error:
+            except (GLib.Error, OSError):
                 return
             path = file.get_path() if file is not None else None
             if not path:
                 return
             try:
                 covers.set_cover_from_file(games.get_game(game.id), path)
-            except PaddockError as exc:
+            except (PaddockError, OSError) as exc:
                 self._error(exc)
                 return
             self._toast("Portada actualizada")
@@ -2481,10 +2594,14 @@ class PaddockWindow(Adw.ApplicationWindow):
         dialog.open(self, None, on_open)
 
     def _clear_cover(self, game: games.Game) -> None:
-        current = games.get_game(game.id)
-        if current.cover:
-            (games.covers_dir() / current.cover).unlink(missing_ok=True)
-        games.update_game(game.id, cover=None)
+        try:
+            current = games.get_game(game.id)
+            if current.cover:
+                (games.covers_dir() / current.cover).unlink(missing_ok=True)
+            games.update_game(game.id, cover=None)
+        except (PaddockError, OSError) as exc:
+            self._error(exc)
+            return
         self._toast("Portada eliminada")
         self.refresh()
         if getattr(self, "_details_window", None) is not None:
@@ -2510,14 +2627,14 @@ class PaddockWindow(Adw.ApplicationWindow):
         def on_open(file_dialog, result) -> None:
             try:
                 file = file_dialog.open_finish(result)
-            except GLib.Error:
+            except (GLib.Error, OSError):
                 return
             path = file.get_path() if file is not None else None
             if not path:
                 return
             try:
                 games.update_game(game.id, exe=path)
-            except PaddockError as exc:
+            except (PaddockError, OSError) as exc:
                 self._error(exc)
                 return
             self._toast("Ejecutable actualizado")
@@ -2580,7 +2697,11 @@ class PaddockWindow(Adw.ApplicationWindow):
         bottom.set_halign(Gtk.Align.END)
 
         def clear_options() -> None:
-            settings.set_runner_options(runner.id, args=[], env={}, tool="")
+            try:
+                settings.set_runner_options(runner.id, args=[], env={}, tool="")
+            except (PaddockError, OSError) as exc:
+                self._error(exc)
+                return
             self._toast(f"Opciones de {runner.name} borradas")
             window.close()
 
@@ -2610,7 +2731,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                 settings.set_runner_options(
                     runner.id, args=parsed_args, env=env,
                     tool=tool_values[tool_row.get_selected()])
-            except PaddockError as exc:
+            except (PaddockError, OSError) as exc:
                 self._error(exc)
                 return
             self._toast(f"Opciones de {runner.name} guardadas")
@@ -2695,9 +2816,34 @@ class PaddockWindow(Adw.ApplicationWindow):
             state.add(Adw.ActionRow(
                 title=f"Instalado {info.version}",
                 subtitle=f"{info.path} · {len(info.files)} archivos"))
-            state.add(Adw.ActionRow(title="Integridad",
-                                    subtitle="OK" if not verify(runner.id)
-                                    else "hay archivos modificados o ausentes"))
+            integrity_row = Adw.ActionRow(title="Integridad", subtitle="comprobando…")
+            state.add(integrity_row)
+
+            def apply_integrity(problems: list[str]) -> bool:
+                try:
+                    integrity_row.set_subtitle(
+                        "OK" if not problems
+                        else "hay archivos modificados o ausentes")
+                except Exception:  # noqa: BLE001 - the window may be gone
+                    pass
+                return GLib.SOURCE_REMOVE
+
+            def integrity_failed(exc: Exception) -> bool:
+                try:
+                    integrity_row.set_subtitle(f"no se pudo comprobar: {exc}")
+                except Exception:  # noqa: BLE001
+                    pass
+                return GLib.SOURCE_REMOVE
+
+            def integrity_worker() -> None:
+                try:
+                    problems = verify(runner.id)
+                except Exception as exc:  # noqa: BLE001 - shown on the GTK thread
+                    GLib.idle_add(integrity_failed, exc)
+                else:
+                    GLib.idle_add(apply_integrity, problems)
+
+            threading.Thread(target=integrity_worker, daemon=True).start()
         if runner.setup_arg and info is not None:
             prepared = settings.prepared(runner.id)
             ready = prepared is not None and prepared["version"] == info.version
@@ -2822,7 +2968,11 @@ class PaddockWindow(Adw.ApplicationWindow):
 
         def on_response(_dialog, response: str) -> None:
             if response == "accept":
-                settings.accept_license(runner.id, runner.license)
+                try:
+                    settings.accept_license(runner.id, runner.license)
+                except (PaddockError, OSError) as exc:
+                    self._error(exc)
+                    return
                 proceed()
 
         dialog.connect("response", on_response)
@@ -2841,7 +2991,11 @@ class PaddockWindow(Adw.ApplicationWindow):
         self._ensure_license(runner, proceed)
 
     def _play_game(self, game: games.Game, runner: Runner | None = None) -> None:
-        fresh = games.get_game(game.id)
+        try:
+            fresh = games.get_game(game.id)
+        except (PaddockError, OSError) as exc:
+            self._error(exc)
+            return
         if self._runs_for_game(fresh.id):
             self._stop_game(fresh)
             return
@@ -2851,7 +3005,11 @@ class PaddockWindow(Adw.ApplicationWindow):
                 "No hay ningún runner instalado capaz de lanzar juegos.\n\n"
                 "Abre la pestaña Runners e instala uno (por ejemplo larp (Community))."))
             return
-        info = installed_info(runner.id)
+        try:
+            info = installed_info(runner.id)
+        except (PaddockError, OSError) as exc:
+            self._error(exc)
+            return
         if info is None:
             self._error(PaddockError(f"{runner.id} no está instalado"))
             return
@@ -2860,33 +3018,41 @@ class PaddockWindow(Adw.ApplicationWindow):
                 runner, exe=fresh.exe if runner.game_arg else None,
                 console=fresh.console if runner.console_arg else None,
                 extra=list(fresh.args))
-        except PaddockError as exc:
+        except (PaddockError, OSError) as exc:
             self._error(exc)
             return
-        backup_note = ""
-        if fresh.backup and runner.data_dirs:
-            try:
-                archive = backup(runner, note="pre-play")
-                backup_note = f" · copia {archive.name}"
-            except PaddockError:
-                pass
-        try:
+
+        def work(report) -> str:
+            backup_note = ""
+            if fresh.backup and runner.data_dirs:
+                report("copia de seguridad previa…")
+                try:
+                    archive = backup(runner, note="pre-play")
+                    backup_note = f" · copia {archive.name}"
+                except (PaddockError, OSError):
+                    pass
+            report("lanzando…")
             spawn(runner, info, args, game_id=fresh.id, game_name=fresh.name,
                   extra_env=dict(fresh.env),
                   gamescope=fresh.gamescope, mangohud=fresh.mangohud)
-        except PaddockError as exc:
-            self._error(exc)
-            return
-        games.record_play(fresh.id)
-        self.refresh()
-        self._toast(f"{fresh.name} lanzado con {runner.name}{backup_note} · registro en "
-                    f"{launch_log_path(runner.id)}")
-        if getattr(self, "_details_window", None) is not None:
-            self._details_window.close()
-            self._game_details(fresh.id)
+            return backup_note
+
+        def done(backup_note: str) -> None:
+            games.record_play(fresh.id)
+            self._toast(f"{fresh.name} lanzado con {runner.name}{backup_note} · "
+                        f"registro en {launch_log_path(runner.id)}")
+            if getattr(self, "_details_window", None) is not None:
+                self._details_window.close()
+                self._game_details(fresh.id)
+
+        self._task(f"Lanzando {fresh.name}", work, done, progress=True)
 
     def _play(self, runner: Runner) -> None:
-        info = installed_info(runner.id)
+        try:
+            info = installed_info(runner.id)
+        except (PaddockError, OSError) as exc:
+            self._error(exc)
+            return
         if info is None:
             self._install(runner)
             return
@@ -2914,7 +3080,7 @@ class PaddockWindow(Adw.ApplicationWindow):
             spawn(runner, info, extra,
                   game_id=game.id if game else None,
                   game_name=game.name if game else None)
-        except PaddockError as exc:
+        except (PaddockError, OSError) as exc:
             self._error(exc)
             return
         if game is not None:
@@ -2923,7 +3089,11 @@ class PaddockWindow(Adw.ApplicationWindow):
         self._toast(f"{runner.name} lanzado · registro en {launch_log_path(runner.id)}")
 
     def _prepare(self, runner: Runner, game: games.Game | None = None) -> None:
-        info = installed_info(runner.id)
+        try:
+            info = installed_info(runner.id)
+        except (PaddockError, OSError) as exc:
+            self._error(exc)
+            return
         if info is None:
             self._error(PaddockError(f"{runner.id} no está instalado"))
             return
@@ -2953,16 +3123,40 @@ class PaddockWindow(Adw.ApplicationWindow):
                 runner, exe=exe if runner.game_arg else None,
                 console=(game.console if game and runner.console_arg else None),
                 extra=list(game.args) if game else [], setup=True)
-            spawn(runner, info, args,
-                  game_id=game.id if game else None,
-                  game_name=game.name if game else None,
-                  extra_env=dict(game.env) if game else None)
-        except PaddockError as exc:
+            process = spawn(runner, info, args,
+                            game_id=game.id if game else None,
+                            game_name=game.name if game else None,
+                            extra_env=dict(game.env) if game else None)
+        except (PaddockError, OSError) as exc:
             self._error(exc)
             return
-        settings.mark_prepared(runner.id, info.version)
         self.refresh()
-        self._toast(f"Preparación de {runner.name} lanzada · ver registro")
+        self._toast(f"Preparación de {runner.name} lanzada · se marcará al completarse")
+
+        def finish_preparation(code: int) -> bool:
+            if code == 0:
+                try:
+                    settings.mark_prepared(runner.id, info.version)
+                except (PaddockError, OSError) as exc:
+                    self._error(exc)
+                    return GLib.SOURCE_REMOVE
+                self._toast(f"Preparación de {runner.name} completada")
+                self.refresh()
+            else:
+                self._toast(
+                    f"Preparación de {runner.name} no completada (código {code}); "
+                    "no se marca como preparada")
+            return GLib.SOURCE_REMOVE
+
+        def wait_preparation() -> None:
+            try:
+                code = process.wait()
+            except Exception as exc:  # noqa: BLE001 - shown on the GTK thread
+                GLib.idle_add(self._error, exc)
+                return
+            GLib.idle_add(finish_preparation, code)
+
+        threading.Thread(target=wait_preparation, daemon=True).start()
 
     def _stop_run(self, run: runtime.ActiveRun) -> None:
         record = run.record
@@ -3015,32 +3209,42 @@ class PaddockWindow(Adw.ApplicationWindow):
         def on_open(file_dialog, result) -> None:
             try:
                 file = file_dialog.open_finish(result)
-            except GLib.Error:
+            except (GLib.Error, OSError):
                 return
             path = file.get_path() if file is not None else None
             if not path:
                 self._error(PaddockError("no se pudo leer la ruta elegida"))
                 return
-            settings.set_game_path(runner.id, path)
+            try:
+                settings.set_game_path(runner.id, path)
+            except (PaddockError, OSError) as exc:
+                self._error(exc)
+                return
             self._toast(f"Ejecutable guardado para {runner.name}")
             if then_play:
-                info = installed_info(runner.id)
+                try:
+                    info = installed_info(runner.id)
+                except (PaddockError, OSError) as exc:
+                    self._error(exc)
+                    return
                 if info is not None:
                     self._spawn(runner, info, [path])
 
         dialog.open(self, None, on_open)
 
     def _verify(self, runner: Runner) -> None:
-        problems = verify(runner.id)
-        if not problems:
-            self._toast(f"{runner.name}: todos los archivos coinciden")
-            return
-        dialog = Adw.AlertDialog(
-            heading=f"{runner.name}: {len(problems)} problema(s)",
-            body="\n".join(problems[:12])
-                 + ("\n…" if len(problems) > 12 else ""))
-        dialog.add_response("close", "Cerrar")
-        dialog.present(self)
+        def done(problems: list[str]) -> None:
+            if not problems:
+                self._toast(f"{runner.name}: todos los archivos coinciden")
+                return
+            dialog = Adw.AlertDialog(
+                heading=f"{runner.name}: {len(problems)} problema(s)",
+                body="\n".join(problems[:12])
+                     + ("\n…" if len(problems) > 12 else ""))
+            dialog.add_response("close", "Cerrar")
+            dialog.present(self)
+
+        self._task(f"Verificando {runner.name}", lambda: verify(runner.id), done)
 
     def _backup(self, runner: Runner) -> None:
         def done(archive: Path) -> None:
@@ -3134,7 +3338,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                 return
             try:
                 settings.set_catalog_url(url)
-            except PaddockError as exc:
+            except (PaddockError, OSError) as exc:
                 self._error(exc)
                 return
             self._toast("URL del catálogo actualizada")
@@ -3144,7 +3348,12 @@ class PaddockWindow(Adw.ApplicationWindow):
         dialog.present(self)
 
     def _remove_remote_catalog(self) -> None:
-        if upstream.remove_remote_catalog():
+        try:
+            removed = upstream.remove_remote_catalog()
+        except OSError as exc:
+            self._error(exc)
+            return
+        if removed:
             self._reload_registry()
             self.refresh()
             self._toast("Catálogo remoto eliminado")
@@ -3160,7 +3369,7 @@ class PaddockWindow(Adw.ApplicationWindow):
                 report(f"consultando {runner.name}…")
                 try:
                     release = upstream.check_upstream(runner)
-                except PaddockError as exc:
+                except (PaddockError, OSError) as exc:
                     report(f"{runner.id}: {exc}")
                     continue
                 if release is not None:
@@ -3214,12 +3423,15 @@ class PaddockWindow(Adw.ApplicationWindow):
     def _refresh_update_button(self) -> None:
         pending = self._updates()
         if pending:
-            self.update_button.set_tooltip_text(
-                f"{len(pending)} actualización(es) disponible(s)")
+            text = f"{len(pending)} actualización(es) disponible(s)"
+            self.update_button.set_tooltip_text(text)
+            _set_accessible_label(self.update_button, text)
             self.update_button.remove_css_class("flat")
             self.update_button.add_css_class("suggested-action")
         else:
-            self.update_button.set_tooltip_text("Todo actualizado")
+            text = "Todo actualizado"
+            self.update_button.set_tooltip_text(text)
+            _set_accessible_label(self.update_button, text)
             self.update_button.remove_css_class("suggested-action")
             self.update_button.add_css_class("flat")
 
@@ -3345,12 +3557,18 @@ class PaddockWindow(Adw.ApplicationWindow):
 
     def _open_path(self, path: Path) -> None:
         path = Path(path)
-        if path.parent.exists() and not path.exists():
-            path = path.parent
-        if not path.exists():
-            self._error(PaddockError(f"no existe: {path}"))
-            return
-        Gio.AppInfo.launch_default_for_uri(path.resolve().as_uri(), None)
+        try:
+            if path.parent.exists() and not path.exists():
+                path = path.parent
+            if not path.exists():
+                self._error(PaddockError(f"no existe: {path}"))
+                return
+            Gio.AppInfo.launch_default_for_uri(path.resolve().as_uri(), None)
+        except (OSError, GLib.Error) as exc:
+            self._error(PaddockError(f"no se pudo abrir {path}: {exc}"))
 
     def _open_url(self, url: str) -> None:
-        Gio.AppInfo.launch_default_for_uri(url, None)
+        try:
+            Gio.AppInfo.launch_default_for_uri(url, None)
+        except (OSError, GLib.Error) as exc:
+            self._error(PaddockError(f"no se pudo abrir el enlace: {exc}"))

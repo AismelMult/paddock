@@ -11,7 +11,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from .util import require, xdg_data_home
+from .util import PaddockError, require, xdg_data_home
 
 DESKTOP_NAME = "io.github.paddockhub.Paddock.desktop"
 ICON_NAME = "io.github.paddockhub.Paddock.svg"
@@ -42,32 +42,40 @@ def _desktop_exec(args: list[str]) -> str:
 
 
 def install() -> tuple[Path, Path]:
-    source_desktop = DATA_DIR / DESKTOP_NAME
-    source_icon = DATA_DIR / "icons" / "hicolor" / "scalable" / "apps" / ICON_NAME
-    require(source_desktop.is_file(), "the packaged .desktop file is missing")
-    require(source_icon.is_file(), "the packaged icon is missing")
+    try:
+        source_desktop = DATA_DIR / DESKTOP_NAME
+        source_icon = DATA_DIR / "icons" / "hicolor" / "scalable" / "apps" / ICON_NAME
+        require(source_desktop.is_file(), "the packaged .desktop file is missing")
+        require(source_icon.is_file(), "the packaged icon is missing")
 
-    executable = shutil.which("paddock") or "paddock"
-    lines = []
-    for line in source_desktop.read_text(encoding="utf-8").splitlines():
-        if line.startswith("Exec="):
-            line = f"Exec={_desktop_exec([executable, 'gui'])}"
-        lines.append(line)
+        executable = shutil.which("paddock") or "paddock"
+        lines = []
+        for line in source_desktop.read_text(encoding="utf-8").splitlines():
+            if line.startswith("Exec="):
+                line = f"Exec={_desktop_exec([executable, 'gui'])}"
+            lines.append(line)
 
-    targets = (desktop_target(), icon_target())
-    for target in targets:
-        target.parent.mkdir(parents=True, exist_ok=True)
-    targets[0].write_text("\n".join(lines) + "\n", encoding="utf-8")
-    shutil.copy2(source_icon, targets[1])
-    return targets
+        targets = (desktop_target(), icon_target())
+        for target in targets:
+            target.parent.mkdir(parents=True, exist_ok=True)
+        targets[0].write_text("\n".join(lines) + "\n", encoding="utf-8")
+        shutil.copy2(source_icon, targets[1])
+        return targets
+    except OSError as exc:
+        raise PaddockError(
+            f"no se pudo instalar el acceso directo: {exc}") from exc
 
 
 def remove() -> list[Path]:
     removed = []
-    for target in (desktop_target(), icon_target()):
-        if target.exists():
-            target.unlink()
-            removed.append(target)
+    try:
+        for target in (desktop_target(), icon_target()):
+            if target.exists():
+                target.unlink()
+                removed.append(target)
+    except OSError as exc:
+        raise PaddockError(
+            f"no se pudo quitar el acceso directo: {exc}") from exc
     return removed
 
 
@@ -90,30 +98,38 @@ def install_game_shortcut(game) -> Path:
     from . import covers
 
     require(bool(game.id), "el juego necesita un id")
-    executable = shutil.which("paddock") or "paddock"
-    cover = covers.cover_path(game)
-    icon = str(cover) if cover is not None else "io.github.paddockhub.Paddock"
-    name = " ".join(str(game.name).splitlines()).strip() or game.id
-    lines = [
-        "[Desktop Entry]",
-        "Type=Application",
-        "Version=1.0",
-        f"Name={name}",
-        "Comment=Lanzar con Paddock",
-        f"Exec={_desktop_exec([executable, 'games', 'play', game.id])}",
-        f"Icon={icon}",
-        "Terminal=false",
-        "Categories=Game;",
-    ]
-    target = game_entry_path(game.id)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return target
+    try:
+        executable = shutil.which("paddock") or "paddock"
+        cover = covers.cover_path(game)
+        icon = str(cover) if cover is not None else "io.github.paddockhub.Paddock"
+        name = " ".join(str(game.name).splitlines()).strip() or game.id
+        lines = [
+            "[Desktop Entry]",
+            "Type=Application",
+            "Version=1.0",
+            f"Name={name}",
+            "Comment=Lanzar con Paddock",
+            f"Exec={_desktop_exec([executable, 'games', 'play', game.id])}",
+            f"Icon={icon}",
+            "Terminal=false",
+            "Categories=Game;",
+        ]
+        target = game_entry_path(game.id)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return target
+    except OSError as exc:
+        raise PaddockError(
+            f"no se pudo crear el acceso directo de {game.id}: {exc}") from exc
 
 
 def remove_game_shortcut(game_id: str) -> bool:
     target = game_entry_path(game_id)
-    if target.is_file():
-        target.unlink()
-        return True
+    try:
+        if target.is_file():
+            target.unlink()
+            return True
+    except OSError as exc:
+        raise PaddockError(
+            f"no se pudo quitar el acceso directo de {game_id}: {exc}") from exc
     return False

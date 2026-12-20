@@ -5,7 +5,7 @@ const path = require('path');
 const { fileURLToPath } = require('url');
 const { spawn } = require('child_process');
 const {
-  app, BrowserWindow, ipcMain, dialog, shell, Menu, Notification, nativeTheme, screen, nativeImage,
+  app, BrowserWindow, ipcMain, dialog, shell, Menu, Notification, nativeTheme, screen, nativeImage, session,
 } = require('electron');
 
 const { CATALOG, CATALOG_BY_ID, CONSOLES, OPTION_GROUPS, PLACEHOLDERS, catalogPort, paletteFor } = require('./catalog');
@@ -24,7 +24,7 @@ const saves = require('./saves');
 const uninstall = require('./uninstall');
 const mods = require('./mods');
 const updates = require('./updates');
-const { fileExists, dirExists, nowIso, formatDuration } = require('./util');
+const { fileExists, dirExists, nowIso, formatDuration, writeTextAtomic } = require('./util');
 
 // Arranque ligero y menos memoria: sin caché de shaders en disco, sin
 // servicios de fondo de Chromium que la app no usa (Cast, sugerencias,
@@ -92,6 +92,18 @@ if (TRACE_ON) {
   trace('main.module_start', `argv0=${process.argv[1] || ''}`);
 }
 
+// Un rechazo o error no capturado en una tarea de fondo no debe tumbar la app:
+// se registra en la traza (si está activa) y en consola, y la ventana sigue viva.
+process.on('unhandledRejection', (reason) => {
+  const msg = reason && reason.message ? reason.message : String(reason);
+  trace('process.unhandledRejection', msg);
+  try { console.error('Paddock: promesa rechazada sin capturar:', reason); } catch { /* ignorar */ }
+});
+process.on('uncaughtException', (err) => {
+  trace('process.uncaughtException', (err && err.message) || String(err));
+  try { console.error('Paddock: excepción no capturada:', err); } catch { /* ignorar */ }
+});
+
 let mainWindow = null;
 let cfg = null;
 let manager = null;
@@ -99,8 +111,10 @@ let activeLarpBridge = null;
 let installing = new Set();
 const modsQueues = new Map();
 const modsBusyPorts = new Set();
-const updatesState = { cache: updates.defaultCache(), checking: false, promise: null };
+const updatesState = { cache: updates.defaultCache(), checking: false, promise: null, generation: 0 };
 const portwatchLive = { data: null, loading: false, error: '', promise: null };
+const hardwareState = { promise: null, folder: null };
+let configGeneration = 0;
 let startupDone = false;
 
 /** Idioma de la interfaz para los diálogos nativos ('en' por defecto, 'es' opcional). */
@@ -109,6 +123,31 @@ function uiIsEs() {
 }
 function uiText(es, en) {
   return uiIsEs() ? es : en;
+}
+
+/** Sincroniza los diálogos/menús nativos con el tema claro u oscuro elegido. */
+function applyNativeTheme() {
+  try {
+    nativeTheme.themeSource = cfg && cfg.settings && cfg.settings.theme === 'light' ? 'light' : 'dark';
+  } catch { /* ignorar */ }
+}
+
+/**
+ * Endurecimiento de la sesión: la app no necesita cámara, micrófono,
+ * geolocalización ni notificaciones web. Solo se permite escribir en el
+ * portapapeles (botones Copiar); todo lo demás se deniega.
+ */
+function hardenSession() {
+  try {
+    const allowed = new Set(['clipboard-sanitized-write', 'clipboard-write']);
+    const ses = session.defaultSession;
+    ses.setPermissionRequestHandler((_webContents, permission, callback) => {
+      callback(allowed.has(permission));
+    });
+    ses.setPermissionCheckHandler((_webContents, permission) => allowed.has(permission));
+  } catch (err) {
+    trace('session.harden_error', (err && err.message) || String(err));
+  }
 }
 
 /** Serializa las mutaciones de mods por port para no perder cambios de state.json. */
@@ -236,6 +275,14 @@ function hardwareIsFresh() {
 
 /** Reanaliza el hardware del equipo (GPU, CPU, RAM, pantalla y disco del juego). */
 async function refreshHardware({ broadcast = true } = {}) {
+  const folder = cfg && cfg.game ? cfg.game.folder : '';
+  // Deduplica análisis simultáneos del mismo equipo; si cambió la carpeta del
+  // juego, espera al anterior y relanza el análisis con la carpeta nueva.
+  if (hardwareState.promise) {
+    if (hardwareState.folder === folder) return hardwareState.promise;
+    try { await hardwareState.promise; } catch { /* el anterior falló: se relanza igualmente */ }
+    if (hardwareState.promise) return refreshHardware({ broadcast });
+  }
   let display = null;
   try {
     const d = screen.getPrimaryDisplay();
@@ -248,15 +295,31 @@ async function refreshHardware({ broadcast = true } = {}) {
   } catch {
     display = null;
   }
+  const gen = configGeneration;
   trace('hardware.detect.start');
-  const result = await hardware.detectHardware({ display, gameFolder: cfg.game.folder });
-  trace('hardware.detect.done');
-  if (result && result.detected) {
-    cfg.hardware = result;
-    save();
-    if (broadcast) pushState();
+  const run = (async () => {
+    const result = await hardware.detectHardware({ display, gameFolder: folder });
+    trace('hardware.detect.done');
+    // Si la configuración se importó o restableció mientras se analizaba, el
+    // resultado antiguo no debe pisar la configuración nueva.
+    if (gen !== configGeneration) return result;
+    if (result && result.detected) {
+      cfg.hardware = result;
+      save();
+      if (broadcast) pushState();
+    }
+    return result;
+  })();
+  hardwareState.folder = folder;
+  hardwareState.promise = run;
+  try {
+    return await run;
+  } finally {
+    if (hardwareState.promise === run) {
+      hardwareState.promise = null;
+      hardwareState.folder = null;
+    }
   }
-  return result;
 }
 
 function stats() {
@@ -576,15 +639,70 @@ async function checkUpdates() {
   updatesState.checking = true;
   pushUpdates();
   updatesState.promise = (async () => {
+    const cache = updatesState.cache || (updatesState.cache = updates.defaultCache());
+    if (!cache.entries || typeof cache.entries !== 'object') cache.entries = {};
+    const gen = updatesState.generation;
+    // Foto de cada entrada antes de salir a la red: si mientras tanto se instala,
+    // traduce o desinstala un port, su entrada nueva no se pisa con la antigua.
+    const before = new Map();
+    for (const { port } of targets) {
+      before.set(port.id, JSON.stringify(cache.entries[port.id] || null));
+    }
+    const results = new Array(targets.length).fill(null);
+    let next = 0;
+    const worker = async () => {
+      while (next < targets.length) {
+        const idx = next;
+        next += 1;
+        const target = targets[idx];
+        const id = target && target.port && target.port.id;
+        if (!id) continue;
+        const cached = cache.entries[id] || null;
+        try {
+          results[idx] = await updates.checkPort({
+            port: target.port,
+            entry: target.entry || null,
+            cached,
+            fetchRelease: installer.fetchLatestRelease,
+            fetchTag: installer.fetchLatestTag,
+          });
+        } catch (err) {
+          results[idx] = {
+            portId: id, repo: updates.githubSlug(target.entry) || '', checkedAt: nowIso(), ok: false,
+            error: updates.friendlyError(err), currentVersion: null, currentSource: null, latestVersion: '',
+            latestTag: '', latestName: '', notes: '', htmlUrl: '', publishedAt: null, source: '',
+            etag: '', canAutoUpdate: updates.canAutoUpdate(target.entry), updateAvailable: false, translations: {},
+          };
+        }
+      }
+    };
     try {
-      updatesState.cache = updates.loadCache(configModule.dataDir());
-      await updates.checkAll({
-        targets,
-        cache: updatesState.cache,
-        fetchRelease: installer.fetchLatestRelease,
-        fetchTag: installer.fetchLatestTag,
-      });
-      updates.saveCache(configModule.dataDir(), updatesState.cache);
+      await Promise.all(Array.from({ length: Math.min(4, targets.length) }, () => worker()));
+      // Si hubo un reset mientras se consultaba GitHub, se descarta el lote.
+      if (gen !== updatesState.generation || cache !== updatesState.cache) return summarizeUpdates();
+      let committed = 0;
+      for (let i = 0; i < results.length; i += 1) {
+        const result = results[i];
+        if (!result) continue;
+        const id = result.portId;
+        const current = cache.entries[id] || null;
+        if (JSON.stringify(current) !== before.get(id)) continue; // cambió durante la consulta
+        // Conserva traducciones que hayan podido añadirse a la entrada original.
+        if (current && current.translations && result.translations && typeof result.translations === 'object') {
+          const merged = { ...result.translations };
+          for (const [lang, value] of Object.entries(current.translations)) {
+            if (!merged[lang]) merged[lang] = value;
+          }
+          result.translations = merged;
+        }
+        cache.entries[id] = result;
+        committed += 1;
+      }
+      if (committed > 0) {
+        const stamp = nowIso();
+        if (!cache.checkedAt || String(stamp) > String(cache.checkedAt)) cache.checkedAt = stamp;
+        updates.saveCache(configModule.dataDir(), cache);
+      }
     } catch {
       /* una comprobación fallida nunca debe bloquear la app */
     }
@@ -601,6 +719,18 @@ async function checkUpdates() {
 
 function save() {
   configModule.saveConfig(cfg);
+}
+
+/** Ejecuta una mutación de configuración y revierte cfg si el guardado falla. */
+function withConfigRollback(fn) {
+  const snapshot = structuredClone(cfg);
+  try {
+    return fn();
+  } catch (err) {
+    cfg = snapshot;
+    applyNativeTheme();
+    throw err;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -670,6 +800,7 @@ let configExistedAtStart = false;
 function loadInitialConfig() {
   configExistedAtStart = fileExists(configModule.configPath());
   cfg = configModule.loadConfig();
+  applyNativeTheme();
   loadUpdatesCache();
   try {
     portwatchLive.data = portwatch.loadLiveCache(configModule.dataDir());
@@ -787,15 +918,11 @@ function savePort(payload) {
   if (consoleMode === 'env' && !String(payload.consoleEnv || '').trim()) {
     throw new Error('Si eliges «variable de entorno» para la consola, indica el nombre de la variable (ej. XCL_DEVICE_TYPE).');
   }
-  for (const [key, value] of Object.entries(payload.env || {})) {
-    const envName = String(key).trim();
-    if (envName === '') {
-      if (String(value).trim() !== '') throw new Error('Hay una variable de entorno con valor pero sin nombre.');
-      continue;
-    }
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(envName)) {
-      throw new Error(`Nombre de variable de entorno inválido: «${envName}». Usa letras, números y guion bajo, y no empieces por un número.`);
-    }
+  const envCheck = configModule.validateEnv(payload.env || {});
+  if (envCheck.errors.length) {
+    const err = envCheck.errors[0];
+    if (err.code === 'missing-name') throw new Error('Hay una variable de entorno con valor pero sin nombre.');
+    throw new Error(`Nombre de variable de entorno inválido: «${err.key}». Usa letras, números y guion bajo, y no empieces por un número.`);
   }
   const c = ctx();
   let port;
@@ -893,6 +1020,7 @@ function updateSettings(patch) {
   if (typeof patch.closeOnLaunch === 'boolean') s.closeOnLaunch = patch.closeOnLaunch;
   if (typeof patch.autoCheckUpdates === 'boolean') s.autoCheckUpdates = patch.autoCheckUpdates;
   if (['series-s', 'series-x'].includes(patch.console)) s.console = patch.console;
+  applyNativeTheme();
   save();
 }
 
@@ -920,19 +1048,13 @@ function saveGame(patch) {
   if (patch.exe != null) next.exe = String(patch.exe).trim();
   if (patch.extraArgs != null) next.extraArgs = String(patch.extraArgs);
   if (patch.env != null) {
-    for (const [rawKey, rawVal] of Object.entries(patch.env)) {
-      const key = String(rawKey).trim();
-      if (!key) {
-        if (String(rawVal == null ? '' : rawVal).trim() !== '') {
-          throw new Error('Hay una variable de entorno con valor pero sin nombre.');
-        }
-        continue;
-      }
-      if (/[\s\u0000=]/.test(key) || ['__proto__', 'constructor', 'prototype'].includes(key)) {
-        throw new Error(`Nombre de variable de entorno inválido: ${rawKey}`);
-      }
+    const envCheck = configModule.validateEnv(patch.env);
+    if (envCheck.errors.length) {
+      const err = envCheck.errors[0];
+      if (err.code === 'missing-name') throw new Error('Hay una variable de entorno con valor pero sin nombre.');
+      throw new Error(`Nombre de variable de entorno inválido: «${err.key}». Usa letras, números y guion bajo, y no empieces por un número.`);
     }
-    next.env = configModule.normalizeEnv(patch.env);
+    next.env = envCheck.env;
   }
   const folderChanged = patch.folder != null && !sameGamePath(next.folder, prevFolder);
   const exeChanged = patch.exe != null && !sameGamePath(next.exe, prevExe);
@@ -1304,14 +1426,39 @@ function exportReport() {
   const text = `${lines.join('\n')}\n`;
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   const target = path.join(configModule.dataDir(), `diagnostico-${stamp}.md`);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, text, 'utf8');
+  writeTextAtomic(target, text, { encoding: 'utf8' });
   return { path: target, text };
 }
 
 // ---------------------------------------------------------------------------
 // IPC
 // ---------------------------------------------------------------------------
+
+/** Abre una carpeta en el Explorador y convierte el fallo en error si lo hay. */
+async function openPathOrThrow(target) {
+  const err = await shell.openPath(target);
+  if (err) throw new Error(`No se pudo abrir la carpeta: ${err}`);
+  return { ok: true, path: target };
+}
+
+/** ¿La ruta pertenece a una ubicación conocida de Paddock o del juego? */
+function isAllowedRevealTarget(target) {
+  if (!target || typeof target !== 'string' || !fs.existsSync(target)) return false;
+  const resolved = path.resolve(target);
+  const roots = [configModule.dataDir(), configModule.logsDir(), ctx().portsDir];
+  if (cfg.game && cfg.game.folder) roots.push(cfg.game.folder);
+  if (cfg.game && cfg.game.exe && sameGamePath(resolved, cfg.game.exe)) return true;
+  for (const port of cfg.ports || []) {
+    if (port && port.folder) roots.push(port.folder);
+  }
+  return roots.some((root) => root && security.insideRoot(resolved, root));
+}
+
+function cleanDialogText(value, fallback, maxLength = 120) {
+  if (typeof value !== 'string') return fallback;
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLength);
+  return cleaned || fallback;
+}
 
 function registerIpc() {
   const handle = (channel, fn, { waitStartup = true } = {}) => {
@@ -1322,7 +1469,10 @@ function registerIpc() {
         // Nada de la app se ejecuta hasta que termina el arranque en segundo plano,
         // salvo el primer estado optimista que pinta la ventana al instante.
         if (waitStartup) await startupReady;
-        return await fn(payload);
+        // Los handlers reciben siempre un objeto: evita errores crípticos de
+        // destructuring si el renderer envía null/undefined o un tipo inesperado.
+        const safePayload = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+        return await fn(safePayload);
       } catch (err) {
         return { __error: (err && err.message) || String(err) };
       }
@@ -1396,7 +1546,13 @@ function registerIpc() {
     const prevExisting = payload && payload.id ? cfg.ports.find((p) => p.id === payload.id) : null;
     const prevIndex = prevExisting ? cfg.ports.indexOf(prevExisting) : -1;
     const prevActive = cfg.activePortId;
-    const port = savePort(payload);
+    let port;
+    try {
+      port = withConfigRollback(() => savePort(payload));
+    } catch (err) {
+      // savePort ya revierte cfg si save() falla.
+      throw err;
+    }
     if (kbPayload) {
       try {
         keybinds.writeForPort({ port, payload: kbPayload, game: cfg.game, ctx: ctx() });
@@ -1405,7 +1561,7 @@ function registerIpc() {
         if (prevExisting && prevIndex >= 0) cfg.ports[prevIndex] = prevExisting;
         else cfg.ports = cfg.ports.filter((p) => p.id !== port.id);
         cfg.activePortId = prevActive;
-        save();
+        try { save(); } catch { /* se propaga el error original de bindings */ }
         throw err;
       }
     }
@@ -1421,19 +1577,19 @@ function registerIpc() {
   });
 
   handle('ports:delete', ({ id }) => {
-    deletePort(id);
+    withConfigRollback(() => deletePort(id));
     pushState();
     return { ok: true };
   });
 
   handle('ports:restore', ({ id }) => {
-    restorePort(id);
+    withConfigRollback(() => restorePort(id));
     pushState();
     return { ok: true };
   });
 
   handle('ports:addFromCatalog', ({ id }) => {
-    addFromCatalog(id);
+    withConfigRollback(() => addFromCatalog(id));
     pushState();
     return { ok: true };
   });
@@ -1446,81 +1602,109 @@ function registerIpc() {
     if (installing.has(port.id)) {
       throw new Error('Espera a que termine la instalación o actualización antes de desinstalar el port.');
     }
-    const c = ctx();
-    const result = uninstall.uninstallPortFiles({
-      cfg,
-      portId: port.id,
-      portsDir: c.portsDir,
-      savesCtx: savesCtx(),
-    });
-    try { mods.forgetPort({ ctx: modsCtx(), portId: port.id }); } catch { /* limpieza best-effort */ }
-    if (updatesState.cache && updatesState.cache.entries) {
-      delete updatesState.cache.entries[port.id];
-      try { updates.saveCache(configModule.dataDir(), updatesState.cache); } catch { /* ignorar */ }
-    }
-    const catalogId = port.catalogId || (CATALOG_BY_ID[port.id] ? port.id : null);
-    if (catalogId && CATALOG_BY_ID[catalogId]) {
-      const fresh = catalogPort(catalogId);
-      if (port.id !== catalogId) {
-        fresh.id = port.id;
-        fresh.catalogId = catalogId;
+    // Serializa con las operaciones de mods: no se desinstala un port mientras
+    // se instala/activa un mod suyo ni al revés.
+    return withModsLock(port.id, async () => {
+      const current = findPort(port.id);
+      if (manager && manager.getActive()) {
+        throw new Error('Cierra la partida antes de desinstalar un port.');
       }
-      const index = cfg.ports.findIndex((p) => p.id === port.id);
-      if (index >= 0) cfg.ports[index] = fresh;
-      else cfg.ports.push(fresh);
-    } else {
-      cfg.ports = cfg.ports.filter((p) => p.id !== port.id);
-    }
-    pickActiveAfterRemoval(port.id);
-    ensureActiveInstalled(c);
-    save();
-    pushState();
-    pushUpdates();
-    return { ok: true, id: port.id, name: port.name, folder: result.folder, backup: result.backup || null };
+      if (installing.has(current.id)) {
+        throw new Error('Espera a que termine la instalación o actualización antes de desinstalar el port.');
+      }
+      const c = ctx();
+      const result = uninstall.uninstallPortFiles({
+        cfg,
+        portId: current.id,
+        portsDir: c.portsDir,
+        savesCtx: savesCtx(),
+      });
+      try { mods.forgetPort({ ctx: modsCtx(), portId: current.id }); } catch { /* limpieza best-effort */ }
+      if (updatesState.cache && updatesState.cache.entries) {
+        delete updatesState.cache.entries[current.id];
+        updatesState.generation += 1;
+        try { updates.saveCache(configModule.dataDir(), updatesState.cache); } catch { /* ignorar */ }
+      }
+      const catalogId = current.catalogId || (CATALOG_BY_ID[current.id] ? current.id : null);
+      if (catalogId && CATALOG_BY_ID[catalogId]) {
+        const fresh = catalogPort(catalogId);
+        if (current.id !== catalogId) {
+          fresh.id = current.id;
+          fresh.catalogId = catalogId;
+        }
+        const index = cfg.ports.findIndex((p) => p.id === current.id);
+        if (index >= 0) cfg.ports[index] = fresh;
+        else cfg.ports.push(fresh);
+      } else {
+        cfg.ports = cfg.ports.filter((p) => p.id !== current.id);
+      }
+      pickActiveAfterRemoval(current.id);
+      ensureActiveInstalled(c);
+      save();
+      pushState();
+      pushUpdates();
+      return { ok: true, id: current.id, name: current.name, folder: result.folder, backup: result.backup || null };
+    });
   });
 
   handle('ports:setActive', ({ id }) => {
-    setActivePort(id);
+    withConfigRollback(() => setActivePort(id));
     pushState();
     return { ok: true };
   });
 
   handle('ports:detect', () => {
     const c = ctx();
-    const game = detect.detectGame(cfg);
-    const det = detect.detectAllPorts(cfg, c);
-    const changed = Boolean(game.changed || det.changed);
-    if (changed) save();
+    const result = withConfigRollback(() => {
+      const game = detect.detectGame(cfg);
+      const det = detect.detectAllPorts(cfg, c);
+      const changed = Boolean(game.changed || det.changed);
+      if (changed) save();
+      return {
+        ok: true,
+        found: cfg.ports.filter((p) => det.results[p.id] && det.results[p.id].installed).map((p) => p.name),
+        gameFound: game.found,
+        changed,
+      };
+    });
     pushState();
-    return {
-      ok: true,
-      found: cfg.ports.filter((p) => det.results[p.id] && det.results[p.id].installed).map((p) => p.name),
-      gameFound: game.found,
-      changed,
-    };
+    return result;
   });
 
-  handle('ports:openOwnLauncher', ({ id }) => {
+  handle('ports:openOwnLauncher', async ({ id } = {}) => {
     const port = findPort(id);
     const info = publicPort(port, detect.detectPort(port, ctx()));
     if (!info.guiPath) throw new Error(`${port.name} no tiene un lanzador propio detectado en su carpeta.`);
-    const child = spawn(info.guiPath, [], { cwd: port.folder, detached: true, stdio: 'ignore', windowsHide: false });
-    child.on('error', () => { /* si no arranca, el launcher sigue funcionando */ });
-    child.unref();
+    if (!port.folder || !security.insideRoot(info.guiPath, port.folder)) {
+      throw new Error('El lanzador propio debe estar dentro de la carpeta del port.');
+    }
+    await new Promise((resolve, reject) => {
+      let child;
+      try {
+        child = spawn(info.guiPath, [], { cwd: port.folder, detached: true, stdio: 'ignore', windowsHide: false });
+      } catch (err) {
+        reject(new Error(`No se pudo abrir el lanzador de ${port.name}: ${err.message}`));
+        return;
+      }
+      child.once('error', (err) => reject(new Error(`No se pudo abrir el lanzador de ${port.name}: ${err.message}`)));
+      child.once('spawn', () => {
+        try { child.unref(); } catch { /* ignorar */ }
+        resolve();
+      });
+    });
     return { ok: true };
   });
 
-  handle('ports:openFolder', async ({ id }) => {
+  handle('ports:openFolder', async ({ id } = {}) => {
     const port = findPort(id);
     const info = publicPort(port, detect.detectPort(port, ctx()));
     const target = info.exePath ? path.dirname(info.exePath) : port.folder;
     if (!dirExists(target)) throw new Error(`${port.name} todavía no tiene una carpeta válida.`);
-    await shell.openPath(target);
-    return { ok: true };
+    return openPathOrThrow(target);
   });
 
   handle('game:save', (patch) => {
-    saveGame(patch);
+    withConfigRollback(() => saveGame(patch));
     pushState();
     return { ok: true };
   });
@@ -1531,17 +1715,20 @@ function registerIpc() {
   });
 
   handle('runners:import', () => {
-    const result = detect.importRunnersJson(cfg, cfg.game.folder);
-    if (result.added.length) {
-      detect.detectAllPorts(cfg, ctx());
-      save();
-    }
+    const result = withConfigRollback(() => {
+      const res = detect.importRunnersJson(cfg, cfg.game.folder);
+      if (res.added.length) {
+        detect.detectAllPorts(cfg, ctx());
+        save();
+      }
+      return res;
+    });
     pushState();
     return { ok: true, ...result };
   });
 
   handle('settings:save', (patch) => {
-    updateSettings(patch);
+    withConfigRollback(() => updateSettings(patch));
     pushState();
     return { ok: true };
   });
@@ -1579,11 +1766,12 @@ function registerIpc() {
     return { ok: true, portId, lang: target, ...result };
   });
 
-  handle('logs:get', ({ portId, maxBytes }) => {
+  handle('logs:get', ({ portId, maxBytes } = {}) => {
     const port = cfg.ports.find((p) => p.id === portId);
     if (!port) return { exists: false, text: '', path: '' };
     const file = path.join(configModule.logsDir(), portId, 'launch.log');
-    return tailFile(file, Math.min(Number(maxBytes) || 96 * 1024, 512 * 1024));
+    const bytes = Math.max(1024, Math.min(Number(maxBytes) || 96 * 1024, 512 * 1024));
+    return tailFile(file, bytes);
   });
 
   // Partidas (saves) ------------------------------------------------------------
@@ -1634,9 +1822,9 @@ function registerIpc() {
     return { ok: true, backups: saves.listBackups(savesCtx(), portId) };
   });
 
-  handle('saves:openFolder', async ({ portId }) => {
+  handle('saves:openFolder', async ({ portId } = {}) => {
     const res = saves.openSavesFolder({ cfg, ctx: savesCtx(), portId });
-    await shell.openPath(res.savesDir);
+    await openPathOrThrow(res.savesDir);
     return res;
   });
 
@@ -1765,13 +1953,15 @@ function registerIpc() {
     const pc = mods.resolvePortContext(port, idx.index, c);
     if (!pc.installed) throw new Error(pc.error || 'El port no está instalado.');
     fs.mkdirSync(pc.modsDir, { recursive: true });
-    await shell.openPath(pc.modsDir);
+    await openPathOrThrow(pc.modsDir);
     return { ok: true, path: pc.modsDir };
   });
 
   handle('history:clear', () => {
-    cfg.history = cfg.history.filter((h) => h.status === 'running');
-    save();
+    withConfigRollback(() => {
+      cfg.history = cfg.history.filter((h) => h.status === 'running');
+      save();
+    });
     pushState();
     return { ok: true };
   });
@@ -1796,7 +1986,7 @@ function registerIpc() {
       appVersion: app.getVersion(),
       config: configModule.configForStorage(cfg),
     };
-    fs.writeFileSync(res.filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+    writeTextAtomic(res.filePath, `${JSON.stringify(payload, null, 2)}\n`, { encoding: 'utf8' });
     return { ok: true, canceled: false, path: res.filePath };
   });
 
@@ -1844,11 +2034,13 @@ function registerIpc() {
       activeLarpBridge = prevBridge;
       throw err;
     }
+    configGeneration += 1;
+    applyNativeTheme();
     pushState();
     return { ok: true, canceled: false, ports: cfg.ports.length, activePortId: cfg.activePortId };
   });
 
-  handle('app:openPath', async ({ which }) => {
+  handle('app:openPath', async ({ which } = {}) => {
     const map = {
       data: configModule.dataDir(),
       logs: configModule.logsDir(),
@@ -1858,12 +2050,12 @@ function registerIpc() {
     const target = map[which];
     if (!target) throw new Error('Ruta desconocida.');
     fs.mkdirSync(target, { recursive: true });
-    await shell.openPath(target);
-    return { ok: true, path: target };
+    return openPathOrThrow(target);
   });
 
-  handle('app:reveal', ({ target }) => {
-    if (target && fs.existsSync(target)) shell.showItemInFolder(target);
+  handle('app:reveal', ({ target } = {}) => {
+    if (!isAllowedRevealTarget(target)) throw new Error('Ruta no permitida.');
+    shell.showItemInFolder(path.resolve(target));
     return { ok: true };
   });
 
@@ -1879,14 +2071,25 @@ function registerIpc() {
     }
     activeLarpBridge = null;
     cfg = configModule.resetConfig();
+    configGeneration += 1;
+    applyNativeTheme();
     detect.detectGame(cfg);
     detect.importRunnersJson(cfg, cfg.game.folder);
     detect.detectAllPorts(cfg, ctx());
     save();
-    updatesState.cache = updates.defaultCache();
+    updatesState.generation += 1;
+    const freshCache = updates.defaultCache();
+    if (updatesState.cache && typeof updatesState.cache === 'object') {
+      updatesState.cache.version = freshCache.version;
+      updatesState.cache.checkedAt = freshCache.checkedAt;
+      updatesState.cache.entries = freshCache.entries;
+    } else {
+      updatesState.cache = freshCache;
+    }
     try { fs.rmSync(updates.cachePath(configModule.dataDir()), { force: true }); } catch { /* ignorar */ }
     await refreshHardware({ broadcast: false }).catch(() => {});
     pushState();
+    pushUpdates();
     return { ok: true };
   });
 
@@ -1938,9 +2141,14 @@ function registerIpc() {
 
   // Diálogos nativos ---------------------------------------------------------
   handle('dialog:pickFolder', async (payload) => {
+    const title = cleanDialogText(payload.title, uiText('Elige una carpeta', 'Choose a folder'));
+    const rawDefault = cleanDialogText(payload.defaultPath, '', 520);
+    const defaultPath = rawDefault && path.isAbsolute(rawDefault)
+      ? rawDefault
+      : (cfg.game.folder || ctx().portsDir || undefined);
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: (payload && payload.title) || uiText('Elige una carpeta', 'Choose a folder'),
-      defaultPath: (payload && payload.defaultPath) || cfg.game.folder || ctx().portsDir || undefined,
+      title,
+      defaultPath,
       properties: ['openDirectory', 'createDirectory'],
     });
     if (res.canceled || !res.filePaths.length) return { canceled: true };
@@ -2131,7 +2339,7 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
@@ -2139,7 +2347,7 @@ function createWindow() {
     // archivo local o URL externa se bloquea (los enlaces http(s) se abren fuera).
     if (!isAppUrl(url)) {
       event.preventDefault();
-      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+      if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
     }
   });
 
@@ -2212,7 +2420,7 @@ if (!gotLock) {
   app.whenReady().then(() => {
     trace('app.whenReady');
     Menu.setApplicationMenu(null);
-    nativeTheme.themeSource = 'dark';
+    hardenSession();
     setupManager();
     loadInitialConfig();
     trace('config.loaded');
