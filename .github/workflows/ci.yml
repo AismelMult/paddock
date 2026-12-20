@@ -57,8 +57,6 @@ jobs:
           node --check renderer/i18n.js
       - name: E2E de idiomas (Electron real)
         run: npm run test:i18n
-      - name: E2E funcional (Electron real)
-        run: node scripts/e2e.js
 
   package:
     name: Build wheel

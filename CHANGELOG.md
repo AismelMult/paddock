@@ -51,8 +51,9 @@ accesibilidad.
   de diagnóstico sanea rutas del home y redacta credenciales de URL.
 - **CLI y documentación**: `paddock update --yes` acepta `--yes` tras el
   subcomando; corregidos tres caracteres `?` en la documentación.
-- **CI**: comprobación de sintaxis JS, E2E de idiomas y E2E funcional en
-  GitHub Actions además de las suites Python y Node.
+- **CI**: comprobación de sintaxis JS y E2E de idiomas en GitHub Actions además
+  de las suites Python y Node; el E2E funcional completo se ejecuta en local con
+  los fixtures de juego/port.
 - **Verificación**: 98 pruebas unitarias Node, E2E funcional completo y E2E de
   idiomas en verde; suite Python ampliada (re-exec, saneado, atomicidad,
   retención/restore seguro, límites de extracción y contrato de errores).
