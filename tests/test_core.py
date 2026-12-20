@@ -1402,6 +1402,7 @@ class InstallLimitTests(TempEnv):
         with zipfile.ZipFile(bomb, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
             info = zipfile.ZipInfo("pkg/zeros.bin")
             info.external_attr = 0o644 << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
             bundle.writestr(info, b"\0" * (512 * 1024))
         bomb_runner = self.url_runner(bomb, strip=1, asset="bomb.zip")
         with self.assertRaises(PaddockError) as ctx:

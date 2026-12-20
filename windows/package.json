@@ -9,6 +9,7 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "start": "electron .",
+    "postinstall": "node node_modules/electron/install.js",
     "test": "node --test test/backend.test.js",
     "test:i18n": "node scripts/i18n-e2e.js",
     "package": "node scripts/package.js"
