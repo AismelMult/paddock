@@ -1010,7 +1010,7 @@ function renderBestBanner() {
           ${portIconHtml(port, 'lg')}
           <div class="best-titles">
             <div class="best-name"><span translate="no">${esc(port.name)}</span> <span class="best-grade">${esc(best.grade)}</span></div>
-            <div class="best-sub">${esc(best.reasons[0] || '')}${best.reasons[1] ? ` · ${esc(best.reasons[1])}` : ''}</div>
+            <div class="best-sub">${(best.reasons || []).slice(0, 2).map((r) => `<span>${esc(r)}</span>`).join(' · ')}</div>
           </div>
           <div class="best-score ${scoreTone(best.score)}" title="${esc(scoreNote)}"><strong>${best.score}</strong><small>/100</small></div>
         </div>
@@ -2557,7 +2557,7 @@ function renderHardwareCards(hw) {
   if (gpu.xessFg) gpuChips.push({ text: 'XeSS FG', cls: 'ok' });
   if (gpu.laptop) gpuChips.push({ text: 'Portátil', cls: '' });
   const cards = [
-    hwCard('monitor', 'Tarjeta gráfica', gpu.name, `${gpu.vramGb ? `${gpu.vramGb} GB de VRAM` : 'VRAM no detectada'} · driver ${esc(gpu.driverPretty || 'desconocido')}`, gpuChips),
+    hwCard('monitor', 'Tarjeta gráfica', gpu.name, `${gpu.vramGb ? `${gpu.vramGb} GB de VRAM` : 'VRAM no detectada'} · driver ${esc(gpu.driverPretty || t('desconocido'))}`, gpuChips),
     hwCard('cpu', 'Procesador', hw.cpu.name, `${hw.cpu.cores} núcleos · ${hw.cpu.threads} hilos${hw.cpu.maxClockMhz ? ` · ${(hw.cpu.maxClockMhz / 1000).toFixed(1)} GHz` : ''}`),
     hwCard('ram', 'Memoria RAM', `${hw.ramGb} GB`, 'Memoria del sistema'),
     hwCard('gamepad', 'Pantalla principal', `${hw.display.width} × ${hw.display.height} · ${hw.display.refresh} Hz`, `Escalado del sistema: ${Math.round((hw.display.scaleFactor || 1) * 100)}%`),
@@ -2649,7 +2649,7 @@ function renderRanking(adv) {
               </div>
               <div class="rank-bar"><div class="rank-bar-fill ${scoreTone(item.score)}" style="width:${Math.max(0, Math.min(100, item.score))}%"></div></div>
               <div class="rank-factors">${factorChipsHtml(item)}</div>
-              <div class="rank-meta">${esc(item.grade)} · ${esc(item.reasons[0] || '')}${item.cautions[0] ? ` · <span class="rank-warn">${esc(item.cautions[0])}</span>` : ''}</div>
+              <div class="rank-meta"><span>${esc(item.grade)}</span> · <span>${esc(item.reasons[0] || '')}</span>${item.cautions[0] ? ` · <span class="rank-warn">${esc(item.cautions[0])}</span>` : ''}</div>
             </div>
             <div class="rank-side">
               <div class="rank-score">${item.score}<small>/100</small></div>
